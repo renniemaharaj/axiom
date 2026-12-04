@@ -2,7 +2,7 @@
 
 Axiom is a browser-based workspace for exploring algebra and geometry. Arrange expressions, shapes, and graphs on a canvas, link equations to plots, and replay algebraic transformations on a timeline. Workspaces save locally and can be exported and reopened as JSON.
 
-![Axiom workspace with a quadratic expression linked to its graph, alongside the inspector and timeline](docs/workspace.png)
+![Axiom workspace with a quadratic expression linked to its graph, alongside the inspector and timeline](docs/axiom-studio.png)
 
 ## Run locally
 
