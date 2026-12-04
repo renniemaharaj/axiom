@@ -3,12 +3,174 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Axiom Math Studio | Interactive Algebra &amp; Graphing</title>
+    <meta
+      name="description"
+      content="Explore algebra and geometry in your browser. Graph equations, simplify, expand, and factor expressions, and replay each step on an interactive canvas."
+    />
+    <meta name="author" content="Rennie Maharaj" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#f7f8fc" />
+    <link rel="canonical" href="https://axiom.thewriterco.com/" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Axiom · Mathematical Studio</title>
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Axiom Math Studio" />
+    <meta property="og:title" content="Axiom Math Studio | Interactive Algebra &amp; Graphing" />
+    <meta
+      property="og:description"
+      content="Explore algebra and geometry in your browser. Graph equations, simplify, expand, and factor expressions, and replay each step on an interactive canvas."
+    />
+    <meta property="og:url" content="https://axiom.thewriterco.com/" />
+    <meta property="og:image" content="https://axiom.thewriterco.com/axiom-preview.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Axiom workspace showing a quadratic equation linked to its parabola on a coordinate plane."
+    />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Axiom Math Studio | Interactive Algebra &amp; Graphing" />
+    <meta
+      name="twitter:description"
+      content="Explore algebra and geometry in your browser. Graph equations, simplify, expand, and factor expressions, and replay each step on an interactive canvas."
+    />
+    <meta name="twitter:image" content="https://axiom.thewriterco.com/axiom-preview.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="Axiom workspace showing a quadratic equation linked to its parabola on a coordinate plane."
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://axiom.thewriterco.com/#website",
+            "name": "Axiom Math Studio",
+            "url": "https://axiom.thewriterco.com/",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebPage",
+            "@id": "https://axiom.thewriterco.com/#webpage",
+            "name": "Axiom Math Studio | Interactive Algebra & Graphing",
+            "url": "https://axiom.thewriterco.com/",
+            "isPartOf": { "@id": "https://axiom.thewriterco.com/#website" },
+            "mainEntity": { "@id": "https://axiom.thewriterco.com/#app" },
+            "primaryImageOfPage": { "@id": "https://axiom.thewriterco.com/#preview" },
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://axiom.thewriterco.com/#app",
+            "name": "Axiom Math Studio",
+            "url": "https://axiom.thewriterco.com/",
+            "description": "Explore algebra and geometry in your browser. Graph equations, simplify, expand, and factor expressions, and replay each step on an interactive canvas.",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires a web browser with JavaScript enabled.",
+            "inLanguage": "en",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": 0, "priceCurrency": "USD" },
+            "author": {
+              "@type": "Person",
+              "@id": "https://thewriterco.com/#rennie-maharaj",
+              "name": "Rennie Maharaj",
+              "url": "https://thewriterco.com/"
+            },
+            "subjectOf": { "@type": "WebPage", "url": "https://thewriterco.com/projects/axiom/" },
+            "image": { "@id": "https://axiom.thewriterco.com/#preview" },
+            "screenshot": { "@id": "https://axiom.thewriterco.com/#preview" },
+            "keywords": [
+              "interactive algebra",
+              "equation graphing",
+              "symbolic math",
+              "algebraic transformations",
+              "coordinate geometry",
+              "math visualization"
+            ],
+            "featureList": [
+              "Link equations to graphs and coordinate planes",
+              "Simplify, expand, and factor algebraic expressions",
+              "Replay transformations on a timeline",
+              "Save workspaces locally and import or export JSON"
+            ]
+          },
+          {
+            "@type": "ImageObject",
+            "@id": "https://axiom.thewriterco.com/#preview",
+            "contentUrl": "https://axiom.thewriterco.com/axiom-preview.jpg",
+            "width": 1200,
+            "height": 630,
+            "caption": "Axiom workspace showing a quadratic equation linked to its parabola on a coordinate plane."
+          }
+        ]
+      }
+    </script>
+    <noscript>
+      <style>
+        html body {
+          margin: 0;
+          overflow: auto;
+          color: #202037;
+          background: #f7f8fc;
+          font-family: system-ui, sans-serif;
+        }
+
+        .app-fallback {
+          max-width: 48rem;
+          margin-inline: auto;
+          padding: 2rem 1rem;
+        }
+
+        .app-fallback h1 {
+          margin-bottom: 0.75rem;
+          font-size: 2rem;
+          font-weight: 700;
+        }
+
+        .app-fallback p {
+          margin-block: 1rem;
+        }
+
+        .app-fallback a {
+          color: #5540bf;
+          text-decoration: underline;
+        }
+
+        .app-fallback img {
+          display: block;
+          width: 100%;
+          height: auto;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>
+      <main class="app-fallback">
+        <h1>Axiom Math Studio</h1>
+        <p>
+          Plot equations, explore coordinate geometry, and animate algebraic transformations on a single canvas.
+          Axiom lets you simplify, expand, and factor expressions, then play back each step on a timeline.
+        </p>
+        <img
+          src="/axiom-preview.jpg"
+          width="1200"
+          height="630"
+          alt="Axiom workspace showing a quadratic equation linked to its parabola on a coordinate plane."
+        />
+        <p>
+          Enable JavaScript to use the workspace, or
+          <a href="https://thewriterco.com/projects/axiom/">read the Axiom case study</a>.
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
