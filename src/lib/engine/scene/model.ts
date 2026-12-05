@@ -22,6 +22,8 @@ export type Primitive =
   | (PrimitiveBase & { kind: 'path'; points: (Point | null)[]; stroke?: number; filled?: boolean });
 
 export interface Scene {
+  explanation?: string;
+  callout?: { title: string; action?: string };
   width: number;
   height: number;
   elements: Primitive[];

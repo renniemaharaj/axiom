@@ -3,10 +3,12 @@ import { exact, format, parse, walk } from '../src/lib/engine/mathematics/expres
 import { Rational } from '../src/lib/engine/mathematics/rational';
 import { sameProjection, semanticLabel } from '../src/lib/engine/mathematics/semantics';
 import { factorPairs, normalizationDefaults, rankScales, scoreNormalization } from '../src/lib/engine/transformations/normalization';
-import { actionsFor, dragRules, previewRule } from '../src/lib/engine/transformations/registry';
+import { actionsFor, containingTerm, dragRules, previewRule, traceRule } from '../src/lib/engine/transformations/registry';
 import { deserialize } from '../src/lib/stores/storage';
-import { beginDerivation, recordStep, stepAt, stepPath } from '../src/lib/workspace/derivations';
-import { addStepToTimeline, workspaceScene, type ExpressionItem, type Project } from '../src/lib/workspace/project';
+import { rewrite } from '../src/lib/engine/transformations/transform';
+import { playbackPlan, samplePlaybackRun } from '../src/lib/workspace/timeline';
+import { beginDerivation, branchOf, branchOrder, branchOutput, legacyChange, pinOutput, recordStep, stepAt, stepPath } from '../src/lib/workspace/derivations';
+import { outputState, workspaceScene, type ExpressionItem, type Project, type SpatialItem } from '../src/lib/workspace/project';
 
 function find(source: ReturnType<typeof parse>, op: string) {
   return walk(source).find(node => node.kind === 'operation' && node.op === op)!;
@@ -149,7 +151,7 @@ describe('adaptive normalization', () => {
 });
 
 describe('workspace solution state', () => {
-  it('retains a fork, preserves scene identity for equivalent value, and authors clips explicitly', () => {
+  it('retains a fork, preserves scene identity for equivalent value, and projects clips automatically', () => {
     const root = parse('2/4');
     const original = beginDerivation([root]);
     const reduce = previewRule(root, { rule: 'execute', source: root.id });
@@ -169,10 +171,11 @@ describe('workspace solution state', () => {
     const next = { ...project, items: [continued, spatial] };
     expect(workspaceScene(next, 0, [], 'committed')[1].scene).toBe(first);
     expect(next.clips).toHaveLength(0);
-    const authored = addStepToTimeline(next, continued, stepAt(forked), 1, 'linear');
-    expect(authored.clips).toHaveLength(1);
-    expect(addStepToTimeline(authored, continued, stepAt(forked), 1, 'linear')).toBe(authored);
-    expect(deserialize(JSON.stringify(authored))).toEqual(authored);
+    const timeline = playbackPlan(next);
+    expect(timeline.tracks).toHaveLength(1);
+    expect(timeline.tracks[0].lanes.flatMap(lane => lane.steps)).toHaveLength(2);
+    expect(timeline.steps.at(-1)?.state?.id).toBe(forked.head);
+    expect(deserialize(JSON.stringify(next))).toEqual(next);
   });
 });
 
@@ -312,4 +315,148 @@ describe('percentage translation and pending shifts', () => {
     });
     expect(format(applied.after)).toBe('25*240');
   });
+});
+
+describe('equation reasoning traces', () => {
+  it.each([
+    [8, 'No real solutions'],
+    [10, 'x = -3, -4'],
+  ])('preserves the real solution set with a right-hand constant of %s', (constant, solutions) => {
+    let current = parse('2(x + 3)^2 - 3x + 4 = x^2 + 2x + ' + constant);
+    expect(semanticLabel(current)).toBe(solutions);
+    const apply = (rule: string, source = current.id, argument?: string) => {
+      const trace = traceRule(current, { rule, source, argument });
+      for (const change of trace) {
+        expect(change.before).toBe(current);
+        expect(change.affected?.before.length).toBeGreaterThan(0);
+        expect(change.animation).toBe(change.rule);
+        current = change.after;
+      }
+      return trace;
+    };
+
+    expect(apply('expand').length).toBeGreaterThan(2);
+    const right = (current as Extract<typeof current, { kind: 'operation' }>).args[1];
+    const term = walk(right).find(node => format(node) === '2x')!;
+    const variable = walk(term).find(node => node.kind === 'symbol')!;
+    expect(containingTerm(current, variable.id)?.node).toBe(term);
+    const balance = apply('subtract-both', term.id);
+    expect(balance.map(step => step.rule)).toEqual(['subtract-both', 'cleanup']);
+    expect(format(current).split('=')[1]).not.toContain('2x');
+    apply('balance', current.id, '-(x^2+' + constant + ')');
+    apply('simplify');
+    expect(format(current)).toBe('x^2+7x+' + (22 - constant) + '=0');
+
+    if (constant === 8) {
+      expect(apply('negative-discriminant')[0].verdict.reason).toContain('-7');
+      expect(format(current)).toBe('0=1');
+    } else {
+      const left = (current as Extract<typeof current, { kind: 'operation' }>).args[0];
+      expect(apply('factor', left.id).map(change => change.rule)).toEqual(['split-middle', 'factor-groups', 'factor']);
+      expect(format(current)).toBe('(x+3)(x+4)=0');
+      apply('zero-product');
+      const equations = (current as Extract<typeof current, { kind: 'operation' }>).args;
+      for (const [index, equation] of equations.entries()) {
+        const amount = walk(equation).find(node => node.kind === 'number' && node.value === String(index + 3))!;
+        apply('transfer', amount.id);
+      }
+      expect(semanticLabel(current)).toBe(solutions);
+    }
+  });
+
+  it('records cancellation separately from combining terms and preserves an empty side', () => {
+    const original = parse('3x+5x+8-8');
+    const trace = traceRule(original, { rule: 'simplify', source: original.id });
+    expect(trace.map(change => format(change.after))).toEqual(['8x+8-8', '8x']);
+    expect(trace[1].verdict.reason).toBe('Opposite terms cancel.');
+    const equation = parse('x=x');
+    const balanced = traceRule(equation, { rule: 'balance', source: equation.id, argument: '-x' });
+    expect(format(balanced.at(-1)!.after)).toBe('0=0');
+    const invalid = parse('0*(1/x)');
+    expect(actionsFor(invalid, invalid.id).some(rule => rule.id === 'cleanup')).toBe(false);
+    const number = parse('7');
+    expect(actionsFor(number, number.id).some(rule => ['expand', 'factor', 'simplify', 'cancel'].includes(rule.id))).toBe(false);
+  });
+
+  it('handles a complete negative term and only permits reversible scaling', () => {
+    const equation = parse('2x^2-2x+1=x^2+1');
+    const term = walk(equation).find(node => format(node) === '2x')!;
+    expect(containingTerm(equation, term.id)?.sign).toBe(-1);
+    expect(format(traceRule(equation, { rule: 'subtract-both', source: term.id }).at(-1)!.after)).toBe('2x^2+1=x^2+1+2x');
+    expect(() => traceRule(equation, { rule: 'balance', source: equation.id, argument: '/x' })).toThrow('nonzero');
+    expect(traceRule(equation, { rule: 'balance', source: equation.id, argument: '/(x^2+1)' })[0].proof).toBe('solution-set');
+  });
+});
+
+it('keeps nested forks, independent outputs and one timeline clip per state', () => {
+  const root = parse('1+2+3');
+  let history = beginDerivation([root]);
+  function add(base: string, id: string, source: string, branch?: string) {
+    const expression = stepAt(history, base).expressions[0];
+    history = recordStep(history, base, id, [{ line: 0, change: previewRule(expression, {
+      rule: source === 'root' ? 'commute' : 'shift-right',
+      source: source === 'root' ? expression.id : walk(expression).find(node => node.kind === 'number' && node.value === source)!.id,
+      argument: '1',
+    }) }], branch);
+  }
+
+  add('original', 'common', 'root');
+  add('common', 'main-tip', '1');
+  add('common', 'alternative', '2');
+  add('alternative', 'alternative-tip', '3');
+  add('alternative', 'nested', '1', 'alternative');
+  expect(branchOrder(history).map(branch => [branch.id, branch.parent, branch.fork])).toEqual([
+    ['main', undefined, undefined], ['alternative', 'main', 'common'], ['nested', 'alternative', 'alternative'],
+  ]);
+
+  const item: ExpressionItem = { id: 'math', kind: 'expression', name: 'Expression', position: { x: 0, y: 0 },
+    derivation: history, expressions: stepAt(history).expressions };
+  expect(branchOf(history, history.head).id).toBe('nested');
+  expect(outputState(item, branchOutput('main')).id).toBe('main-tip');
+  expect(outputState(item, branchOutput('alternative')).id).toBe('alternative-tip');
+  const project: Project = { version: 1, name: 'Test', items: [item], links: [], clips: [] };
+  const active = playbackPlan(project);
+  expect(active.runs[0].steps.map(step => step.state?.id)).toEqual(['common', 'alternative', 'nested']);
+  expect(active.tracks[0].lanes.flatMap(lane => lane.steps).map(step => step.state?.id)).toEqual([
+    'common', 'main-tip', 'alternative', 'alternative-tip', 'nested',
+  ]);
+  const sequential = playbackPlan(project, { mode: 'sequential' });
+  expect(sequential.runs.map(run => [run.branch.id, run.beginning.id, run.navigation])).toEqual([
+    ['main', 'original', false], ['alternative', 'common', true], ['nested', 'alternative', true],
+  ]);
+  const parallel = playbackPlan(project, { mode: 'parallel', participants: { math: ['main', 'nested'] } });
+  expect(parallel.runs.map(run => run.start)).toEqual([0, 0]);
+  expect(parallel.runs[0].end).toBeLessThan(parallel.runs[1].end);
+});
+
+it('samples only the connected branch for each plane and leaves pinned outputs fixed', () => {
+  const root = parse('x+1');
+  const edit = (target: string) => [{
+    line: 0, change: legacyChange(rewrite(root, parse(target), 'Edit expression'), 'edit', true),
+  }];
+  const base = recordStep(beginDerivation([root]), 'original', 'main-tip', edit('x+3'));
+  const fork = recordStep(base, 'original', 'alternative', edit('x+5'));
+  const history = { ...fork, pins: [{ id: 'root', branch: 'main', step: 'original', name: 'Original' }] };
+  const math: ExpressionItem = {
+    id: 'math', kind: 'expression', name: 'Expression',
+    position: { x: 0, y: 0 }, expressions: stepAt(history).expressions, derivation: history,
+  };
+  const ports = [branchOutput('main'), branchOutput('alternative'), pinOutput('root')];
+  const planes = ports.map((port): SpatialItem => ({
+    id: port, kind: 'spatial', name: port, position: { x: 0, y: 0 },
+    spec: { kind: 'plane', parameters: { marker: 0 }, expressionId: 'math' },
+  }));
+  const project: Project = {
+    version: 1, name: 'Branch playback', items: [math, ...planes], clips: [],
+    links: ports.map(port => ({ id: port, source: 'math', sourceHandle: port, target: port, binding: true })),
+  };
+  const committed = workspaceScene(project, 0, [], 'committed');
+  const time = 0.625;
+  const run = playbackPlan(project).runs[0];
+  const playback = new Map([['math', [samplePlaybackRun(run, time)]]]);
+  const frame = workspaceScene(project, time, [], 'committed', playback);
+  expect(frame[1].scene).toBe(committed[1].scene);
+  expect(frame[2].scene.elements).toContainEqual(expect.objectContaining({ id: 'sample-label', text: '(0, 3)' }));
+  expect(frame[3].scene).toBe(committed[3].scene);
+  expect(outputState(math, branchOutput('alternative')).expressions.map(line => format(line))).toEqual(['x+5']);
 });

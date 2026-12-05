@@ -7,14 +7,34 @@ import type { Transformation } from '../engine/transformations/transform';
 export interface DerivationStep {
   id: string;
   parent?: string;
+  group?: { id: string; label: string };
+  lineEdit?: boolean;
   expressions: Expr[];
   conditions: string[][];
   changes: { line: number; change: MathematicalChange }[];
 }
 
+export interface SolutionBranch {
+  id: string;
+  name: string;
+  tip: string;
+  parent?: string;
+  fork?: string;
+  color: number;
+}
+
+export interface PinnedOutput {
+  id: string;
+  branch: string;
+  step: string;
+  name: string;
+}
+
 export interface Derivation {
   head: string;
   steps: DerivationStep[];
+  branches?: SolutionBranch[];
+  pins?: PinnedOutput[];
 }
 
 export function beginDerivation(expressions: Expr[]): Derivation {
@@ -66,22 +86,87 @@ function updateConditions(previous: string[], change: MathematicalChange): strin
   return [...new Set([...conditions, ...change.conditions])];
 }
 
+export const mainBranch = 'main';
+
+export function solutionBranches(derivation: Derivation): SolutionBranch[] {
+  if (derivation.branches) return derivation.branches;
+  const main: SolutionBranch = { id: mainBranch, name: 'Main', tip: derivation.steps[0].id, color: 0 };
+  const branches: SolutionBranch[] = [main];
+  const owners = new Map([[main.tip, main]]);
+  for (const step of derivation.steps.slice(1)) {
+    const parent = owners.get(step.parent!)!;
+    let branch = parent;
+    if (parent.tip !== step.parent) {
+      branch = {
+        id: step.id, name: 'Branch ' + branches.length, tip: step.id,
+        parent: parent.id, fork: step.parent, color: branches.length,
+      };
+      branches.push(branch);
+    }
+    branch.tip = step.id;
+    owners.set(step.id, branch);
+  }
+  return branches;
+}
+
+export function branchOf(derivation: Derivation, step: string): SolutionBranch {
+  const branches = solutionBranches(derivation);
+  return branches.find(branch => ownedSteps(derivation, branch).some(entry => entry.id === step)) ?? branches[0];
+}
+
+export function ownedSteps(derivation: Derivation, branch: SolutionBranch): DerivationStep[] {
+  const path = stepPath(derivation, branch.tip);
+  return branch.fork ? path.slice(path.findIndex(step => step.id === branch.fork) + 1) : path;
+}
+
+export function branchOrder(derivation: Derivation): SolutionBranch[] {
+  const branches = solutionBranches(derivation);
+  const visit = (parent?: string): SolutionBranch[] => branches
+    .filter(branch => branch.parent === parent)
+    .flatMap(branch => [branch, ...visit(branch.id)]);
+  return visit();
+}
+
+export const branchColor = (color: number) => `hsl(${(254 + color * 137.508) % 360} 62% 55%)`;
+export const branchOutput = (id: string) => 'branch:' + id;
+export const pinOutput = (id: string) => 'pin:' + id;
+
 export function recordStep(
   derivation: Derivation, base: string, id: string, changes: DerivationStep['changes'],
+  activeBranch?: string, group?: DerivationStep['group'], replacement?: Expr[],
 ): Derivation {
   const parent = derivation.steps.find(step => step.id === base);
   if (!parent || derivation.steps.some(step => step.id === id)) throw new Error('This solution step is no longer available.');
 
-  const expressions = parent.expressions.slice();
-  const conditions = parent.conditions.slice();
+  const expressions = (replacement ?? parent.expressions).slice();
+  const conditions = replacement ? replacement.map((expression, line) => {
+    const previous = parent.expressions[line];
+    return previous && format(previous) === format(expression) ? parent.conditions[line] : [];
+  }) : parent.conditions.slice();
   for (const { line, change } of changes) {
-    if (expressions[line] !== change.before) throw new Error('The mathematical expression changed. Select the element again.');
+    if (parent.expressions[line] !== change.before) throw new Error('The mathematical expression changed. Select the element again.');
     expressions[line] = change.after;
     conditions[line] = updateConditions(conditions[line], change);
   }
 
-  const entry: DerivationStep = { id, parent: parent.id, expressions, conditions, changes };
-  return { head: id, steps: [...derivation.steps, entry] };
+  if (!changes.length || !replacement && changes.every(({ change }) => format(change.before) === format(change.after))) return derivation;
+  const existing = derivation.steps.find(step => step.parent === base && step.changes.length === changes.length
+    && (!replacement || step.expressions.length === replacement.length
+      && step.expressions.every((expression, line) => format(expression) === format(replacement[line])))
+    && step.changes.every(({ line, change }, index) => line === changes[index].line
+      && change.rule === changes[index].change.rule && format(change.after) === format(changes[index].change.after)
+      && change.conditions.join('|') === changes[index].change.conditions.join('|')));
+  if (existing) return { ...derivation, head: existing.id };
+
+  const branches = solutionBranches(derivation);
+  const selected = branches.find(branch => branch.id === activeBranch);
+  const owner = selected && ownedSteps(derivation, selected).some(step => step.id === base)
+    ? selected : branchOf(derivation, base);
+  const updated = owner.tip === base
+    ? branches.map(branch => branch.id === owner.id ? { ...branch, tip: id } : branch)
+    : [...branches, { id, name: 'Branch ' + branches.length, tip: id, parent: owner.id, fork: base, color: branches.length }];
+  const entry: DerivationStep = { id, parent: parent.id, expressions, conditions, changes, group, lineEdit: replacement ? true : undefined };
+  return { ...derivation, head: id, steps: [...derivation.steps, entry], branches: updated };
 }
 
 export function legacyChange(change: Transformation, rule: string, modification = false): MathematicalChange {
@@ -98,13 +183,18 @@ export function legacyChange(change: Transformation, rule: string, modification 
   };
 }
 
-export function projectionAnchor(derivation: Derivation | undefined, line: number) {
+export function projectionAnchor(derivation: Derivation | undefined, line: number, tip?: string) {
   if (!derivation) return;
-  const path = stepPath(derivation);
+  const path = stepPath(derivation, tip);
   let step = path[0];
   let preservesExpression = true;
 
   for (const descendant of path.slice(1)) {
+    if (descendant.lineEdit) {
+      step = descendant;
+      preservesExpression = true;
+      continue;
+    }
     const change = descendant.changes.find(entry => entry.line === line)?.change;
     if (!change) continue;
     if (change.proof === 'solution-set') {
@@ -115,7 +205,7 @@ export function projectionAnchor(derivation: Derivation | undefined, line: numbe
     }
   }
 
-  return { expression: step.expressions[line], conditions: step.conditions[line], preservesExpression };
+  if (step.expressions[line]) return { expression: step.expressions[line], conditions: step.conditions[line], preservesExpression };
 }
 
 export const stepLabel = (step: DerivationStep) => step.changes.map(({ change }) => change.label).join(', ') || 'Original expression';

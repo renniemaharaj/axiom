@@ -78,7 +78,7 @@ test('creates, drags, binds, saves and reopens a workspace', async ({ page }) =>
   await page.mouse.up();
   await expect.poll(() => node.getAttribute('style')).not.toBe(original);
   await page.getByRole('button', { name: 'Halve both dimensions' }).click();
-  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeEnabled();
   await expect(node.getByText('12 u²')).toBeVisible();
 
   await page.getByRole('button', { name: 'Save workspace' }).click();
@@ -183,7 +183,7 @@ test('keeps large rectangle dimensions fully inside the SVG and card', async ({ 
   expect(contained).toBe(true);
 });
 
-test('plays stacked expression tracks in order and frames the bound collection', async ({ page }) => {
+test('plays legacy stacks in order and frames an explicitly played collection', async ({ page }) => {
   let project = demoProject();
   project.clips = project.clips.map(clip => ({ ...clip, start: clip.start / 3, duration: clip.duration / 3 }));
   const quadratic = project.items.find(item => item.id === 'quadratic');
@@ -230,15 +230,15 @@ test('plays stacked expression tracks in order and frames the bound collection',
   const graphNode = page.getByTestId('object-graph');
   await expect(quadraticNode).toHaveClass(/presenting/);
   await expect(graphNode).toHaveClass(/presenting/);
+  expect(parseInt(await zoom.innerText())).toBeGreaterThan(70);
+
+  await quadraticTrack.getByRole('button', { name: 'Edit quadratic' }).click();
   await expect.poll(async () => {
     const boxes = await Promise.all([quadraticNode.boundingBox(), graphNode.boundingBox()]);
     return boxes.every(box => box && box.x >= canvasBox.x && box.x + box.width <= canvasBox.x + canvasBox.width
       && box.y >= canvasBox.y && box.y + box.height <= canvasBox.y + canvasBox.height);
   }).toBe(true);
   expect(parseInt(await zoom.innerText())).toBeLessThan(70);
-  await expect(graphNode.getByText('(2, 2)')).toBeVisible();
-
-  await quadraticTrack.getByRole('button', { name: 'Edit quadratic' }).click();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
   await page.getByRole('button', { name: 'Pause' }).click();
 });
@@ -318,7 +318,7 @@ test('a canvas connection binds a quadratic to a coordinate plane and keeps it i
   const editor = page.locator('#expression-source');
   await editor.fill('4x^2-5x-5=0');
   await editor.press('Enter');
-  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeEnabled();
   await expect(svg.getByText('(2, 1)', { exact: true })).toBeVisible();
 
   await page.locator('.objects-section').getByRole('button', { name: 'Coordinate plane', exact: true }).click();
@@ -353,7 +353,59 @@ test('shows compact coefficients in saved notation and after typed edits', async
 
   await editor.fill('6*x^2-2x=0');
   await editor.press('Enter');
-  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeEnabled();
   await expect(editor).toHaveValue('6x^2-2x=0');
   await expect(notation).toHaveText(['6', 'x', '2', '−', '2', 'x', '=', '0']);
+});
+
+test('uses the playback settings popover at desktop and narrow widths', async ({ page }) => {
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Playback settings', exact: true });
+  const settings = page.getByRole('region', { name: 'Playback settings' });
+  await trigger.click();
+  await expect(settings).toBeInViewport();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(settings.getByRole('button', { name: 'Whole workspace' })).toHaveAttribute('aria-pressed', 'true');
+  await settings.getByRole('button', { name: 'Active branch' }).click();
+  await expect(settings.getByRole('button', { name: 'Active branch' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(settings.getByLabel('Playback mode')).toHaveCount(0);
+  await settings.getByRole('checkbox', { name: 'Restart playback when settings change' }).check();
+  await settings.getByRole('button', { name: '2×', exact: true }).click();
+  await expect(settings.getByRole('button', { name: '2×', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await page.getByRole('button', { name: 'Stop playback' }).click();
+
+  await page.getByRole('button', { name: 'Quadratic function', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
+  await trigger.click();
+  await settings.getByRole('button', { name: 'Whole workspace' }).click();
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Use dark theme' }).click();
+  await expect(settings).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Collapse workspace panel' }).click();
+  await page.getByRole('button', { name: 'Collapse inspector' }).click();
+  await page.setViewportSize({ width: 390, height: 760 });
+  await trigger.click();
+  const box = await settings.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(760);
+  await settings.getByRole('button', { name: 'Close playback settings' }).click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('keeps the final 11-second ruler label inside the timeline viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 1515, height: 850 });
+  await page.goto('/');
+  const ruler = page.locator('.track-ruler');
+  const last = ruler.locator('span').last();
+  await expect(last).toHaveText('11s');
+  const label = (await last.boundingBox())!;
+  const viewport = (await page.locator('.timeline-body').boundingBox())!;
+  expect(label.x + label.width).toBeLessThanOrEqual(viewport.x + viewport.width - 8);
 });

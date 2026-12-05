@@ -1,4 +1,40 @@
 import { clipEnd, type Clip, type Project, type VisualItem } from './project';
+import { beginDerivation, branchOrder, branchOutput, mainBranch, ownedSteps, solutionBranches, stepAt, stepPath, type DerivationStep, type SolutionBranch } from './derivations';
+import type { Easing } from '../engine/animation/animation';
+
+export interface MathSelection {
+  tile: string;
+  branch: string;
+  step: string;
+}
+
+export type PlaybackMode = 'active' | 'sequential' | 'parallel';
+export type PlaybackScope = 'branch' | 'workspace';
+
+export interface PlaybackOptions {
+  mode?: PlaybackMode;
+  focusedExpression?: string;
+  selections?: Readonly<Record<string, MathSelection>>;
+  participants?: Readonly<Record<string, string[]>>;
+  duration?: number;
+  easing?: Easing;
+}
+
+export interface TimelineLane {
+  branch: SolutionBranch;
+  steps: PlaybackStep[];
+}
+
+export interface PlaybackRun {
+  objectId: string;
+  branch: SolutionBranch;
+  beginning: DerivationStep;
+  start: number;
+  end: number;
+  steps: PlaybackStep[];
+  navigation: boolean;
+  from?: DerivationStep;
+}
 
 export interface PlaybackStep {
   id: string;
@@ -6,12 +42,49 @@ export interface PlaybackStep {
   start: number;
   end: number;
   clips: Clip[];
+  state?: DerivationStep;
+  branch?: string;
+}
+
+export interface PlaybackFrame {
+  branch: string;
+  state: DerivationStep;
+  from?: DerivationStep;
+  step?: PlaybackStep;
+  progress: number;
+  navigation?: boolean;
+}
+
+export function samplePlaybackRun(run: PlaybackRun, time: number, reducedMotion = false): PlaybackFrame {
+  const branch = run.branch.id;
+  const index = run.steps.findIndex(step => time >= step.start && time < step.end);
+  if (index >= 0) {
+    const step = run.steps[index];
+    return {
+      branch,
+      state: step.state!,
+      from: run.steps[index - 1]?.state ?? run.beginning,
+      step,
+      progress: reducedMotion ? 1 : (time - step.start) / (step.end - step.start),
+    };
+  }
+
+  if (run.navigation && run.from && time >= run.start && time < run.steps[0].start) {
+    return {
+      branch, state: run.beginning, from: run.from, navigation: true,
+      progress: reducedMotion ? 1 : (time - run.start) / (run.steps[0].start - run.start),
+    };
+  }
+
+  const last = run.steps.findLast(step => step.end <= time);
+  return { branch, state: last?.state ?? run.beginning, progress: 1 };
 }
 
 export interface TimelineTrack {
   id: string;
   name: string;
   steps: PlaybackStep[];
+  lanes: TimelineLane[];
 }
 
 export interface PlaybackFocus {
@@ -20,10 +93,12 @@ export interface PlaybackFocus {
   complete: () => void;
 }
 
-export function playbackPlan(project: Project) {
+export function playbackPlan(project: Project, options: PlaybackOptions = {}) {
   const grouped = new Map<string, Clip[]>();
 
   for (const clip of project.clips) {
+    const item = project.items.find(item => item.id === clip.objectId);
+    if (clip.solutionStep && item?.kind === 'expression' && item.derivation) continue;
     const track = grouped.get(clip.objectId);
     if (track) track.push(clip);
     else grouped.set(clip.objectId, [clip]);
@@ -35,16 +110,17 @@ export function playbackPlan(project: Project) {
   let cursor = 0;
 
   for (const [id, clips] of grouped) {
-    const track: TimelineTrack = { id, name: items.get(id) ?? 'Expression', steps: [] };
+    const track: TimelineTrack = { id, name: items.get(id) ?? 'Expression', steps: [], lanes: [] };
     let previousStart = -1;
     let step: PlaybackStep | undefined;
 
     for (const clip of clips) {
+      const inScope = !options.focusedExpression || options.focusedExpression === id;
       if (!step || clip.start !== previousStart) {
-        if (step) cursor = step.end;
+        if (step && inScope) cursor = step.end;
         step = { id: clip.id, objectId: id, start: cursor, end: cursor, clips: [] };
         track.steps.push(step);
-        steps.push(step);
+        if (inScope) steps.push(step);
         previousStart = clip.start;
       }
 
@@ -53,16 +129,118 @@ export function playbackPlan(project: Project) {
       step.end = Math.max(step.end, clipEnd(scheduled));
     }
 
-    if (step) cursor = step.end;
+    if (step && (!options.focusedExpression || options.focusedExpression === id)) cursor = step.end;
     tracks.push(track);
   }
 
-  return { tracks, steps, clips: steps.flatMap(step => step.clips), duration: cursor };
+  const legacyClips = steps.flatMap(step => step.clips);
+  const runs: PlaybackRun[] = [];
+  const endTimes = new Map<string, number>();
+  const building = new Set<string>();
+
+  function schedule(objectId: string): number {
+    if (endTimes.has(objectId)) return endTimes.get(objectId)!;
+    const item = project.items.find(item => item.id === objectId);
+    if (item?.kind !== 'expression' || building.has(objectId)) return 0;
+    building.add(objectId);
+    const track = tracks.find(track => track.id === objectId) ?? {
+      id: objectId, name: item.name, steps: [], lanes: [],
+    };
+    if (!tracks.includes(track)) tracks.push(track);
+
+    const inScope = !options.focusedExpression || options.focusedExpression === objectId;
+    const dependencyEnd = inScope ? Math.max(0, ...project.links
+      .filter(link => link.target === objectId)
+      .map(link => schedule(link.source))) : 0;
+    const start = Math.max(dependencyEnd, track.steps.at(-1)?.end ?? 0);
+    const derivation = item.derivation ?? beginDerivation(item.expressions);
+    let end = inScope ? start : 0;
+    if (derivation) {
+      const branches = branchOrder(derivation);
+      const selected = options.selections?.[objectId]?.branch
+        ?? solutionBranches(derivation).find(branch => branch.tip === derivation.head)?.id ?? mainBranch;
+      const included = options.participants?.[objectId];
+      const participants = options.mode === 'parallel' || options.mode === 'sequential'
+        ? branches.filter(branch => included ? included.includes(branch.id) : true)
+        : branches.filter(branch => branch.id === selected);
+      const length = options.duration ?? 1.25;
+
+      function makeStep(state: DerivationStep, moment: number, branch: string): PlaybackStep {
+        const previous = project.clips.find(clip => clip.objectId === objectId && clip.solutionStep === state.id);
+        const duration = project.transitions?.[objectId]?.[state.id]?.duration ?? previous?.duration ?? length;
+        const easing = project.transitions?.[objectId]?.[state.id]?.easing ?? previous?.easing ?? options.easing ?? 'ease-in-out';
+        const id = objectId + ':solution:' + state.id;
+        return {
+          id, objectId, state, branch, start: moment, end: moment + duration,
+          clips: state.changes.map(({ line, change }) => ({
+            id: id + ':' + line, objectId, line, start: moment, duration, easing, change, solutionStep: state.id,
+          })),
+        };
+      }
+
+      const positions = new Map([[derivation.steps[0].id, start]]);
+      for (const state of derivation.steps.slice(1)) {
+        const step = makeStep(state, positions.get(state.parent!) ?? start, '');
+        positions.set(state.id, step.end);
+      }
+
+      let previousTip: DerivationStep | undefined;
+      for (const branch of inScope ? participants : []) {
+        const path = stepPath(derivation, branch.tip);
+        const sequential = options.mode === 'sequential';
+        const navigation = sequential && end > start;
+        const first = navigation && branch.fork ? path.findIndex(state => state.id === branch.fork) : 0;
+        const beginning = path[first];
+        let moment = sequential ? end : start;
+        const runStart = moment;
+        if (navigation) moment += 0.85;
+        const transformations = path.slice(first + 1).map(state => {
+          const step = makeStep(state, moment, branch.id);
+          moment = step.end;
+          return step;
+        });
+        if (!transformations.length) continue;
+        runs.push({ objectId, branch, beginning, start: runStart, end: moment, steps: transformations, navigation, from: previousTip });
+        previousTip = path.at(-1);
+        steps.push(...transformations);
+        end = Math.max(end, moment);
+      }
+
+      const displayed = new Map(runs.filter(run => run.objectId === objectId)
+        .flatMap(run => run.steps.map(step => [step.state!.id, step] as const)));
+      track.lanes = branches.map(branch => ({
+        branch,
+        steps: ownedSteps(derivation, branch).filter(state => state.parent)
+          .map(state => {
+            const step = displayed.get(state.id);
+            return step ? { ...step, branch: branch.id } : makeStep(state, positions.get(state.parent!) ?? start, branch.id);
+          }),
+      }));
+    }
+
+    building.delete(objectId);
+    endTimes.set(objectId, end);
+    return end;
+  }
+
+  for (const item of project.items) schedule(item.id);
+  steps.sort((first, second) => first.start - second.start);
+  const duration = Math.max(cursor, ...endTimes.values());
+  const extent = Math.max(duration, ...tracks.flatMap(track => [
+    ...track.steps.map(step => step.end),
+    ...track.lanes.flatMap(lane => lane.steps.map(step => step.end)),
+  ]));
+  return { tracks, steps, runs, clips: legacyClips, duration, extent };
 }
 
-export function collectionIds(project: Project, expressionId: string): string[] {
-  const bound = project.items.filter(item => item.id === expressionId
-    || (item.kind === 'spatial' && item.spec.expressionId === expressionId));
+export function collectionIds(project: Project, expressionId: string, branch?: string): string[] {
+  const bound = project.items.filter(item => {
+    if (item.id === expressionId) return true;
+    if (item.kind !== 'spatial' || item.spec.expressionId !== expressionId) return false;
+    if (!branch) return true;
+    const handle = project.links.find(link => link.binding && link.target === item.id)?.sourceHandle;
+    return (handle ?? branchOutput(mainBranch)) === branchOutput(branch);
+  });
   const groups = new Set(bound.flatMap(item => item.group ? [item.group] : []));
   const ids = new Set(bound.map(item => item.id));
 

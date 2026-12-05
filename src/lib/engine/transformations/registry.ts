@@ -24,6 +24,8 @@ export interface MathematicalChange extends Transformation {
   proof: Proof;
   conditions: string[];
   request?: RuleRequest;
+  affected?: { before: string[]; after: string[] };
+  animation?: string;
 }
 
 interface RuleContext {
@@ -41,6 +43,7 @@ interface RuleResult {
   conditions?: string[];
   proof?: Proof;
   lineage?: Correspondence[];
+  affected?: string[];
 }
 
 interface Rule {
@@ -160,7 +163,7 @@ registerTransformation({
 
 export function pendingShiftTargets(node: Expr): Expr[] {
   const pending = pendingShift(node);
-  return pending?.places ? withinShiftScope(pending.working, part => !!knownNumericFactor(part)) : [];
+  return pending?.places ? withinShiftScope(pending.working, part => !!shiftableValue(part)) : [];
 }
 
 function knownNumericFactor(node: Expr): Rational | undefined {
@@ -169,6 +172,12 @@ function knownNumericFactor(node: Expr): Rational | undefined {
   } catch {
     return undefined;
   }
+}
+
+function shiftableValue(node: Expr): Rational | undefined {
+  const value = ungroup(node);
+  if (product(value) && !walk(value).some(part => pendingShift(part))) return knownExact(value);
+  return knownNumericFactor(node);
 }
 
 export function matchingPendingShifts(root: Expr, target: string, direction: ShiftDirection): Expr[] {
@@ -202,7 +211,7 @@ registerTransformation({
       throw new Error('Choose between 1 and ' + shift.places + ' decimal places.');
     }
 
-    const value = numericFactor(target)!;
+    const value = shiftableValue(target)!;
     const adjusted = shift.direction === 'left' ? value.divide(scale) : value.multiply(scale);
     const shifted = decimalTree(adjusted, context.id, target.id);
     const working = replaceNodes(shift.working, new Map([[target.id, shifted]]));
@@ -530,6 +539,7 @@ registerTransformation({
 });
 
 function monomial(node: Expr) {
+  if (hasPendingShift(node)) return;
   try {
     const form = symbolic(node);
     const denominator = form.denominator.get('');
@@ -581,13 +591,18 @@ registerTransformation({
     const { container, terms, first, second, a, b } = requireValue(matchingTerms(context), 'Choose terms with identical variable factors.');
     const value = a.value.multiply(new Rational(BigInt(terms[first].sign)))
       .add(b.value.multiply(new Rational(BigInt(terms[second].sign))));
-    const merged = monomialTree(a.key, value, terms[first].node, context.id);
+    const merged = monomialTree(a.key, value.n < 0n ? value.negate() : value, terms[first].node, context.id);
     const lineage = [first, second].map(index => ({ from: terms[index].node.id, to: merged.id }));
     const result = terms.flatMap((term, index): SignedTerm[] => {
-      if (index === Math.min(first, second)) return [{ node: merged, sign: 1 }];
+      if (index === Math.min(first, second)) return [{ node: merged, sign: value.n < 0n ? -1 : 1 }];
       return index === Math.max(first, second) ? [] : [term];
     });
-    return { after: replaceNodes(context.root, new Map([[container.id, termChain(result, context.id, container.id)]])), lineage };
+    return {
+      after: replaceNodes(context.root, new Map([[container.id, termChain(value.n ? result : result.filter(term => term.node !== merged), context.id, container.id)]])),
+      reason: value.n ? undefined : 'Opposite terms cancel.',
+      lineage,
+      affected: [terms[first].node.id, terms[second].node.id],
+    };
   },
 });
 
@@ -604,7 +619,7 @@ function factorable(context: RuleContext) {
 
 function quadraticCoefficients(node: Expr) {
   const base = ungroup(node);
-  if (base.kind === 'operation' && (isRelation(base.op) || base.op === '∨' || product(base))) return;
+  if (hasPendingShift(base) || base.kind === 'operation' && (isRelation(base.op) || base.op === '∨' || product(base))) return;
   const variables = [...new Set(walk(node).flatMap(part => part.kind === 'symbol' ? [part.value] : []))];
   if (variables.length !== 1 || ['π', 'e'].includes(variables[0])) return;
   try {
@@ -628,6 +643,76 @@ function quadratic(node: Expr) {
     return;
   }
 }
+
+function splittingTerms(source: Expr) {
+  const terms = signedTerms(ungroup(source));
+  if (terms.length !== 3 || terms[0].sign !== 1) return;
+  const data = quadratic(source);
+  if (!data || data.a.n !== data.a.d || !data.first.n || !data.second.n) return;
+  const [square, middle, constant] = terms.map(term => monomial(term.node));
+  if (square?.key !== data.variable + ' ' + data.variable || square.value.n !== square.value.d
+    || middle?.key !== data.variable || constant?.key !== '') return;
+  return { terms, data };
+}
+
+registerTransformation({
+  id: 'split-middle', name: 'Split the middle term', icon: 'factor',
+  explanation: 'Split the linear coefficient into two numbers with the required sum and product.',
+  available: ({ source }) => !!splittingTerms(source),
+  applies: context => {
+    const { terms, data } = requireValue(splittingTerms(context.source), 'Select a monic quadratic in standard form.');
+    const coefficients = [data.first.negate(), data.second.negate()];
+    const middle = coefficients.map((coefficient, index): SignedTerm => ({
+      node: monomialTree(data.variable, coefficient.n < 0n ? coefficient.negate() : coefficient,
+        index ? copyTree(terms[1].node, context.id) : terms[1].node, context.id),
+      sign: coefficient.n < 0n ? -1 : 1,
+    }));
+    return {
+      ...replaced(context, termChain([terms[0], ...middle, terms[2]], context.id, context.source.id)),
+      lineage: middle.map(term => ({ from: terms[1].node.id, to: term.node.id })),
+      reason: `Split the middle coefficient into ${coefficients.join(' and ')}. Their product is the constant term.`,
+      affected: [terms[1].node.id],
+    };
+  },
+});
+
+function groupingTerms(source: Expr) {
+  const terms = signedTerms(ungroup(source));
+  if (terms.length !== 4 || terms[0].sign !== 1) return;
+  const [square, first, second, constant] = terms.map(term => monomial(term.node));
+  if (!first?.key || first.key.includes(' ') || first.key !== second?.key
+    || square?.key !== first.key + ' ' + first.key || square.value.n !== square.value.d || constant?.key !== '') return;
+  const coefficient = (value: Rational, sign: SignedTerm['sign']) => sign < 0 ? value.negate() : value;
+  const p = coefficient(first.value, terms[1].sign);
+  const q = coefficient(second.value, terms[2].sign);
+  if (!p.n || !q.n || p.multiply(q).subtract(coefficient(constant.value, terms[3].sign)).n) return;
+  const variable = walk(terms[0].node).find(part => part.kind === 'symbol' && part.value === first.key);
+  if (variable) return { terms, p, q, variable };
+}
+
+registerTransformation({
+  id: 'factor-groups', name: 'Factor each group', icon: 'factor',
+  explanation: 'Factor the first two and last two terms to expose the same binomial in both groups.',
+  available: ({ source }) => !!groupingTerms(source),
+  applies: context => {
+    const { terms, p, q, variable } = requireValue(groupingTerms(context.source), 'Select four quadratic terms with a shared binomial.');
+    const { id } = context;
+    const inner = grouped(operation(id(), p.n < 0n ? '-' : '+', copyTree(variable, id),
+      rationalTree(p.n < 0n ? p.negate() : p, id)), id);
+    const first = operation(id(), '·', variable, inner);
+    const right = copyTree(inner, id);
+    const magnitude = q.n < 0n ? q.negate() : q;
+    const second = magnitude.n === magnitude.d ? right : operation(id(), '·', rationalTree(magnitude, id), right);
+    return {
+      ...replaced(context, operation(context.source.id, q.n < 0n ? '-' : '+', first, second)),
+      affected: terms.map(term => term.node.id),
+      lineage: [
+        { from: terms[0].node.id, to: first.id },
+        { from: terms[2].node.id, to: second.id },
+      ],
+    };
+  },
+});
 
 registerTransformation({
   id: 'factor', name: 'Factor expression', icon: 'factor',
@@ -805,13 +890,29 @@ function relationSyntax(node: Expr): boolean {
   return walk(node).some(part => part.kind === 'operation' && (isRelation(part.op) || part.op === '∨'));
 }
 
+function quantitySign(node: Expr): -1 | 0 | 1 | undefined {
+  const exact = knownExact(node);
+  if (exact) return exact.n < 0n ? -1 : exact.n > 0n ? 1 : 0;
+  const value = ungroup(node);
+  if (op(value, 'neg') && value.kind === 'operation') {
+    const sign = quantitySign(value.args[0]);
+    return sign === 1 ? -1 : sign === -1 ? 1 : sign;
+  }
+  const quadratic = quadraticCoefficients(node);
+  if (!quadratic) return;
+  const { a, b, c } = quadratic;
+  const discriminant = b.multiply(b).subtract(new Rational(4n).multiply(a).multiply(c));
+  if (discriminant.n < 0n) return a.n > 0n ? 1 : -1;
+}
+
 function applyBoth(context: RuleContext, root: NonNullable<ReturnType<typeof relation>>, token: string, amount: Expr): RuleResult {
   if (relationSyntax(amount)) throw new Error('Enter a quantity, such as 2 or x.');
-  const exactAmount = exact(amount);
-  if (['*', '/'].includes(token) && !exactAmount?.n) {
-    throw new Error('Multiplying or dividing both sides requires a known nonzero value.');
+  const scale = token === '*' || token === '/';
+  const sign = scale ? quantitySign(amount) : undefined;
+  if (scale && !sign) {
+    throw new Error('Multiplying or dividing both sides requires a provably nonzero quantity with a fixed sign.');
   }
-  if (!exactAmount) {
+  if (!knownExact(amount) && !walk(root).includes(amount)) {
     try {
       const form = symbolic(amount);
       if (form.guards.size) throw new Error();
@@ -820,7 +921,7 @@ function applyBoth(context: RuleContext, root: NonNullable<ReturnType<typeof rel
     }
   }
 
-  const flipped = ['*', '/'].includes(token) && exactAmount && exactAmount.n < 0n;
+  const flipped = scale && sign === -1;
   const original = walk(amount);
   const copies = root.args.map(() => copyTree(amount, context.id));
   const sides = root.args.map((side, index) => operation(context.id(), token, side, copies[index]));
@@ -838,9 +939,9 @@ function applyBoth(context: RuleContext, root: NonNullable<ReturnType<typeof rel
 registerTransformation({
   id: 'balance', name: 'Apply operation to both sides', icon: 'balance', parameter: 'Operation, for example −3 or /2',
   explanation: 'Use the same quantity on both sides. A negative scale reverses inequalities.',
-  available: ({ source }) => source.kind === 'operation' && isRelation(source.op),
+  available: context => !!containingRelation(context),
   applies: context => {
-    const root = requireValue(relation(context.root), 'Select an equation or inequality.');
+    const root = requireValue(containingRelation(context), 'Select an equation or inequality.');
     const match = context.request.argument?.trim().replace(/^−/, '-').match(/^([+*/-])\s*(.+)$/);
     if (!match) throw new Error('Enter an operation such as −3 or /2.');
     return applyBoth(context, root, match[1], parse(match[2]));
@@ -860,8 +961,55 @@ registerTransformation({
   },
 });
 
+function containingRelation(context: RuleContext) {
+  let node: Expr | undefined = context.source;
+  while (node) {
+    const equation = relation(node);
+    if (equation) return equation;
+    node = context.index.get(node.id)?.parent;
+  }
+}
+
+export function containingTerm(root: Expr, source: string): { node: Expr; sign: 1 | -1; side: Expr } | undefined {
+  const context = ruleContext(root, { rule: '', source });
+  const equation = containingRelation(context);
+  const side = equation?.args.find(side => walk(side).some(node => node.id === source)) ?? root;
+  const term = signedTerms(ungroup(side)).find(term => walk(term.node).some(node => node.id === source));
+  return term && { ...term, side };
+}
+
+function equationTerm(context: RuleContext) {
+  const root = containingRelation(context);
+  if (!root) return;
+  const term = root.args.flatMap(side => signedTerms(ungroup(side))).find(part => part.node.id === context.source.id);
+  if (term) return { root, term };
+}
+
+for (const [rule, name, token] of [
+  ['add-both', 'Add selected term to both sides', '+'],
+  ['subtract-both', 'Subtract selected term from both sides', '-'],
+  ['multiply-both', 'Multiply both sides by selection', '*'],
+  ['divide-both', 'Divide both sides by selection', '/'],
+] as const) {
+  registerTransformation({
+    id: rule, name, icon: 'balance',
+    explanation: 'Apply the same operation to both sides of the relation.',
+    available: context => token === '+' || token === '-' ? !!equationTerm(context)
+      : !!containingRelation(context) && !!quantitySign(context.source),
+    applies: context => {
+      const root = requireValue(containingRelation(context), 'Select a quantity in a relation.');
+      const signed = equationTerm(context)?.term.sign === -1;
+      const operation = signed && token === '+' ? '-' : signed && token === '-' ? '+' : token;
+      const amount = signed && (token === '*' || token === '/') ? {
+        kind: 'operation' as const, id: context.id(), op: 'neg', args: [context.source],
+      } : context.source;
+      return applyBoth(context, root, operation, amount);
+    },
+  });
+}
+
 function transferable(context: RuleContext) {
-  const root = relation(context.root);
+  const root = containingRelation(context);
   if (!root) return;
   const side = root.args.findIndex(part => walk(part).some(node => node.id === context.source.id));
   if (side < 0 || context.target && context.target.id !== root.id
@@ -869,15 +1017,11 @@ function transferable(context: RuleContext) {
 
   const sideTree = ungroup(root.args[side]);
   const terms = signedTerms(sideTree);
-  let source = context.source;
-  if (source === sideTree && source.kind === 'operation') {
-    if (['+', '-'].includes(source.op)) source = source.args[1];
-    else if (product(source)) source = source.args.find(factor => knownExact(factor)?.n) ?? source;
-  }
+  const source = context.source;
   const term = terms.find(part => part.node.id === source.id);
-  if (terms.length > 1 && term) return { root, token: term.sign === 1 ? '-' : '+', amount: term.node };
+  if (term && knownExact(source)?.n !== 0n) return { root, token: term.sign === 1 ? '-' : '+', amount: term.node };
   const factor = flatten(sideTree, product).find(part => part.id === source.id);
-  if (factor && factor !== sideTree && knownExact(factor)?.n) return { root, token: '/', amount: factor };
+  if (factor && factor !== sideTree && quantitySign(factor)) return { root, token: '/', amount: factor };
 }
 
 registerTransformation({
@@ -1006,6 +1150,213 @@ registerTransformation({
   },
 });
 
+function hasPendingShift(node: Expr) {
+  return walk(node).some(part => pendingShift(part) !== undefined);
+}
+
+function everywhereDefined(node: Expr) {
+  if (hasPendingShift(node)) return false;
+  if (knownExact(node)) return true;
+  try {
+    return symbolic(node).guards.size === 0;
+  } catch {
+    return false;
+  }
+}
+
+function cleanup(context: RuleContext): RuleResult | undefined {
+  const { source, id } = context;
+  if (source.kind !== 'operation') return;
+  const [left, right] = source.args;
+  const a = !hasPendingShift(left) ? knownExact(left) : undefined;
+  const b = right && !hasPendingShift(right) ? knownExact(right) : undefined;
+  const zero = () => rationalTree(new Rational(0n), id, source.id);
+  if (op(source, '+', '-')) {
+    if (op(source, '-') && sameTree(left, right) && everywhereDefined(left)) {
+      return { ...replaced(context, zero()), reason: 'Opposite terms cancel.', affected: [left.id, right.id] };
+    }
+    const terms = signedTerms(source);
+    const first = terms.findIndex((term, index) => everywhereDefined(term.node)
+      && terms.slice(index + 1).some(other => other.sign !== term.sign && sameTree(term.node, other.node)));
+    if (first >= 0) {
+      const term = terms[first];
+      const second = terms.findIndex((other, index) => index > first && other.sign !== term.sign && sameTree(term.node, other.node));
+      return {
+        ...replaced(context, termChain(terms.filter((_, index) => index !== first && index !== second), id, source.id)),
+        reason: 'Opposite terms cancel.',
+        affected: [term.node.id, terms[second].node.id],
+      };
+    }
+    if (b?.n === 0n && everywhereDefined(right)) return { ...replaced(context, left), affected: [right.id] };
+    if (a?.n === 0n && everywhereDefined(left)) {
+      return { ...replaced(context, op(source, '+') ? right : operation(id(), 'neg', right)), affected: [left.id] };
+    }
+  }
+  if (product(source)) {
+    if (a?.n === 0n && everywhereDefined(right) || b?.n === 0n && everywhereDefined(left)) return replaced(context, zero());
+    if (a?.n === a?.d && a) return replaced(context, right);
+    if (b?.n === b?.d && b) return replaced(context, left);
+  }
+  if (op(source, '/', ':') && b?.n) {
+    if (b.n === b.d) return replaced(context, left);
+    const numerator = ungroup(left);
+    if (numerator.kind === 'operation' && product(numerator)) {
+      const factor = numerator.args.findIndex(part => sameTree(part, right));
+      if (factor >= 0) {
+        return { ...replaced(context, numerator.args[1 - factor]), affected: [numerator.args[factor].id, right.id] };
+      }
+    }
+  }
+}
+
+registerTransformation({
+  id: 'cleanup', name: 'Remove redundant structure', icon: 'combine',
+  explanation: 'Remove the additive zero or multiplicative identity.',
+  available: context => !!cleanup(context),
+  applies: context => requireValue(cleanup(context), 'There is no redundant structure at this selection.'),
+});
+
+registerTransformation({
+  id: 'additive-group', name: 'Remove additive parentheses', icon: 'group',
+  explanation: 'Carry the sign outside parentheses to each term inside.',
+  available: ({ source }) => source.kind === 'operation' && op(source, '+', '-')
+    && op(source.args[1], 'group') && op(ungroup(source.args[1]), '+', '-'),
+  applies: context => {
+    const source = context.source as Extract<Expr, { kind: 'operation' }>;
+    const [left, right] = source.args;
+    const terms = signedTerms(ungroup(right), source.op === '-' ? -1 : 1);
+    return replaced(context, termChain([{ node: left, sign: 1 }, ...terms], context.id, source.id));
+  },
+});
+
+registerTransformation({
+  id: 'expand-power', name: 'Write power as repeated factors', icon: 'group',
+  explanation: 'Replace a positive integer power with repeated copies of its base.',
+  available: ({ source }) => source.kind === 'operation' && source.op === '^'
+    && op(ungroup(source.args[0]), '+', '-')
+    && (() => {
+      const exponent = knownExact(source.args[1]);
+      return !!exponent && exponent.d === 1n && exponent.n >= 2n && exponent.n <= 5n;
+    })(),
+  applies: context => {
+    const [base, power] = (context.source as Extract<Expr, { kind: 'operation' }>).args;
+    const factors = Array.from({ length: Number(exact(power)!.n) }, (_, index) => index ? copyTree(base, context.id) : base);
+    return {
+      ...replaced(context, chain(factors, '*', context.id, context.source.id)),
+      lineage: factors.slice(1).flatMap(factor => walk(factor).map((node, index) => ({ from: walk(base)[index].id, to: node.id }))),
+    };
+  },
+});
+
+registerTransformation({
+  id: 'simplify-monomial', name: 'Collect monomial factors', icon: 'combine',
+  explanation: 'Multiply the coefficients and collect repeated variable factors.',
+  available: ({ source }) => source.kind === 'operation' && (product(source) || op(source, 'neg')) && !!monomial(source)?.key,
+  applies: context => {
+    const { key, value } = requireValue(monomial(context.source), 'Select a monomial.');
+    return replaced(context, monomialTree(key, value, context.source, context.id));
+  },
+});
+
+function solvedQuadratic(context: RuleContext): RuleResult | undefined {
+  const equation = relation(context.source);
+  if (!equation || equation.op !== '=') return;
+  const [left, right] = equation.args;
+  if (knownExact(right)?.n !== 0n || product(ungroup(left))) return;
+  const data = quadraticCoefficients(left);
+  if (!data) return;
+  const { a, b, c } = data;
+  const discriminant = b.multiply(b).subtract(new Rational(4n).multiply(a).multiply(c));
+  if (discriminant.n >= 0n) return;
+  return {
+    ...replaced(context, operation(equation.id, '=', rationalTree(new Rational(0n), context.id), rationalTree(one, context.id))),
+    proof: 'solution-set',
+    reason: 'The discriminant is ' + discriminant + '. A negative discriminant gives no real solutions.',
+  };
+}
+
+registerTransformation({
+  id: 'negative-discriminant', name: 'Show there are no real solutions', icon: 'balance',
+  explanation: 'Use the negative discriminant to show that this quadratic cannot equal zero over the reals.',
+  available: context => !!solvedQuadratic(context),
+  applies: context => requireValue(solvedQuadratic(context), 'Select a quadratic with negative discriminant equal to zero.'),
+});
+
+function firstApplicable(root: Expr, scope: Expr, candidates: string[]) {
+  for (const rule of candidates) {
+    const nodes = rule === 'combine' ? walk(scope) : walk(scope).reverse();
+    for (const node of nodes) {
+      const change = tryRule(root, { rule, source: node.id });
+      if (change) return change;
+    }
+  }
+}
+
+const simplificationRules = ['combine', 'cleanup', 'additive-group', 'execute', 'simplify-monomial', 'ungroup'];
+const expansionRules = ['expand-power', 'distribute', 'additive-group'];
+
+for (const [id, name, explanation, candidates] of [
+  ['simplify', 'Simplify', 'Combine like terms, evaluate exact operations and remove redundant structure.', simplificationRules],
+  ['expand', 'Expand', 'Expand powers and distribute multiplication one operation at a time.', expansionRules],
+] as const) {
+  registerTransformation({
+    id, name, explanation, icon: 'group',
+    available: ({ root, source }) => !!firstApplicable(root, source, candidates),
+    applies: () => { throw new Error('Replay this operation as a reasoning trace.'); },
+  });
+}
+
+function tryRule(root: Expr, request: RuleRequest): MathematicalChange | undefined {
+  try {
+    return previewRule(root, request);
+  } catch {
+    return undefined;
+  }
+}
+
+export function traceRule(root: Expr, request: RuleRequest): MathematicalChange[] {
+  if (request.rule === 'factor' && !request.target) {
+    const split = tryRule(root, { ...request, rule: 'split-middle' });
+    const grouping = split && tryRule(split.after, { ...request, rule: 'factor-groups' });
+    const extract = grouping && tryRule(grouping.after, request);
+    if (split && grouping && extract) return [split, grouping, extract];
+  }
+  const compound = request.rule === 'simplify' ? simplificationRules : request.rule === 'expand' ? expansionRules : undefined;
+  if (!compound) {
+    const first = previewRule(root, request);
+    if (!['subtract-both', 'add-both', 'multiply-both', 'divide-both', 'balance', 'transfer'].includes(request.rule)) return [first];
+    const trace = [first];
+    while (trace.length < 64) {
+      const next = firstApplicable(trace.at(-1)!.after, trace.at(-1)!.after, ['cleanup']);
+      if (!next) break;
+      trace.push(next);
+    }
+    return trace;
+  }
+
+  const trace: MathematicalChange[] = [];
+  const initialIndex = indexExpression(root);
+  requireValue(initialIndex.get(request.source), 'The selected element is unavailable.');
+  let scopeId = request.source;
+  const parentId = initialIndex.get(scopeId)?.parent?.id;
+  const slot = initialIndex.get(scopeId)?.argument;
+  const seen = new Set([format(root)]);
+  let current = root;
+  while (trace.length < 64) {
+    const index = indexExpression(current);
+    const parent = parentId ? index.get(parentId)?.node : undefined;
+    const scope = parent?.kind === 'operation' && slot !== undefined ? parent.args[slot] : index.get(scopeId)?.node ?? current;
+    const change = firstApplicable(current, scope, compound);
+    if (!change || seen.has(format(change.after))) break;
+    trace.push(change);
+    current = change.after;
+    scopeId = indexExpression(current).has(scope.id) ? scope.id : change.provenance.find(pair => pair.from === scope.id)?.to ?? scope.id;
+    seen.add(format(current));
+  }
+  if (!trace.length) throw new Error('This action leaves the expression unchanged.');
+  return trace;
+}
+
 function ruleContext(root: Expr, request: RuleRequest): RuleContext {
   const index = indexExpression(root);
   const source = requireValue(index.get(request.source)?.node, 'The selected element is unavailable.');
@@ -1017,7 +1368,9 @@ export function actionsFor(root: Expr, source: string, target?: string): Rule[] 
   const context = ruleContext(root, { rule: '', source, target });
   return [...rules.values()].filter(rule => {
     try {
-      return rule.available(context);
+      if (!rule.available(context)) return false;
+      if (rule.parameter || rule.id === 'simplify' || rule.id === 'expand') return true;
+      return !!tryRule(root, { rule: rule.id, source, target, placement: target ? 'onto' : undefined });
     } catch {
       return false;
     }
@@ -1036,6 +1389,16 @@ export function previewRule(root: Expr, request: RuleRequest): MathematicalChang
   const beforeText = format(root);
   if (format(result.after) === beforeText) throw new Error('This action leaves the expression unchanged.');
   const afterIndex = indexExpression(result.after);
+  const affectedBefore = result.affected ?? [request.source, ...request.target ? [request.target] : []];
+  const affectedAfter = new Set((result.lineage ?? []).map(pair => pair.to).filter(id => afterIndex.has(id)));
+  for (const id of affectedBefore) {
+    const location = context.index.get(id);
+    if (afterIndex.has(id)) affectedAfter.add(id);
+    else if (location?.parent && location.argument !== undefined) {
+      const parent = afterIndex.get(location.parent.id)?.node;
+      if (parent?.kind === 'operation' && parent.args[location.argument]) affectedAfter.add(parent.args[location.argument].id);
+    }
+  }
   const retained = [...context.index.keys()].filter(id => afterIndex.has(id)).map(id => ({ from: id, to: id }));
   const reason = result.reason ?? rule.explanation;
   return {
@@ -1048,6 +1411,11 @@ export function previewRule(root: Expr, request: RuleRequest): MathematicalChang
     conditions: result.conditions ?? [],
     verdict: { status: 'valid', reason },
     provenance: [...retained, ...result.lineage ?? []],
+    affected: {
+      before: affectedBefore,
+      after: affectedAfter.size ? [...affectedAfter] : [result.after.id],
+    },
+    animation: rule.id,
   };
 }
 
@@ -1063,6 +1431,8 @@ export function dragRules(root: Expr, source: string, target: string, placement:
     : ['commute', 'transfer']).map(rule => ({ rule, source, target, placement }));
 
   if (placement === 'onto') {
+    const pending = pendingShift(context.source);
+    if (pending) requests.unshift({ rule: 'consume-shift', source, target, argument: String(pending.places) });
     const parent = context.index.get(source)?.parent;
     if (parent && context.index.get(target)?.parent === parent && product(parent)) {
       requests.unshift({ rule: 'execute', source: parent.id });

@@ -3,6 +3,7 @@
   import { Background, SvelteFlow, type Connection, type Edge } from '@xyflow/svelte';
   import type { Point } from '../../engine/scene/model';
   import type { PlaybackFocus } from '../../workspace/timeline';
+  import { branchColor, branchOutput, mainBranch, solutionBranches } from '../../workspace/derivations';
   import type { Link, VisualItem } from '../../workspace/project';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
   import MathNode from './MathNode.svelte';
@@ -10,14 +11,14 @@
   import { minimumZoom, symbolSelection, type MathFlowNode } from './types';
 
   let { visuals, links, focused, symbol, dark, fitRequest, centerRequest, playbackFocus, presenting, onEdit,
-    onFocus, onSymbol, onMove, onConnect, onDelete, onMathAction, onInspectSubstitution, onApplySubstitution, onBrowseStep, onActivateBranch, onAuthorStep, onResizeMath }: {
+    onFocus, onSymbol, onMove, onConnect, onDelete, onMathAction, onInspectSubstitution, onApplySubstitution, onBrowseStep, onActivateBranch, onRenameBranch, onPinState, explanations, onResizeMath }: {
     visuals: VisualItem[];
     links: Link[];
     focused: string[];
     symbol?: string;
     dark: boolean;
     fitRequest: number;
-    centerRequest?: { x: number; y: number; request: number };
+    centerRequest?: { x: number; y: number; request: number; preserveZoom?: boolean };
     playbackFocus?: PlaybackFocus;
     presenting: string[];
     onEdit: (id: string) => void;
@@ -31,7 +32,9 @@
     onApplySubstitution: MathInteraction['applySubstitution'];
     onBrowseStep: MathInteraction['browse'];
     onActivateBranch: MathInteraction['activate'];
-    onAuthorStep: MathInteraction['author'];
+    onRenameBranch: MathInteraction['rename'];
+    onPinState: MathInteraction['pin'];
+    explanations: boolean;
     onResizeMath: MathInteraction['resize'];
   } = $props();
 
@@ -46,7 +49,8 @@
     applySubstitution: (...args) => onApplySubstitution(...args),
     browse: (...args) => onBrowseStep(...args),
     activate: (...args) => onActivateBranch(...args),
-    author: (...args) => onAuthorStep(...args),
+    rename: (...args) => onRenameBranch(...args),
+    pin: (...args) => onPinState(...args),
     resize: (...args) => onResizeMath(...args),
   });
   const nodeTypes = { math: MathNode };
@@ -66,7 +70,7 @@
         id: item.id, type: 'math', position: moving && current ? current.position : item.position,
         selected, dragHandle: '.node-drag', draggable: !pan,
         data: {
-          ...visual, focused: selected, presenting: presenting.includes(item.id), symbol: selected ? symbol : undefined,
+          ...visual, explanations, focused: selected, presenting: presenting.includes(item.id), symbol: selected ? symbol : undefined,
           bindingName: item.kind === 'spatial' && item.spec.expressionId ? names.get(item.spec.expressionId) : undefined,
         },
       };
@@ -74,10 +78,21 @@
   });
 
   $effect.pre(() => {
-    edges = links.map(link => ({
-      ...link, type: 'smoothstep', animated: false,
-      style: link.binding ? 'stroke: var(--edge-bound); stroke-width: 1.5; stroke-dasharray: 4 4' : 'stroke: var(--accent); stroke-width: 1.5',
-    }));
+    edges = links.map(link => {
+      const visual = visuals.find(visual => visual.item.id === link.source);
+      const item = visual?.item;
+      const handle = link.sourceHandle ?? (item?.kind === 'expression' ? branchOutput(mainBranch) : undefined);
+      const branches = item?.kind === 'expression' && item.derivation ? solutionBranches(item.derivation) : [];
+      const pin = item?.kind === 'expression' ? item.derivation?.pins?.find(pin => 'pin:' + pin.id === handle) : undefined;
+      const branch = branches.find(branch => branchOutput(branch.id) === handle || branch.id === pin?.branch);
+      const active = focused.includes(link.source) && 'branch:' + visual?.mathSelection?.branch === handle;
+      const playing = visual?.playingBranches?.includes(branch?.id ?? mainBranch) ?? false;
+      const color = branch ? branchColor(branch.color) : link.binding ? 'var(--edge-bound)' : 'var(--accent)';
+      return {
+        ...link, sourceHandle: handle, type: 'smoothstep', animated: playing,
+        style: `stroke: ${color}; stroke-width: ${active || playing ? 2.5 : 1.5}; ${link.binding ? 'stroke-dasharray: 4 4' : ''}`,
+      };
+    });
   });
 
   function focusNodes(selection: MathFlowNode[]) {
@@ -97,8 +112,6 @@
   bind:edges
   {nodeTypes}
   colorMode={dark ? 'dark' : 'light'}
-  fitView
-  fitViewOptions={{ padding: 0.14, maxZoom: 1.04 }}
   minZoom={minimumZoom}
   maxZoom={2.5}
   panOnDrag={pan ? true : [1, 2]}

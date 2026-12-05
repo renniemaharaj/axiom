@@ -11,17 +11,17 @@
   import WorkspaceCanvas from './lib/renderers/svelte-flow/WorkspaceCanvas.svelte';
   import { format, isRelation, parse, ungroup, walk } from './lib/engine/mathematics/expression';
   import { semanticLabel } from './lib/engine/mathematics/semantics';
-  import { beginDerivation, legacyChange, projectionAnchor, recordStep, stepAt, type DerivationStep } from './lib/workspace/derivations';
-  import { previewRule, type RuleRequest } from './lib/engine/transformations/registry';
+  import { beginDerivation, branchColor, branchOf, branchOutput, legacyChange, mainBranch, projectionAnchor, recordStep, solutionBranches, stepAt, stepPath, type DerivationStep } from './lib/workspace/derivations';
+  import { actionsFor, previewRule, traceRule, type RuleRequest } from './lib/engine/transformations/registry';
   import { rectangleDimensions } from './lib/engine/spatial/spatial';
-  import { applyOperation, operations, rewrite, type Operation } from './lib/engine/transformations/transform';
+  import { rewrite } from './lib/engine/transformations/transform';
   import { deserialize, openLocal, saveLocal } from './lib/stores/storage';
   import {
-    addStepToTimeline, demoProject, selectedExpression, sourceText, workspaceScene,
-    type ExpressionItem, type Project, type SpatialItem, type WorkspaceItem,
+    demoProject, derivationScene, navigationScene, selectedExpression, sourceText, workspaceScene,
+    type ExpressionItem, type Project, type SpatialItem, type VisualItem, type WorkspaceItem,
   } from './lib/workspace/project';
   import { expressionCharacter, keypadCharacter } from './lib/workspace/keyboard';
-  import { collectionIds, playbackPlan, type PlaybackFocus, type PlaybackStep } from './lib/workspace/timeline';
+  import { collectionIds, playbackPlan, samplePlaybackRun, type MathSelection, type PlaybackFocus, type PlaybackFrame, type PlaybackMode, type PlaybackScope, type PlaybackStep } from './lib/workspace/timeline';
   import type { CrossTileDrop, CrossTilePreview } from './lib/renderers/svelte-flow/mathInteraction';
   import type { Point } from './lib/engine/scene/model';
   import type { Easing } from './lib/engine/animation/animation';
@@ -55,7 +55,15 @@
   let redoStack = $state.raw<Project[]>([]);
   let selection = $state<string[]>(startup.project.items.length ? [startup.project.items[0].id] : []);
   let symbol = $state<string>();
-  let mathView = $state.raw<{ tile: string; step?: string }>();
+  let views = $state.raw<Record<string, MathSelection>>({});
+  let commitAnimation = $state.raw<{ tile: string; step: string; trace: NonNullable<VisualItem['committedTrace']> }>();
+  let mode = $state<PlaybackMode>('active');
+  let scope = $state<PlaybackScope>('workspace');
+  let restartOnSettingsChange = $state(false);
+  let participants = $state.raw<Record<string, string[]>>({});
+  let speed = $state(1);
+  let explanations = $state(true);
+  let previewing = $state(!startup.loaded && startup.project.clips.length > 0);
   let dark = $state(localStorage.getItem('axiom.theme') === 'dark');
   const compact = window.matchMedia('(max-width: 590px)').matches;
   let leftOpen = $state(!compact);
@@ -67,13 +75,12 @@
   let playing = $state(false);
   let direction: 1 | -1 = 1;
   let playbackRun = 0;
-  let playbackScope: 'timeline' | 'step' = 'timeline';
-  let activeStep = $state.raw<PlaybackStep>();
+  let playbackBoundary: number | undefined;
   let playbackFocus = $state.raw<PlaybackFocus>();
-  let presenting = $state.raw<string[]>([]);
+
   let frame = 0;
   let lastTimestamp: number | undefined;
-  let operation = $state<Operation | 'Propose rewrite'>('Simplify');
+  let operationChoice = $state('simplify');
   let argument = $state('');
   let easing = $state<Easing>('ease-in-out');
   let stepDuration = $state(1.25);
@@ -83,20 +90,99 @@
   let draft = $state('');
   let dirty = $state(false);
   let fitRequest = $state(0);
-  let centerRequest = $state<{ x: number; y: number; request: number }>();
+  let centerRequest = $state<{ x: number; y: number; request: number; preserveZoom?: boolean }>();
   let sourceInput = $state<HTMLTextAreaElement>();
   let fileInput: HTMLInputElement;
 
-  const plan = $derived(playbackPlan(project));
+  const selections = $derived.by(() => Object.fromEntries(project.items.flatMap(item => {
+    if (item.kind !== 'expression') return [];
+    const derivation = item.derivation ?? beginDerivation(item.expressions);
+    const remembered = views[item.id];
+    const branches = solutionBranches(derivation);
+    const branch = branches.find(branch => branch.id === remembered?.branch) ?? branchOf(derivation, derivation.head);
+    const path = stepPath(derivation, branch.tip);
+    const step = path.find(step => step.id === remembered?.step) ?? path.at(-1)!;
+    return [[item.id, { tile: item.id, branch: branch.id, step: step.id } satisfies MathSelection]];
+  })));
+  const focusedExpression = $derived.by(() => {
+    const item = project.items.find(item => item.id === selection[0]);
+    if (item?.kind === 'expression') return item.id;
+    return item?.spec.expressionId ?? project.items.find(item => item.kind === 'expression')?.id;
+  });
+  const plan = $derived(playbackPlan(project, {
+    mode: scope === 'branch' ? 'active' : mode,
+    focusedExpression: scope === 'branch' ? focusedExpression : undefined,
+    selections, participants, duration: stepDuration, easing,
+  }));
   const duration = $derived(plan.duration);
-  const visuals = $derived(workspaceScene(project, time, plan.clips, playing || time < duration ? 'timeline' : 'committed'));
+  const activeSteps = $derived(previewing ? plan.steps.filter(step => time >= step.start && time < step.end) : []);
+  const playingBranches = $derived(playing ? plan.runs.filter(run => time >= run.start && time < run.end) : []);
+  const presenting = $derived(playing ? [...new Set([
+    ...playingBranches.flatMap(run => collectionIds(project, run.objectId, run.branch.id)),
+    ...activeSteps.filter(step => !step.state).flatMap(step => collectionIds(project, step.objectId)),
+  ])] : []);
+  const visuals = $derived.by(() => {
+    const legacyEnd = Math.max(0, ...plan.clips.map(clip => clip.start + clip.duration));
+    const samples = new Map<string, PlaybackFrame[]>();
+    const expressionFrames = new Map<string, PlaybackFrame>();
+    if (previewing) {
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      for (const run of plan.runs) {
+        if (time < run.start && plan.clips.some(clip => clip.objectId === run.objectId && time < clip.start + clip.duration)) continue;
+        const frame = samplePlaybackRun(run, time, reducedMotion);
+        const branches = samples.get(run.objectId);
+        if (branches) branches.push(frame);
+        else samples.set(run.objectId, [frame]);
+        if (time >= run.start || !expressionFrames.has(run.objectId)) expressionFrames.set(run.objectId, frame);
+      }
+    }
+    const base = workspaceScene(project, time, plan.clips, previewing && time < legacyEnd ? 'timeline' : 'committed', samples);
+    return base.map(visual => {
+      const item = visual.item;
+      if (item.kind !== 'expression') return visual;
+      const mathSelection = selections[item.id];
+      const branches = playingBranches.filter(run => run.objectId === item.id).map(run => run.branch.id);
+      const frame = expressionFrames.get(item.id);
+      const committedTrace = commitAnimation?.tile === item.id && commitAnimation.step === mathSelection.step
+        && item.derivation?.head === commitAnimation.step ? commitAnimation.trace : undefined;
+      if (!frame) {
+        return { ...visual, mathSelection, committedTrace, playingBranches: branches, legacyInteractive: visual.timeline && !playing };
+      }
+
+      function display(expression: ExpressionItem, frame: PlaybackFrame, branchName?: string) {
+        if (frame.navigation && frame.from) {
+          const scene = navigationScene(expression, frame.from, frame.state, frame.progress);
+          return { ...scene, explanation: explanations ? 'Return to ' + branchName + '’s starting state.' : undefined };
+        }
+        return derivationScene(expression, frame, explanations);
+      }
+
+      const frames = samples.get(item.id)!;
+      const names = new Map(plan.runs.filter(run => run.objectId === item.id).map(run => [run.branch.id, run.branch]));
+      if (mode === 'parallel' && frames.length > 1) {
+        const comparisons = frames.map(frame => {
+          const branch = names.get(frame.branch)!;
+          return { id: branch.id, name: branch.name, color: branchColor(branch.color), scene: display(item, frame, branch.name) };
+        });
+        return { ...visual, timeline: true, comparisons, mathSelection, playingBranches: branches };
+      }
+      return { ...visual, scene: display(item, frame, names.get(frame.branch)?.name), timeline: true, mathSelection, playingBranches: branches };
+    });
+  });
   const canAdvance = $derived(plan.steps.some(step => step.end > time));
   const selected = $derived(project.items.find(item => item.id === selection[0]));
   const selectedMath = $derived(selected?.kind === 'expression' ? selected : undefined);
-  const selectedStep = $derived(selectedMath?.derivation
-    ? stepAt(selectedMath.derivation, mathView?.tile === selectedMath.id ? mathView?.step : undefined)
-    : undefined);
+  const mathView = $derived(selectedMath && selections[selectedMath.id]);
+  const selectedStep = $derived(selectedMath?.derivation ? stepAt(selectedMath.derivation, mathView?.step) : undefined);
   const selectedExpressions = $derived(selectedStep?.expressions ?? selectedMath?.expressions);
+  const offered = $derived.by(() => {
+    const expression = selectedExpressions?.find(line => symbol && walk(line).some(part => part.id === symbol)) ?? selectedExpressions?.[0];
+    if (!expression) return [];
+    return actionsFor(expression, symbol && walk(expression).some(node => node.id === symbol) ? symbol : expression.id)
+      .filter(action => !['normalize', 'consume-shift', 'compensate-left', 'compensate-right'].includes(action.id));
+  });
+  const operation = $derived(operationChoice === 'Propose rewrite' || offered.some(action => action.id === operationChoice)
+    ? operationChoice : offered[0]?.id ?? 'Propose rewrite');
   const selectedVisual = $derived(visuals.find(visual => visual.item.id === selected?.id));
   const selectedGlyph = $derived(symbol && selectedVisual?.scene.elements.find(element => element.owner === symbol));
   const expressionItems = $derived(project.items.filter((item): item is ExpressionItem => item.kind === 'expression'));
@@ -126,14 +212,17 @@
     statusKind = kind;
   }
 
-  function commit(next: Project, goToEnd = false) {
+  function commit(next: Project, { goToEnd = false, preservePlayback = false } = {}) {
     if (next === project) return;
-    stop();
+    if (!preservePlayback) {
+      stop();
+      commitAnimation = undefined;
+    }
     undoStack = [...undoStack.slice(-79), project];
     redoStack = [];
     project = next;
-    const end = playbackPlan(next).duration;
-    if (goToEnd || time > end) seek(end);
+    const end = duration;
+    if (goToEnd || time > end) time = end;
     selection = selection.filter(id => next.items.some(item => item.id === id));
     persist();
   }
@@ -146,7 +235,10 @@
     project = previous;
     selection = selection.filter(id => project.items.some(item => item.id === id));
     symbol = undefined;
-    seek(duration);
+    stop();
+    commitAnimation = undefined;
+    views = {};
+    time = duration;
     persist();
     notify('Change undone.');
   }
@@ -159,56 +251,42 @@
     project = next;
     selection = selection.filter(id => project.items.some(item => item.id === id));
     symbol = undefined;
-    seek(duration);
+    stop();
+    commitAnimation = undefined;
+    views = {};
+    time = duration;
     persist();
     notify('Change restored.');
   }
 
-  function stop() {
+  function pause() {
     playbackRun++;
     playing = false;
     lastTimestamp = undefined;
-    activeStep = undefined;
     playbackFocus = undefined;
-    presenting = [];
     cancelAnimationFrame(frame);
   }
 
+  function stop() {
+    pause();
+    previewing = false;
+  }
+
   function seek(value: number) {
-    stop();
+    pause();
+    commitAnimation = undefined;
+    previewing = true;
     time = Math.max(0, Math.min(duration, value));
   }
 
-  function frameCollection(step: PlaybackStep) {
-    activeStep = step;
-    lastTimestamp = undefined;
-    presenting = collectionIds(project, step.objectId);
-    const ids = new Set(presenting);
-    const filter = (moment: number) => workspaceScene(project, moment, plan.clips).filter(({ item }) => ids.has(item.id));
-    const run = playbackRun;
-    playbackFocus = {
-      from: filter(step.start),
-      to: filter(step.end),
-      complete: () => {
-        if (playing && run === playbackRun) frame = requestAnimationFrame(advance);
-      },
-    };
-  }
-
   function advance(timestamp: number) {
-    const step = activeStep;
-    if (!playing || !step) return;
-
+    if (!playing) return;
     if (lastTimestamp !== undefined) {
-      const boundary = direction === 1 ? step.end : step.start;
-      const elapsed = (timestamp - lastTimestamp) / 1000;
+      const boundary = playbackBoundary ?? (direction === 1 ? duration : 0);
+      const elapsed = (timestamp - lastTimestamp) / 1000 * speed;
       time = direction === 1 ? Math.min(boundary, time + elapsed) : Math.max(boundary, time - elapsed);
-
       if (time === boundary) {
-        const index = plan.steps.findIndex(candidate => candidate.id === step.id);
-        const next = playbackScope === 'timeline' ? plan.steps[index + direction] : undefined;
-        if (next) frameCollection(next);
-        else stop();
+        pause();
         return;
       }
     }
@@ -217,53 +295,146 @@
     frame = requestAnimationFrame(advance);
   }
 
-  function startPlayback(step: PlaybackStep, start: number, request: 1 | -1, scope: typeof playbackScope) {
-    stop();
+  function startPlayback(start: number, request: 1 | -1, boundary?: number) {
+    pause();
+    commitAnimation = undefined;
     time = start;
     direction = request;
-    playbackScope = scope;
+    playbackBoundary = boundary;
+    previewing = true;
     playing = true;
-    frameCollection(step);
+    const step = plan.steps.find(step => start >= step.start && start < step.end);
+    if (step && !step.state && !plan.runs.length) {
+      const ids = new Set(collectionIds(project, step.objectId));
+      const snapshot = (time: number) => workspaceScene(project, time, plan.clips).filter(({ item }) => ids.has(item.id));
+      const run = playbackRun;
+      playbackFocus = {
+        from: snapshot(step.start), to: snapshot(step.end),
+        complete: () => {
+          if (playing && run === playbackRun) frame = requestAnimationFrame(advance);
+        },
+      };
+    } else {
+      frame = requestAnimationFrame(advance);
+    }
+  }
+
+  function onPlaybackSettingsChange(scheduleChanged = false) {
+    if (restartOnSettingsChange && duration && (playing || previewing)) {
+      startPlayback(direction === 1 ? 0 : duration, direction);
+      return;
+    }
+    if (scheduleChanged) {
+      if (playing && duration) startPlayback(Math.min(time, duration), direction);
+      else if (previewing) seek(time);
+      else time = Math.min(time, duration);
+    }
   }
 
   function play(request: 1 | -1) {
     if (!duration) return;
     if (playing && (request === direction || request === 1)) {
-      stop();
+      pause();
       return;
     }
+    const position = previewing ? time : request === 1 ? 0 : duration;
+    const start = request === 1 && position >= duration ? 0 : request === -1 && position <= 0 ? duration : position;
+    startPlayback(start, request);
+  }
 
-    const start = request === 1 && time >= duration ? 0 : request === -1 && time <= 0 ? duration : time;
-    const step = request === 1
-      ? plan.steps.find(candidate => candidate.end > start)
-      : plan.steps.findLast(candidate => candidate.start < start);
-    if (step) startPlayback(step, start, request, 'timeline');
+  function bringIntoView(item: ExpressionItem) {
+    const card = document.querySelector<HTMLElement>(`[data-testid="object-${CSS.escape(item.id)}"]`);
+    const bounds = card?.closest('.canvas')?.getBoundingClientRect();
+    const box = card?.getBoundingClientRect();
+    if (!bounds || !box || box.right < bounds.left + 30 || box.left > bounds.right - 30
+      || box.bottom < bounds.top + 24 || box.top > bounds.bottom - 24
+      || box.width < bounds.width - 20 && (box.left < bounds.left || box.right > bounds.right)
+      || box.height < bounds.height - 20 && (box.top < bounds.top || box.bottom > bounds.bottom)) {
+      centerRequest = {
+        x: item.position.x + (item.dimensions?.width ?? 318) / 2,
+        y: item.position.y + (item.dimensions?.height ?? 140) / 2,
+        request: performance.now(), preserveZoom: true,
+      };
+    }
+  }
+
+  function browseMathStep(id: string, step?: string, branchId?: string, pan = false) {
+    const item = expressionItems.find(candidate => candidate.id === id);
+    if (!item) return;
+    stop();
+    commitAnimation = undefined;
+    const derivation = item.derivation ?? beginDerivation(item.expressions);
+    const current = selections[id];
+    const branch = solutionBranches(derivation).find(branch => branch.id === (branchId ?? current?.branch))
+      ?? branchOf(derivation, step ?? derivation.head);
+    const state = stepAt(derivation, step ?? branch.tip);
+    views = { ...views, [id]: { tile: id, step: state.id, branch: branch.id } };
+    selection = [id];
+    symbol = undefined;
+    const timing = plan.runs.find(run => run.objectId === id && run.branch.id === branch.id);
+    const target = timing?.steps.find(entry => entry.state?.id === state.id)
+      ?? plan.tracks.find(track => track.id === id)?.lanes.flatMap(lane => lane.steps).find(entry => entry.state?.id === state.id);
+    time = Math.min(duration, target?.end ?? timing?.start ?? 0);
+    if (pan) bringIntoView(item);
   }
 
   function playClip(step: PlaybackStep) {
-    startPlayback(step, step.start, 1, 'step');
+    if (step.state) {
+      browseMathStep(step.objectId, step.state.id, step.branch, true);
+      return;
+    }
+    if (scope === 'branch' && focusedExpression !== step.objectId) {
+      setFocus([step.objectId]);
+      const focusedStep = plan.steps.find(candidate => candidate.id === step.id);
+      if (focusedStep) startPlayback(focusedStep.start, 1, focusedStep.end);
+      return;
+    }
+    startPlayback(step.start, 1, step.end);
   }
 
   function playNext() {
-    const step = plan.steps.find(candidate => candidate.end > time);
-    if (step) startPlayback(step, Math.max(time, step.start), 1, 'step');
+    const current = plan.steps.find(step => step.end > time);
+    if (!current) return;
+    if (current.state) seek(current.end);
+    else startPlayback(Math.max(time, current.start), 1, current.end);
   }
 
-  function browseMathStep(id: string, step?: string) {
-    mathView = { tile: id, step };
-    if (selection.length !== 1 || selection[0] !== id) selection = [id];
-    symbol = undefined;
+  function previous() {
+    const boundary = plan.steps.findLast(step => step.end < time - 0.001)?.end ?? 0;
+    seek(boundary);
   }
 
-  function commitStep(item: ExpressionItem, base: string, changes: DerivationStep['changes']) {
-    const derivation = recordStep(item.derivation ?? beginDerivation(item.expressions), base, newId(), changes);
-    const step = stepAt(derivation);
-    if (mathView?.tile === item.id) mathView = undefined;
+  function commitStep(item: ExpressionItem, base: string, changes: DerivationStep['changes'], groupLabel?: string, replacement?: ExpressionItem['expressions']) {
+    const derivation = item.derivation ?? beginDerivation(item.expressions);
+    let next = derivation;
+    let parent = base;
+    let branch = selections[item.id]?.branch;
+    const id = newId();
+    const group = groupLabel ? { id, label: groupLabel } : undefined;
+    if (group) {
+      for (const entry of changes) {
+        next = recordStep(next, parent, newId(), [entry], branch, group);
+        parent = next.head;
+        branch = branchOf(next, parent).id;
+      }
+    } else {
+      next = recordStep(next, base, id, changes, branch, undefined, replacement);
+    }
+    if (next === derivation) return;
+    const step = stepAt(next);
+    views = { ...views, [item.id]: { tile: item.id, branch: branchOf(next, step.id).id, step: step.id } };
+    const timings = { ...project.transitions?.[item.id] };
+    for (const entry of next.steps.slice(derivation.steps.length)) timings[entry.id] = { duration: stepDuration, easing };
     commit({
       ...project,
+      transitions: { ...project.transitions, [item.id]: timings },
+      clips: replacement ? project.clips.filter(clip => clip.objectId !== item.id || clip.line < replacement.length) : project.clips,
       items: project.items.map(current => current.id === item.id
-        ? { ...item, expressions: step.expressions, derivation, pendingEntry: false } : current),
-    }, true);
+        ? { ...item, expressions: step.expressions, derivation: next, pendingEntry: false } : current),
+    }, { goToEnd: true });
+    commitAnimation = {
+      tile: item.id, step: step.id, trace: { before: stepAt(derivation, base).expressions, changes, replacement },
+    };
     const verdict = changes.at(-1)?.change.verdict;
     if (verdict) notify(verdict.reason, verdict.status);
   }
@@ -276,8 +447,10 @@
       const derivation = item.derivation ?? beginDerivation(item.expressions);
       const step = derivation.steps.find(candidate => candidate.id === base);
       if (!step?.expressions[line]) return 'This solution step is unavailable.';
-      const change = previewRule(step.expressions[line], request);
-      commitStep(item, base, [{ line, change }]);
+      const trace = traceRule(step.expressions[line], request);
+      const label = trace.length > 1 ? actionsFor(step.expressions[line], request.source)
+        .find(offer => offer.id === request.rule)?.name ?? trace[0].label : undefined;
+      commitStep(item, base, trace.map(change => ({ line, change })), label);
     } catch (error) {
       return error instanceof Error ? error.message : 'The transformation could not be applied.';
     }
@@ -331,26 +504,42 @@
     setFocus([item.id]);
   }
 
-  function activateMathBranch(id: string, stepId: string) {
-    const item = expressionItems.find(candidate => candidate.id === id);
-    const step = item?.derivation?.steps.find(candidate => candidate.id === stepId);
-    if (!item?.derivation || !step || item.derivation.head === stepId) return;
-    if (mathView?.tile === id) mathView = undefined;
-    commit({
-      ...project,
-      items: project.items.map(current => current.id === id
-        ? { ...item, expressions: step.expressions, derivation: { ...item.derivation!, head: stepId } } : current),
-    }, true);
+  function activateMathBranch(id: string, branch: string) {
+    browseMathStep(id, undefined, branch, true);
   }
 
-  function authorMathStep(id: string, stepId: string) {
-    const item = expressionItems.find(candidate => candidate.id === id);
-    const step = item?.derivation?.steps.find(candidate => candidate.id === stepId);
-    if (!item || !step) return;
-    const next = addStepToTimeline(project, item, step, stepDuration, easing);
-    if (next === project) return;
-    commit(next, true);
-    notify('Solution step added to the timeline.');
+  function renameBranch(id: string, branch: string, name: string) {
+    const item = expressionItems.find(item => item.id === id);
+    if (!item || !name.trim()) return;
+    const derivation = item.derivation ?? beginDerivation(item.expressions);
+    const branches = solutionBranches(derivation);
+    if (branches.find(entry => entry.id === branch)?.name === name.trim()) return;
+    const updated = { ...derivation, branches: branches.map(entry => entry.id === branch ? { ...entry, name: name.trim() } : entry) };
+    commit({ ...project, items: project.items.map(current => current.id === id ? { ...item, derivation: updated } : current) });
+  }
+
+  function pinState(id: string, branch: string, step: string) {
+    const item = expressionItems.find(item => item.id === id);
+    if (!item?.derivation) return;
+    const pins = item.derivation.pins ?? [];
+    if (pins.some(pin => pin.step === step && pin.branch === branch)) return;
+    const pin = { id: newId(), branch, step, name: 'Pinned ' + (pins.length + 1) };
+    const derivation = { ...item.derivation, pins: [...pins, pin] };
+    commit({ ...project, items: project.items.map(current => current.id === id ? { ...item, derivation } : current) });
+  }
+
+  function updateTransition(duration: number) {
+    if (!selectedMath || !selectedStep?.parent || !Number.isFinite(duration)) return;
+    const id = selectedMath.id;
+    const step = selectedStep.id;
+    const transitions = project.transitions?.[id] ?? {};
+    commit({
+      ...project,
+      transitions: {
+        ...project.transitions,
+        [id]: { ...transitions, [step]: { duration: Math.min(20, Math.max(0.1, duration)), easing: transitions[step]?.easing ?? easing } },
+      },
+    });
   }
 
   function resizeMath(id: string, width: number, height: number) {
@@ -368,6 +557,14 @@
 
   function setFocus(ids: string[]) {
     selection = ids;
+    if (!playing || scope === 'branch') {
+      stop();
+      if (ids.length === 1) {
+        const view = selections[ids[0]];
+        const run = view && plan.runs.find(run => run.objectId === view.tile && run.branch.id === view.branch);
+        if (run) time = run.steps.find(step => step.state?.id === view.step)?.end ?? run.start;
+      }
+    }
     symbol = undefined;
     notice = '';
   }
@@ -446,14 +643,15 @@
       const nextLines = lines.map(line => parse(line, newId()));
       const original = selectedMath;
       const beforeLines = selectedExpressions ?? original.expressions;
-      if (nextLines.length !== beforeLines.length) {
-        commit({
-          ...project,
-          items: project.items.map(current => current.id === original.id
-            ? { ...original, expressions: nextLines, derivation: beginDerivation(nextLines), pendingEntry: false } : current),
-          clips: project.clips.filter(clip => clip.objectId !== original.id || clip.line < nextLines.length),
-        }, true);
-        notify('Expression lines updated.');
+      if (!original.pendingEntry && nextLines.length !== beforeLines.length) {
+        const revised = nextLines.map((line, index) => {
+          const previous = beforeLines[index];
+          return previous && format(previous) === format(line) ? previous : line;
+        });
+        const change = legacyChange(rewrite(beforeLines[0], revised[0], 'Edit expression lines', {
+          status: 'valid', reason: 'Update the written lines while preserving earlier solution states.',
+        }), 'edit-lines', true);
+        commitStep(original, selectedStep?.id ?? 'original', [{ line: 0, change }], undefined, revised);
         return;
       }
 
@@ -462,7 +660,7 @@
           ...project,
           items: project.items.map(current => current.id === original.id
             ? { ...original, expressions: nextLines, derivation: beginDerivation(nextLines), pendingEntry: false } : current),
-        }, true);
+        }, { goToEnd: true });
         notify('Expression entered.');
         return;
       }
@@ -492,29 +690,10 @@
 
   function transform() {
     if (!selectedMath || operation === 'Propose rewrite') return;
-    try {
-      const { line, expression } = selectedExpression({ ...selectedMath, expressions: selectedExpressions ?? selectedMath.expressions }, symbol);
-      const rule: Partial<Record<Operation, string>> = {
-        Distribute: 'distribute',
-        Cancel: 'cancel',
-        Factor: 'factor',
-        'Combine like terms': 'combine',
-        'Reduce fraction': 'execute',
-        Evaluate: 'execute',
-        'Balance equation': 'balance',
-      };
-      const id = rule[operation];
-      const change = id
-        ? previewRule(expression, { rule: id, source: operation === 'Balance equation' ? expression.id : symbol ?? expression.id, argument })
-        : legacyChange(applyOperation(expression, operation, argument, symbol), operation, operation === 'Substitute');
-      if (format(change.before) === format(change.after)) {
-        notify('This operation leaves the expression unchanged.');
-        return;
-      }
-      commitStep(selectedMath, selectedStep?.id ?? 'original', [{ line, change }]);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'The operation could not be applied.', 'error');
-    }
+    const { line, expression } = selectedExpression({ ...selectedMath, expressions: selectedExpressions ?? selectedMath.expressions }, symbol);
+    const source = symbol && walk(expression).some(node => node.id === symbol) ? symbol : expression.id;
+    const error = runMathAction(selectedMath.id, selectedStep?.id ?? 'original', line, { rule: operation, source, argument });
+    if (error) notify(error, 'error');
   }
 
   function experiment() {
@@ -607,10 +786,10 @@
     commit({ ...project, items: project.items.map(current => current.id === item.id ? { ...item, spec } : current) });
   }
 
-  function setBinding(item: SpatialItem, expressionId: string) {
+  function setBinding(item: SpatialItem, expressionId: string, sourceHandle?: string) {
     const existing = project.links.find(link => link.source === expressionId && link.target === item.id);
     const links = project.links.filter(link => link.id !== existing?.id && !(link.binding && link.target === item.id));
-    if (expressionId) links.push({ id: existing?.id ?? newId(), source: expressionId, target: item.id, binding: true });
+    if (expressionId) links.push({ id: existing?.id ?? newId(), source: expressionId, target: item.id, binding: true, sourceHandle });
     commit({
       ...project,
       links,
@@ -639,7 +818,7 @@
       return { ...item, position };
     });
 
-    if (changed) commit({ ...project, items });
+    if (changed) commit({ ...project, items }, { preservePlayback: true });
   }
 
   function groupObjects() {
@@ -675,18 +854,21 @@
     commit({ ...project, items, links, clips: project.clips.filter(clip => !ids.includes(clip.objectId)) });
   }
 
-  function connect(connection: { source: string; target: string }) {
+  function connect(connection: { source: string; target: string; sourceHandle?: string | null }) {
     const { source, target } = connection;
     if (source === target) return;
     const expression = project.items.find(item => item.id === source);
     const destination = project.items.find(item => item.id === target);
     if (expression?.kind === 'expression' && destination?.kind === 'spatial') {
-      if (destination.spec.expressionId !== source) setBinding(destination, source);
+      const existing = project.links.find(link => link.binding && link.target === target);
+      if (destination.spec.expressionId !== source || (existing?.sourceHandle ?? branchOutput(mainBranch)) !== connection.sourceHandle) {
+        setBinding(destination, source, connection.sourceHandle ?? undefined);
+      }
       return;
     }
 
-    if (!project.links.some(link => link.source === source && link.target === target)) {
-      commit({ ...project, links: [...project.links, { id: newId(), source, target }] });
+    if (!project.links.some(link => link.source === source && link.target === target && link.sourceHandle === (connection.sourceHandle ?? undefined))) {
+      commit({ ...project, links: [...project.links, { id: newId(), source, target, sourceHandle: connection.sourceHandle ?? undefined }] });
     }
   }
 
@@ -701,7 +883,8 @@
   }
 
   function openProject(next: Project) {
-    commit(next, true);
+    views = {};
+    commit(next, { goToEnd: true });
     setFocus(next.items.length ? [next.items[0].id] : []);
     fitRequest++;
   }
@@ -841,10 +1024,13 @@
   }
 
   function result(item: ExpressionItem): string {
-    const line = item.expressions.length - 1;
-    const anchor = projectionAnchor(item.derivation, line);
-    const conditions = item.derivation ? stepAt(item.derivation).conditions[line] : undefined;
-    return semanticLabel(anchor?.expression ?? item.expressions[line], conditions);
+    const view = selections[item.id];
+    const state = item.derivation && stepAt(item.derivation, view?.step);
+    const expressions = state?.expressions ?? item.expressions;
+    const line = expressions.length - 1;
+    const anchor = projectionAnchor(item.derivation, line, view?.step);
+    const conditions = state?.conditions[line];
+    return semanticLabel(anchor?.expression ?? expressions[line], conditions);
   }
 </script>
 
@@ -970,7 +1156,7 @@
           <WorkspaceCanvas {visuals} links={project.links} focused={selection} {symbol} {dark} {fitRequest} {centerRequest}
             {playbackFocus} {presenting} onEdit={editExpression} onFocus={setFocus} onSymbol={focusSymbol} onMove={moveNodes} onConnect={connect} onDelete={removeObjects} onMathAction={runMathAction}
             onInspectSubstitution={inspectSubstitution} onApplySubstitution={applySubstitution}
-            onBrowseStep={browseMathStep} onActivateBranch={activateMathBranch} onAuthorStep={authorMathStep} onResizeMath={resizeMath} />
+            onBrowseStep={browseMathStep} onActivateBranch={activateMathBranch} onRenameBranch={renameBranch} onPinState={pinState} {explanations} onResizeMath={resizeMath} />
           {#if !project.items.length}
             <div class="empty-canvas"><Sigma size={29} /><strong>Your canvas is empty</strong>
               <button type="button" class="primary-button" onclick={addExpression}><Plus size={15} /> Add expression</button>
@@ -1005,7 +1191,7 @@
               </div>
               {#if selected.kind === 'expression'}
                 <div class="inspector-section source-section">
-                  <label class="field-title" for="expression-source">{time < duration ? 'Final expression' : 'Expression'}</label>
+                  <label class="field-title" for="expression-source">{previewing && time < duration ? 'Final expression' : 'Expression'}</label>
                   <div class="expression-editor">
                     <Code2 size={15} />
                     <textarea id="expression-source" rows="2" spellcheck="false" bind:this={sourceInput} bind:value={draft}
@@ -1040,15 +1226,17 @@
                   <h3>Transform</h3>
                   <label class="field-title" for="operation">Operation</label>
                   <div class="select-wrap">
-                    <select id="operation" bind:value={operation}>
-                      {#each operations as value}<option {value}>{value}</option>{/each}
+                    <select id="operation" value={operation} onchange={(event) => operationChoice = event.currentTarget.value}>
+                      {#each offered as action (action.id)}
+                        <option value={action.id}>{action.name}</option>
+                      {/each}
                       <option value="Propose rewrite">Propose rewrite</option>
                     </select><ChevronDown size={15} />
                   </div>
-                  {#if ['Substitute', 'Balance equation', 'Propose rewrite'].includes(operation)}
+                  {#if operation === 'Propose rewrite' || offered.find(action => action.id === operation)?.parameter}
                     <label class="field-title argument-label" for="argument">{operation === 'Propose rewrite' ? 'Proposed expression' : 'Argument'}</label>
                     <input id="argument" class="field-input" bind:value={argument}
-                      placeholder={operation === 'Substitute' ? 'x=2' : operation === 'Balance equation' ? '+2' : 'Enter a replacement'} />
+                      placeholder={offered.find(action => action.id === operation)?.parameter ?? 'Enter a replacement'} />
                   {/if}
                   <button type="button" class="primary-button apply-transform" onclick={() => String(operation) === 'Propose rewrite' ? experiment() : transform()}>
                     <Sigma size={16} /> Apply transformation
@@ -1056,7 +1244,12 @@
                   <details class="animation-options">
                     <summary>Animation settings</summary>
                     <div class="fields-grid">
-                      <label>Duration (s)<input type="number" min="0.1" max="20" step="0.05" value={stepDuration}
+                      {#if selectedStep?.parent}
+                        <label>Selected clip (s)<input type="number" min="0.1" max="20" step="0.05"
+                          value={project.transitions?.[selected.id]?.[selectedStep.id]?.duration ?? stepDuration}
+                          onchange={(event) => updateTransition(event.currentTarget.valueAsNumber)} /></label>
+                      {/if}
+                      <label>New clip (s)<input type="number" min="0.1" max="20" step="0.05" value={stepDuration}
                         onchange={(event) => stepDuration = Math.min(20, Math.max(0.1, event.currentTarget.valueAsNumber || 1.25))} /></label>
                       <label>Easing<select bind:value={easing}><option value="ease-in-out">Ease in/out</option>
                         <option value="linear">Linear</option><option value="ease-in">Ease in</option><option value="ease-out">Ease out</option></select></label>
@@ -1126,7 +1319,12 @@
         </aside>
       {/if}
 
-      <Timeline tracks={plan.tracks} {duration} {time} {playing} playingStep={activeStep?.id} {canAdvance} collapsed={timelineClosed}
+      <Timeline tracks={plan.tracks} extent={plan.extent} {duration} {time} {playing} playingSteps={activeSteps}
+        {canAdvance} collapsed={timelineClosed} selection={mathView} focused={selection[0]}
+        {participants} bind:mode bind:speed bind:explanations bind:scope bind:restartOnSettingsChange
+        {onPlaybackSettingsChange}
+        onParticipants={(id, ids) => { participants = { ...participants, [id]: ids }; onPlaybackSettingsChange(true); }}
+        onBranch={activateMathBranch} {previous} {stop} restart={() => startPlayback(0, 1)}
         toggleCollapsed={() => timelineClosed = !timelineClosed} {seek} {play} {playClip} {playNext} />
     </div>
   </div>

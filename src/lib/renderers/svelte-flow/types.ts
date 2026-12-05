@@ -3,6 +3,7 @@ import type { VisualItem } from '../../workspace/project';
 
 export type MathFlowNode = Node<VisualItem & Record<string, unknown> & {
   focused: boolean;
+  explanations: boolean;
   presenting: boolean;
   symbol?: string;
   bindingName?: string;

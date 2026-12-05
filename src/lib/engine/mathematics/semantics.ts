@@ -17,6 +17,10 @@ function relationResult(expression: Expr): SemanticValue | undefined {
   const node = ungroup(expression);
   if (node.kind !== 'operation' || (!isRelation(node.op) && node.op !== '∨')) return;
   const variables = [...new Set(walk(node).flatMap(part => part.kind === 'symbol' ? [part.value] : []))];
+  if (!variables.length && node.op === '=') {
+    const [left, right] = node.args.map(part => exact(part));
+    if (left && right) return { kind: 'solutions', variable: '', set: left.subtract(right).n ? 'none' : 'all', values: [] };
+  }
   if (variables.length !== 1 || ['e', 'π'].includes(variables[0])) return;
 
   const [variable] = variables;

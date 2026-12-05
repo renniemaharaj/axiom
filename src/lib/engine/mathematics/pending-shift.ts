@@ -44,7 +44,7 @@ export function withinShiftScope(working: Expr, eligible: (node: Expr) => boolea
   if (working.kind !== 'operation') return direct;
   const pending = pendingShift(working);
   if (pending) return withinShiftScope(pending.working, eligible);
-  if (product(working)) return working.args.flatMap(node => withinShiftScope(node, eligible));
+  if (product(working)) return [...working.args.flatMap(node => withinShiftScope(node, eligible)), ...direct];
   if (['group', 'neg'].includes(working.op)) return withinShiftScope(working.args[0], eligible);
 
   // Scaling a fraction can scale its numerator without crossing its nonzero denominator.

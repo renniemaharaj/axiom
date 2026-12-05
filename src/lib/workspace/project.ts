@@ -1,10 +1,11 @@
 import { layoutNotation } from '../engine/layout/notation';
 import { format, parse, walk, type Expr } from '../engine/mathematics/expression';
-import { animationFrame, planAnimation, type Easing } from '../engine/animation/animation';
-import { spatialBindingExpression, spatialScene, writtenDenominator, type SpatialSpec } from '../engine/spatial/spatial';
+import { animationFrame, ease, planAnimation, planMathematicalAnimation, planNotationAnimation, type Easing } from '../engine/animation/animation';
+import { planGraphTransition, spatialBindingExpression, spatialScene, writtenDenominator, type SpatialSpec } from '../engine/spatial/spatial';
 import { rewrite, type Transformation, type Verdict } from '../engine/transformations/transform';
-import { projectionAnchor, stepAt, type Derivation, type DerivationStep } from './derivations';
+import { beginDerivation, branchOutput, mainBranch, pinOutput, projectionAnchor, solutionBranches, stepAt, type Derivation, type DerivationStep } from './derivations';
 import { sameProjection } from '../engine/mathematics/semantics';
+import type { PlaybackFrame } from './timeline';
 import type { Point, Scene } from '../engine/scene/model';
 
 interface Item {
@@ -35,6 +36,7 @@ export interface Link {
   source: string;
   target: string;
   binding?: boolean;
+  sourceHandle?: string;
 }
 
 export interface Clip {
@@ -54,6 +56,7 @@ export interface Project {
   items: WorkspaceItem[];
   links: Link[];
   clips: Clip[];
+  transitions?: Record<string, Record<string, { duration: number; easing: Easing }>>;
 }
 
 export interface VisualItem {
@@ -62,6 +65,11 @@ export interface VisualItem {
   error?: string;
   verdict?: Verdict;
   timeline?: boolean;
+  legacyInteractive?: boolean;
+  committedTrace?: { before: Expr[]; replacement?: Expr[]; changes: DerivationStep['changes'] };
+  mathSelection?: import('./timeline').MathSelection;
+  playingBranches?: string[];
+  comparisons?: { id: string; name: string; color: string; scene: Scene }[];
 }
 
 export const clipEnd = (clip: Clip) => clip.start + clip.duration;
@@ -136,33 +144,98 @@ const bindingCache = new WeakMap<SpatialSpec, {
   scene: Scene;
 }>();
 
-function committedSpatialScene(item: SpatialItem, bound: WorkspaceItem | undefined): Scene {
-  if (bound?.kind !== 'expression') return spatialScene(item.spec);
-  const current = bound.expressions[0];
-  const spec = item.spec;
+export function outputState(item: ExpressionItem, handle?: string) {
+  const derivation = item.derivation ?? beginDerivation(item.expressions);
+  const pin = derivation.pins?.find(pin => pinOutput(pin.id) === handle);
+  const branch = solutionBranches(derivation).find(branch =>
+    branchOutput(branch.id) === (handle ?? branchOutput(mainBranch)));
+  return stepAt(derivation, pin?.step ?? branch?.tip);
+}
+
+function spatialProjection(spec: SpatialSpec, bound: ExpressionItem, state: DerivationStep) {
+  const current = state.expressions[0];
   const fraction = ['fraction-bar', 'fraction-circle'].includes(spec.kind);
   const followsWritten = fraction && spec.followWrittenDenominator !== false && spec.parameters.parts === undefined;
   const currentValue = current && spatialBindingExpression(current);
   const denominator = followsWritten && currentValue ? writtenDenominator(currentValue) : undefined;
-  const conditions = bound.derivation ? stepAt(bound.derivation).conditions[0] : [];
-  const anchor = projectionAnchor(bound.derivation, 0);
+  const conditions = state.conditions[0];
+  const anchor = projectionAnchor(bound.derivation, 0, state.id);
   const useAnchor = anchor && currentValue && (anchor.preservesExpression
     || sameProjection(spatialBindingExpression(anchor.expression), currentValue));
   const projected = useAnchor ? anchor.expression : current;
   const domain = useAnchor && !followsWritten ? anchor.conditions : conditions;
   const conditionKey = domain.slice().sort().join('|');
+  return { expression: followsWritten ? current : projected, projected, domain, conditionKey, denominator };
+}
 
+function sameSpatialProjection(a: ReturnType<typeof spatialProjection>, b: ReturnType<typeof spatialProjection>) {
+  return a.denominator === b.denominator && a.conditionKey === b.conditionKey
+    && sameProjection(spatialBindingExpression(a.projected), spatialBindingExpression(b.projected));
+}
+
+function spatialSnapshot(spec: SpatialSpec, projection: ReturnType<typeof spatialProjection>) {
+  const { expression, projected, domain, denominator, conditionKey } = projection;
+  const source = spatialBindingExpression(projected);
   const cached = bindingCache.get(spec);
-  const source = projected && spatialBindingExpression(projected);
   if (cached && cached.denominator === denominator && cached.conditions === conditionKey
     && sameProjection(cached.source, source)) return cached.scene;
 
-  const scene = spatialScene(spec, followsWritten ? current : projected, domain);
+  const scene = spatialScene(spec, expression, domain);
   bindingCache.set(spec, { source, denominator, conditions: conditionKey, scene });
   return scene;
 }
 
-export function workspaceScene(project: Project, time: number, timeline = project.clips, mode: 'timeline' | 'committed' = 'timeline'): VisualItem[] {
+const spatialAnimations = new WeakMap<SpatialSpec, WeakMap<ExpressionItem, Map<string, (progress: number) => Scene>>>();
+
+function boundSpatialScene(
+  item: SpatialItem, bound: WorkspaceItem | undefined, handle?: string, frame?: PlaybackFrame,
+): Scene {
+  if (bound?.kind !== 'expression') return spatialScene(item.spec);
+  const spec = item.spec;
+  if (!frame?.from || frame.progress >= 1) {
+    const state = frame?.state ?? outputState(bound, handle);
+    return spatialSnapshot(spec, spatialProjection(spec, bound, state));
+  }
+  if (frame.progress <= 0) return spatialSnapshot(spec, spatialProjection(spec, bound, frame.from));
+
+  let bindings = spatialAnimations.get(spec);
+  if (!bindings) {
+    bindings = new WeakMap();
+    spatialAnimations.set(spec, bindings);
+  }
+  let cache = bindings.get(bound);
+  if (!cache) {
+    cache = new Map();
+    bindings.set(bound, cache);
+  }
+  const easing = frame.step?.clips[0]?.easing ?? 'ease-in-out';
+  const key = JSON.stringify([frame.from.id, frame.state.id, easing]);
+  let render = cache.get(key);
+  if (!render) {
+    const before = spatialProjection(spec, bound, frame.from);
+    const after = spatialProjection(spec, bound, frame.state);
+    const start = spatialSnapshot(spec, before);
+    if (sameSpatialProjection(before, after)) {
+      render = () => start;
+    } else {
+      const finish = spatialSnapshot(spec, after);
+      if (spec.kind === 'graph' || spec.kind === 'plane') {
+        const draw = planGraphTransition(spec, before, after);
+        render = progress => draw(ease(progress, easing));
+      } else {
+        const plan = planAnimation(start, finish, [], easing);
+        render = progress => animationFrame(plan, progress);
+      }
+    }
+    cache.set(key, render);
+  }
+  return render(frame.progress);
+}
+
+export function workspaceScene(
+  project: Project, time: number, timeline = project.clips, mode: 'timeline' | 'committed' = 'timeline',
+  playback: ReadonlyMap<string, PlaybackFrame[]> = new Map(),
+): VisualItem[] {
   let cache = visualCache.get(project);
   if (!cache) {
     cache = new Map();
@@ -188,8 +261,14 @@ export function workspaceScene(project: Project, time: number, timeline = projec
       : bound?.kind === 'expression' ? bound.derivation?.steps.find(step => step.id === bound.derivation?.head)?.changes.at(-1)?.change.verdict : undefined;
 
     try {
-      if (mode === 'committed' && item.kind === 'spatial') {
-        return { item, scene: committedSpatialScene(item, bound) };
+      if (item.kind === 'spatial') {
+        const handle = project.links.find(link => link.binding && link.target === item.id)?.sourceHandle;
+        const frames = bindingId ? playback.get(bindingId) : undefined;
+        const frame = frames?.find(frame => branchOutput(frame.branch) === (handle ?? branchOutput(mainBranch)));
+        const legacy = mode === 'timeline' && timeline.some(clip => clip.objectId === bindingId);
+        if (frame || !legacy || handle && handle !== branchOutput(mainBranch)) {
+          return { item, scene: boundSpatialScene(item, bound, handle, frame) };
+        }
       }
       if (clips.length) {
         const key = `${item.id}:${clips.map(clip => clip.id).join(',')}`;
@@ -240,29 +319,57 @@ export function appendChanges(project: Project, item: ExpressionItem, changes: {
   };
 }
 
-export function addStepToTimeline(
-  project: Project, item: ExpressionItem, step: DerivationStep, duration: number, easing: Easing,
-): Project {
-  if (!step.changes.length || project.clips.some(clip => clip.objectId === item.id && clip.solutionStep === step.id)) {
-    return project;
-  }
-
-  const start = projectDuration(project);
-  const clips: Clip[] = step.changes.map(({ line, change }) => ({
-    id: item.id + ':solution:' + step.id + ':' + line,
-    objectId: item.id,
-    line,
-    start,
-    duration,
-    easing,
-    solutionStep: step.id,
-    change,
-  }));
-  return { ...project, clips: [...project.clips, ...clips] };
-}
-
 export function selectedExpression(item: ExpressionItem, symbolId?: string): { line: number; expression: Expr } {
   const line = symbolId ? item.expressions.findIndex(expression => walk(expression).some(part => part.id === symbolId)) : 0;
   const index = Math.max(0, line);
   return { line: index, expression: item.expressions[index] };
+}
+
+const stepAnimations = new WeakMap<ExpressionItem, Map<string, ReturnType<typeof planMathematicalAnimation>>>();
+const stepScenes = new WeakMap<ExpressionItem, WeakMap<DerivationStep, Scene>>();
+
+function notationSnapshot(item: ExpressionItem, state: DerivationStep): Scene {
+  let cache = stepScenes.get(item);
+  if (!cache) {
+    cache = new WeakMap();
+    stepScenes.set(item, cache);
+  }
+  let scene = cache.get(state);
+  if (!scene) {
+    const size = item.id === 'quadratic' ? 35 : 39;
+    scene = layoutNotation(state.expressions, size, item.offsets);
+    cache.set(state, scene);
+  }
+  return scene;
+}
+
+export function derivationScene(item: ExpressionItem, frame: PlaybackFrame, explanations = true): Scene {
+  const { step, from, state, progress } = frame;
+  if (!step || !from || progress >= 1) return notationSnapshot(item, state);
+  if (progress <= 0) return notationSnapshot(item, from);
+
+  let cache = stepAnimations.get(item);
+  if (!cache) {
+    cache = new Map();
+    stepAnimations.set(item, cache);
+  }
+  const clips = step.clips;
+  const key = JSON.stringify([from.id, state.id, clips[0].easing, explanations]);
+  let plan = cache.get(key);
+  if (!plan) {
+    const change = clips[0].change;
+    plan = planMathematicalAnimation(notationSnapshot(item, from), notationSnapshot(item, state), {
+      ...change,
+      rule: 'rule' in change ? String(change.rule) : '',
+      provenance: clips.flatMap(clip => clip.change.provenance),
+    }, clips[0].easing, explanations);
+    cache.set(key, plan);
+  }
+  return animationFrame(plan, progress);
+}
+
+export function navigationScene(item: ExpressionItem, from: DerivationStep, destination: DerivationStep, progress: number) {
+  const before = notationSnapshot(item, from);
+  const after = notationSnapshot(item, destination);
+  return animationFrame(planNotationAnimation(before, after), progress);
 }

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { parse } from '../src/lib/engine/mathematics/expression';
+import { format, parse, walk } from '../src/lib/engine/mathematics/expression';
+import { beginDerivation, branchOutput, recordStep, stepAt } from '../src/lib/workspace/derivations';
+import { previewRule } from '../src/lib/engine/transformations/registry';
 import type { ExpressionItem, Project, SpatialItem } from '../src/lib/workspace/project';
 
 async function open(page: Page, source: string, bound?: SpatialItem) {
@@ -98,9 +100,15 @@ test('translates, normalizes and consumes a pending percentage in separate steps
   await expect(readout).toHaveText('60');
   expect(await binding.innerHTML()).toBe(linkedValue);
   expect(await saved(page)).toEqual(committed);
-  await history.click();
-  await page.getByRole('button', { name: 'Add to timeline' }).click();
-  expect((await saved(page)).clips).toHaveLength(1);
+  const lane = page.getByRole('group', { name: 'Main transformations' });
+  await expect(lane.locator('.clip')).toHaveCount(5);
+  await expect(page.getByRole('group', { name: 'Expression timeline stack' })).toHaveCount(1);
+
+  await page.getByRole('slider', { name: 'Scrub timeline' }).fill('1.72');
+  const hint = page.locator('.math-callout[data-hint-for="math"]');
+  await expect(hint).toContainText('Balance the factors');
+  await expect(hint).toContainText('Multiply 25 by 3 and divide 240 by 3');
+  await expect(tile.locator('.math-callout')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -155,10 +163,10 @@ test('branches from a browsed step, updates a linked fraction only on committed 
   await expect(page.getByLabel('Live transformation preview')).toBeVisible();
   await expect(fraction.getByRole('group', { name: 'Spatial representation' }).locator('line')).toHaveCount(2);
   await page.getByRole('button', { name: 'Apply on new branch' }).click();
-  await expect(fraction.getByText('5%', { exact: true })).toBeVisible();
+  await expect(fraction.getByText('50%', { exact: true })).toBeVisible();
 
   await tile.getByRole('button', { name: 'Inspect solution history' }).click();
-  await expect(page.getByRole('group', { name: 'Solution history' }).locator('.history-list button')).toHaveCount(3);
+  await expect(page.getByRole('group', { name: 'Solution history' }).locator('.history-list button[aria-current], .history-list button:has(strong)')).toHaveCount(3);
   await page.getByRole('button', { name: 'Close mathematical actions' }).click();
   const handle = page.getByRole('button', { name: 'Resize Expression Tile' });
   await handle.focus();
@@ -179,7 +187,7 @@ test('branches from a browsed step, updates a linked fraction only on committed 
   const reloaded = (await saved(page)).items[0] as ExpressionItem;
   expect(reloaded.dimensions).toEqual(resized.dimensions);
   await expect(tile.getByRole('button', { name: 'Inspect solution history' })).toHaveText('2 / 2');
-  await expect(fraction.getByText('5%', { exact: true })).toBeVisible();
+  await expect(fraction.getByText('50%', { exact: true })).toBeVisible();
 });
 
 test('uses contextual glyphs on a compact dark touch layout', async ({ browser }) => {
@@ -226,7 +234,7 @@ test('creates one original step on entry and restores authored revisions with un
   await multiply.focus();
   await page.keyboard.press('Alt+Enter');
   await expect(tile.getByRole('button', { name: 'Inspect solution history' })).toHaveText('2 / 2');
-  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeEnabled();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(tile.getByRole('button', { name: 'Inspect solution history' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
@@ -307,4 +315,355 @@ test('uses Individual and Balanced in the same shift controls and propagates onl
   await expect(fraction.getByText('5%', { exact: true })).toBeVisible();
   await tile.getByRole('button', { name: 'Previous solution step' }).click();
   await expect(fraction.getByText('5%', { exact: true })).toBeVisible();
+});
+
+test('drags the percentage off its factor and restores the deferred shift during playback', async ({ page }) => {
+  const tile = await open(page, '25%*600');
+  const percent = (await tile.getByRole('button', { name: 'Select %', exact: true }).boundingBox())!;
+  const viewport = (await tile.getByRole('group', { name: 'Expression workspace' }).boundingBox())!;
+  const original = (await saved(page)).items[0].position;
+  await page.mouse.move(percent.x + percent.width / 2, percent.y + percent.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(viewport.x + viewport.width - 8, percent.y + percent.height / 2, { steps: 12 });
+  await expect(page.locator('.math-drag-ghost strong')).toHaveText('%');
+  await page.mouse.up();
+  const shift = tile.getByRole('button', { name: /pending decimal shift left/ });
+  await expect(shift).toHaveAttribute('data-shift-count', '2');
+  await expect(page.locator('.computed-result strong')).toHaveText('150');
+  await shift.click();
+  await page.getByLabel('Apply pending shift to').selectOption({ label: '600' });
+  await page.getByRole('textbox', { name: 'Decimal places' }).fill('2');
+  await page.locator('.math-overlay').getByRole('button', { name: 'Apply transformation' }).click();
+  await expect(tile.getByRole('button', { name: 'Select 6', exact: true })).toBeVisible();
+  const current = await saved(page);
+  expect(current.items[0].position).toEqual(original);
+
+  const first = page.getByRole('group', { name: 'Main transformations' }).getByRole('button', { name: 'Translate percentage to pending shift' });
+  await first.click();
+  await expect(first).toHaveAttribute('aria-current', 'step');
+  await expect(shift).toHaveAttribute('data-shift-count', '2');
+  await expect(tile.getByRole('button', { name: 'Inspect solution history' })).toHaveText('2 / 3');
+  await page.getByRole('slider', { name: 'Scrub timeline' }).fill('1.3');
+  await expect(page.locator('.math-callout[data-hint-for="math"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Playback settings', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Show explanations' }).uncheck();
+  await expect(page.locator('.math-callout[data-hint-for="math"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Previous transformation' }).click();
+  await expect(page.getByRole('slider', { name: 'Scrub timeline' })).toHaveValue('1.25');
+  await page.getByRole('button', { name: 'Play reverse' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Scrub timeline' })).toHaveValue('0');
+  expect(await saved(page)).toEqual(current);
+});
+
+async function transform(page: Page, rule: string, argument?: string) {
+  await page.getByLabel('Operation', { exact: true }).selectOption(rule);
+  if (argument) await page.getByLabel('Argument', { exact: true }).fill(argument);
+  await page.locator('.transformation-section').getByRole('button', { name: 'Apply transformation' }).click();
+}
+
+for (const constant of [8, 10]) {
+  test('explores and replays the quadratic with right-hand constant ' + constant, async ({ page }) => {
+    const tile = await open(page, '2(x + 3)^2 - 3x + 4 = x^2 + 2x + ' + constant);
+    const result = page.locator('.computed-result strong');
+    const expected = constant === 8 ? 'No real solutions' : 'x = -3, -4';
+    await expect(result).toHaveText(expected);
+    await transform(page, 'expand');
+    const history = tile.getByRole('button', { name: 'Inspect solution history' });
+    await expect(history).toBeVisible();
+    const stack = page.getByRole('group', { name: 'Expression timeline stack' });
+    const main = stack.getByRole('group', { name: 'Main transformations' });
+    const expansion = main.getByRole('button', { name: 'Write power as repeated factors' });
+    await expect(expansion).toBeVisible();
+
+    const rightTerm = (await saved(page)).items[0] as ExpressionItem;
+    const tree = rightTerm.expressions[0];
+    if (tree.kind !== 'operation') throw new Error('Missing equation');
+    const term = walk(tree.args[1]).find(node => format(node) === '2x')!;
+    const variable = walk(term).find(node => node.kind === 'symbol')!;
+    await tile.locator('[data-symbol=' + JSON.stringify(variable.id) + ']').click();
+    await page.getByRole('button', { name: 'Select whole signed term' }).click();
+    await transform(page, 'subtract-both');
+    await expect(main.getByRole('button', { name: 'Remove redundant structure' })).toBeVisible();
+    await transform(page, 'balance', '-(x^2+' + constant + ')');
+    await transform(page, 'simplify');
+    await expect(page.locator('#expression-source')).toHaveValue('x^2+7x+' + (22 - constant) + '=0');
+    await expect(result).toHaveText(expected);
+
+    if (constant === 8) {
+      await transform(page, 'negative-discriminant');
+      await expect(page.getByRole('status')).toContainText('The discriminant is -7');
+    } else {
+      await tile.getByRole('button', { name: 'Select 12', exact: true }).click();
+      await page.getByRole('button', { name: 'Select equation side' }).click();
+      await transform(page, 'factor');
+      await expect(page.locator('#expression-source')).toHaveValue('(x+3)(x+4)=0');
+      await tile.getByRole('button', { name: 'Select =', exact: true }).click();
+      await transform(page, 'zero-product');
+      for (const number of [3, 4]) {
+        await tile.getByRole('button', { name: 'Select ' + number, exact: true }).click();
+        await transform(page, 'transfer');
+      }
+      await expect(page.locator('#expression-source')).toHaveValue('x=-3∨x=-4');
+      await expect(result).toHaveText(expected);
+    }
+
+    await expansion.click();
+    await expect(expansion).toHaveAttribute('aria-current', 'step');
+    await transform(page, 'swap-sides');
+    const alternative = stack.getByRole('group', { name: 'Branch 1 transformations' });
+    await expect(alternative.locator('.clip').first()).toBeVisible();
+    await expect(stack.locator('.timeline-fork')).toHaveCount(1);
+    const state = await saved(page);
+    const zoom = await page.getByLabel('Zoom level').innerText();
+
+    await page.getByRole('button', { name: 'Play timeline' }).click();
+    await expect(tile).toHaveClass(/presenting/);
+    await page.getByRole('button', { name: 'Stop playback' }).click();
+    await page.getByRole('button', { name: 'Playback settings', exact: true }).click();
+    await page.getByLabel('Playback mode').selectOption('sequential');
+    await expect(page.getByRole('checkbox', { name: 'Play Branch 1' })).toBeChecked();
+    await page.getByRole('group', { name: 'Playback speed' }).getByRole('button', { name: '4×', exact: true }).click();
+    const boundary = await main.locator('.clip').count() * 1.25;
+    await page.getByRole('slider', { name: 'Scrub timeline' }).fill(String(boundary + 0.2));
+    await expect(page.locator('.math-callout[data-hint-for="math"]')).toContainText('Return to Branch 1');
+    await page.getByRole('button', { name: 'Play timeline' }).click();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await page.getByRole('button', { name: 'Stop playback' }).click();
+    await page.getByRole('button', { name: 'Playback settings', exact: true }).click();
+    await page.getByLabel('Playback mode').selectOption('parallel');
+    await page.getByRole('button', { name: 'Play timeline' }).click();
+    const compare = tile.getByLabel('Parallel branch comparison');
+    await expect(compare.locator('.branch-comparison')).toHaveCount(2);
+    await expect(page.getByLabel('Zoom level')).toHaveText(zoom);
+    await page.getByRole('button', { name: 'Stop playback' }).click();
+    expect(await saved(page)).toEqual(state);
+  });
+}
+
+test('keeps a bound branch edge attached when its port scrolls out of view', async ({ page }) => {
+  const source = parse('600');
+  let history = beginDerivation([source]);
+  for (let index = 0; index < 10; index++) {
+    history = recordStep(history, 'original', 'branch-' + index, [{ line: 0, change: previewRule(source, {
+      rule: 'decompose', source: source.id, argument: String(index + 20),
+    }) }]);
+  }
+  const item: ExpressionItem = {
+    id: 'math', name: 'Expression', kind: 'expression', position: { x: 100, y: 70 },
+    expressions: stepAt(history).expressions, derivation: history,
+  };
+  const bound: SpatialItem = {
+    id: 'model', name: 'Number line', kind: 'spatial', position: { x: 100, y: 310 },
+    spec: { kind: 'number-line', parameters: {} },
+  };
+  const project: Project = { version: 1, name: 'Branch outputs', items: [item, bound], links: [], clips: [] };
+  await page.addInitScript(raw => {
+    if (!localStorage.getItem('axiom.workspace.v1')) localStorage.setItem('axiom.workspace.v1', raw);
+  }, JSON.stringify(project));
+  await page.goto('/');
+  const tile = page.getByTestId('object-math');
+  const outputs = tile.getByLabel('Branch outputs');
+  const stripSize = await outputs.evaluate(element => ({ client: element.clientWidth, scroll: element.scrollWidth }));
+  expect(stripSize.scroll).toBeGreaterThan(stripSize.client);
+  const host = page.locator('.svelte-flow__node[data-id="math"]');
+  const handle = host.locator('[data-handleid="branch:branch-1"]');
+  await handle.dragTo(page.locator('.svelte-flow__node[data-id="model"] .svelte-flow__handle-top'));
+  await expect(page.getByTestId('object-model').getByText('Bound to Expression')).toBeVisible();
+  expect((await saved(page)).links[0].sourceHandle).toBe(branchOutput('branch-1'));
+  await outputs.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+  await expect(handle).toHaveClass(/offscreen-output/);
+  await expect(page.locator('.svelte-flow__edge')).toHaveCount(1);
+  await tile.getByRole('button', { name: 'Previous solution step' }).click();
+  await tile.getByRole('button', { name: 'Inspect solution history' }).click();
+  const solution = page.getByRole('group', { name: 'Solution history' });
+  await solution.getByRole('button', { name: 'Pin this state as an output' }).click();
+  await expect(outputs.getByRole('button', { name: /Pinned 1/ })).toHaveCount(1);
+  await solution.getByLabel('Rename Branch 1', { exact: true }).fill('Alternative');
+  await solution.getByLabel('Rename Branch 1', { exact: true }).press('Tab');
+  await expect(outputs.getByRole('button', { name: 'Alternative' })).toHaveCount(1);
+  await solution.getByRole('button', { name: 'Close mathematical actions' }).click();
+  const editor = page.locator('#expression-source');
+  await editor.fill('600\n2+3');
+  await page.getByRole('button', { name: 'Apply expression' }).click();
+  await expect(page.locator('.computed-result strong')).toHaveText('5');
+  expect(((await saved(page)).items[0] as ExpressionItem).derivation?.steps).toHaveLength(12);
+  await page.getByRole('button', { name: 'Use dark theme' }).click();
+  await expect(page.locator('.studio')).toHaveClass(/dark/);
+  expect(await outputs.evaluate(element => element.clientWidth)).toBe(stripSize.client);
+  await page.reload();
+  await expect(page.locator('.svelte-flow__edge')).toHaveCount(1);
+  expect((await saved(page)).links[0].sourceHandle).toBe(branchOutput('branch-1'));
+});
+
+test('replays a fully consumed percentage as one result with no extra zero or duplicate digits', async ({ page }) => {
+  const tile = await open(page, '25%*240');
+
+  await tile.getByRole('button', { name: 'Select %', exact: true }).click();
+  await page.getByRole('button', { name: 'Translate percentage to pending shift' }).click();
+  const badge = tile.getByRole('button', { name: /Select pending decimal shift left/ });
+  await badge.click();
+  await page.getByLabel('Apply pending shift to').selectOption({ label: '240' });
+  await page.getByRole('textbox', { name: 'Decimal places' }).fill('2');
+  await page.locator('.math-overlay').getByRole('button', { name: 'Apply transformation', exact: true }).click();
+  await expect(badge).toHaveCount(0);
+  await expect(tile.getByRole('button', { name: 'Select 2.4', exact: true })).toBeVisible();
+  await tile.getByRole('button', { name: 'Select ×', exact: true }).click();
+  await page.getByRole('button', { name: 'Execute operation', exact: true }).click();
+  await expect(tile.getByRole('button', { name: 'Select 60', exact: true })).toBeVisible();
+
+  const project = await saved(page);
+  const item = project.items[0] as ExpressionItem;
+  expect(item.derivation?.steps.map(step => format(step.expressions[0]))).toEqual([
+    '25%*240', '25*240<<2', '25*2.4', '60',
+  ]);
+
+  const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
+  const glyphs = () => tile.locator('.node-body svg text').evaluateAll(elements => elements.flatMap(element =>
+    Number(element.parentElement?.getAttribute('opacity') ?? 1) > 0.01 ? [element.textContent] : [],
+  ));
+  await scrubber.fill('2.5');
+  expect(await glyphs()).toEqual(['25', '×', '2.4']);
+  await scrubber.fill('2.8');
+  expect(await glyphs()).toEqual(['25', '×', '2.4']);
+  await expect(page.locator('.math-callout')).toBeVisible();
+  await expect(page.locator('.math-callout')).toContainText('Multiply these two factors');
+  await expect(page.locator('.math-callout')).toContainText('25 × 2.4 = 60');
+  await expect(tile.locator('.node-body svg path')).toHaveCount(1);
+  const clip = page.getByRole('button', { name: 'Execute operation', exact: true });
+  await expect(clip).toHaveClass(/playing/);
+  await expect(clip.locator('svg')).toHaveCount(0);
+  await scrubber.fill('3.45');
+  expect(await glyphs()).toEqual(['60']);
+  await scrubber.fill('3.75');
+  expect(await glyphs()).toEqual(['60']);
+  expect(await saved(page)).toEqual(project);
+
+  await scrubber.fill('2.8');
+  const hint = page.locator('.math-callout[data-hint-for="math"]');
+  await expect(hint).toHaveAttribute('data-side', 'above');
+  const header = (await tile.locator('.card-heading').boundingBox())!;
+  const canvas = (await page.getByLabel('Mathematical workspace').boundingBox())!;
+  await page.mouse.move(header.x + header.width / 2, header.y + header.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(header.x + header.width / 2, canvas.y + header.height / 2 + 9, { steps: 10 });
+  await expect(hint).toHaveAttribute('data-side', 'below');
+  await page.mouse.up();
+  await expect(hint).toBeVisible();
+
+  const placed = (await hint.boundingBox())!;
+  const moved = (await tile.boundingBox())!;
+  expect(placed.y).toBeGreaterThanOrEqual(moved.y + moved.height);
+  expect(placed.y + placed.height).toBeLessThanOrEqual(canvas.y + canvas.height);
+  expect(await glyphs()).toEqual(['25', '×', '2.4']);
+  await expect(scrubber).toHaveValue('2.8');
+  expect(((await saved(page)).items[0] as ExpressionItem).derivation).toEqual(item.derivation);
+});
+
+test('animates the connected coordinate plane with the same clip as x+1 through x+5', async ({ page }) => {
+  const plane: SpatialItem = {
+    id: 'plane', name: 'Coordinate plane', kind: 'spatial', position: { x: 465, y: 80 },
+    spec: { kind: 'plane', parameters: { marker: 0 } },
+  };
+  const tile = await open(page, 'x+1', plane);
+  const graph = page.getByTestId('object-plane').getByRole('group', { name: 'Spatial representation' });
+  await expect(graph.locator('path')).toHaveCount(0);
+  await page.locator('.svelte-flow__node[data-id="math"] [data-handleid="branch:main"]')
+    .dragTo(page.locator('.svelte-flow__node[data-id="plane"] .svelte-flow__handle-top'));
+  await expect(graph.getByText('(0, 1)', { exact: true })).toBeVisible();
+
+  for (const addend of [2, 3, 4, 5]) {
+    await page.locator('#expression-source').fill('x+' + addend);
+    await page.getByRole('button', { name: 'Apply expression' }).click();
+  }
+  await expect(graph.getByText('(0, 5)', { exact: true })).toBeVisible();
+  const project = await saved(page);
+  const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
+  const curve = graph.locator('path');
+
+  await scrubber.fill('1.25');
+  await expect(graph.getByText('(0, 2)', { exact: true })).toBeVisible();
+  const before = await curve.getAttribute('d');
+  await scrubber.fill('1.875');
+  await expect(graph.getByText('(0, 2.5)', { exact: true })).toBeVisible();
+  const middle = await curve.getAttribute('d');
+  expect(middle).not.toBe(before);
+  await scrubber.fill('2.5');
+  await expect(graph.getByText('(0, 3)', { exact: true })).toBeVisible();
+  expect(await curve.getAttribute('d')).not.toBe(middle);
+  await expect(tile.locator('.node-body svg text')).toHaveText(['x', '+', '3']);
+
+  await page.getByRole('button', { name: 'Previous transformation' }).click();
+  await expect(graph.getByText('(0, 2)', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play reverse' }).click();
+  await expect(graph.getByText('(0, 1)', { exact: true })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Scrub timeline' })).toHaveValue('0');
+  await page.getByRole('button', { name: 'Stop playback' }).click();
+  await expect(graph.getByText('(0, 5)', { exact: true })).toBeVisible();
+  expect(await saved(page)).toEqual(project);
+});
+
+test('scales percentage explanations with the tile and draws no generic arrow at low zoom', async ({ page }) => {
+  const tile = await open(page, '25%*240');
+  await tile.getByRole('button', { name: 'Select %', exact: true }).click();
+  await page.getByRole('button', { name: 'Translate percentage to pending shift' }).click();
+  await page.getByRole('slider', { name: 'Scrub timeline' }).fill('0.47');
+  const hint = page.locator('.math-callout[data-hint-for="math"]');
+  await expect(hint).toBeVisible();
+  const initialHint = (await hint.boundingBox())!;
+
+  const zoom = page.getByLabel('Zoom level');
+  const zoomLevel = async () => parseInt(await zoom.innerText(), 10);
+  while (await zoomLevel() > 30) {
+    const previous = await zoomLevel();
+    await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+    await expect.poll(zoomLevel).toBeLessThanOrEqual(Math.ceil(previous / 1.2));
+  }
+  await expect(hint).toBeVisible();
+  const hintBox = (await hint.boundingBox())!;
+  const tileBox = (await tile.boundingBox())!;
+  expect(hintBox.width).toBeLessThanOrEqual(tileBox.width);
+  expect(hintBox.height).toBeLessThanOrEqual(tileBox.height);
+  expect(hintBox.width).toBeLessThan(initialHint.width / 2);
+  const label = (await hint.getByText('Translate percentage to pending shift', { exact: true }).boundingBox())!;
+  const factor = (await tile.locator('svg text').getByText('25', { exact: true }).boundingBox())!;
+  expect(label.height).toBeLessThan(factor.height);
+  await expect(tile.locator('.node-body svg > g > path')).toHaveCount(0);
+});
+
+test('moves the surviving 60 to its centered keyframe without a position jump', async ({ page }) => {
+  const tile = await open(page, '1*60');
+  await tile.getByRole('button', { name: 'Select ×', exact: true }).click();
+  await page.getByRole('button', { name: 'Execute operation', exact: true }).click();
+  await expect(tile.getByRole('button', { name: 'Select 60', exact: true })).toBeVisible();
+
+  await page.locator('.add-expression').click();
+  const editor = page.locator('#expression-source');
+  for (const input of ['x+1', 'x+2', 'x+3']) {
+    await editor.fill(input);
+    await editor.press('Enter');
+  }
+
+  const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
+  const result = tile.locator('.node-body svg text').filter({ hasText: /^60$/ });
+  async function position(time: string) {
+    await scrubber.fill(time);
+    await expect(result).toHaveCount(1);
+    const { x, y, width, height } = (await result.boundingBox())!;
+    return { x: x + width / 2, y: y + height / 2 };
+  }
+
+  const first = await position('0');
+  const middle = await position('0.625');
+  const endOfMotion = await position('1.249');
+  const keyframe = await position('1.25');
+  const following = await position('1.35');
+
+  expect(first.x - middle.x).toBeGreaterThan(2);
+  expect(middle.x - keyframe.x).toBeGreaterThan(2);
+  expect(Math.abs(endOfMotion.x - keyframe.x)).toBeLessThan(1);
+  expect(Math.abs(endOfMotion.y - keyframe.y)).toBeLessThan(1);
+  expect(following).toEqual(keyframe);
+  const card = (await tile.boundingBox())!;
+  expect(Math.abs(keyframe.x - (card.x + card.width / 2))).toBeLessThan(5);
 });

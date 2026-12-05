@@ -120,13 +120,70 @@ function quadraticVertex(curve: Expr, min: number, max: number): number | undefi
   }
 }
 
-function graph(parameters: Record<string, number>, expression?: Expr, conditions: string[] = []): Scene {
+interface GraphProjection {
+  bottom: number;
+  top: number;
+  samples?: number[];
+  markerValue?: number;
+}
+
+function graphProjection(parameters: Record<string, number>, expression?: Expr, conditions: string[] = []): GraphProjection {
   const min = parameters.xMin ?? -2;
   const max = Math.max(min + 1, parameters.xMax ?? 6);
   const curve = expression ? spatialBindingExpression(expression) : undefined;
   const vertex = curve ? quadraticVertex(curve, min, max) : undefined;
   const bottom = parameters.yMin ?? Math.min(-3, Math.floor((vertex ?? 0) - 1));
   const top = Math.max(bottom + 1, parameters.yMax ?? Math.max(6, Math.ceil((vertex ?? 0) + 1)));
+  if (!curve) return { bottom, top };
+
+  const variables = walk(curve).flatMap(part => part.kind === 'symbol' ? [part.value] : []);
+  const values = { ...Object.fromEntries(variables.map(name => [name, 1])), ...parameters };
+  const guards = conditions.flatMap(condition => {
+    const guard = conditionExpression(condition);
+    return guard ? [guard] : [];
+  });
+  const sample = (x: number) => {
+    const environment = { ...values, x };
+    if (guards.some(guard => numeric(guard, environment) === 0)) return NaN;
+    return numeric(curve, environment);
+  };
+  return {
+    bottom, top,
+    samples: Array.from({ length: 161 }, (_, index) => sample(min + (max - min) * index / 160)),
+    markerValue: sample(parameters.marker ?? 2),
+  };
+}
+
+function graph(parameters: Record<string, number>, expression?: Expr, conditions: string[] = []): Scene {
+  return renderGraph(parameters, graphProjection(parameters, expression, conditions));
+}
+
+export function planGraphTransition(
+  spec: SpatialSpec,
+  before: { expression?: Expr; domain: string[] },
+  after: { expression?: Expr; domain: string[] },
+): (progress: number) => Scene {
+  const from = graphProjection(spec.parameters, before.expression, before.domain);
+  const to = graphProjection(spec.parameters, after.expression, after.domain);
+  return progress => {
+    const blend = (a: number, b: number) => Number.isFinite(a) && Number.isFinite(b)
+      ? a + (b - a) * progress : progress < 0.5 ? a : b;
+    const samples = from.samples && to.samples
+      ? from.samples.map((value, index) => blend(value, to.samples![index]))
+      : progress < 0.5 ? from.samples : to.samples;
+    return renderGraph(spec.parameters, {
+      bottom: blend(from.bottom, to.bottom),
+      top: blend(from.top, to.top),
+      samples,
+      markerValue: blend(from.markerValue ?? NaN, to.markerValue ?? NaN),
+    });
+  };
+}
+
+function renderGraph(parameters: Record<string, number>, projection: GraphProjection): Scene {
+  const min = parameters.xMin ?? -2;
+  const max = Math.max(min + 1, parameters.xMax ?? 6);
+  const { bottom, top, samples, markerValue } = projection;
   const width = 336;
   const height = 252;
   const margin = 22;
@@ -156,25 +213,13 @@ function graph(parameters: Record<string, number>, expression?: Expr, conditions
     label('axis-label-x', 'x', width - 9, axisY - 7),
     label('axis-label-y', 'y', axisX + 11, margin - 8),
   );
-  if (!curve) return { width, height, elements };
+  if (!samples) return { width, height, elements };
 
-  const variables = walk(curve).flatMap(part => part.kind === 'symbol' ? [part.value] : []);
-  const values = { ...Object.fromEntries(variables.map(name => [name, 1])), ...parameters };
-  const guards = conditions.flatMap(condition => {
-    const guard = conditionExpression(condition);
-    return guard ? [guard] : [];
-  });
-  const sample = (x: number) => {
-    const environment = { ...values, x };
-    if (guards.some(guard => numeric(guard, environment) === 0)) return NaN;
-    return numeric(curve, environment);
-  };
   const points: (Point | null)[] = [];
   let previous: number | undefined;
 
-  for (let index = 0; index <= 160; index++) {
-    const x = min + (max - min) * index / 160;
-    const y = sample(x);
+  for (const [index, y] of samples.entries()) {
+    const x = min + (max - min) * index / (samples.length - 1);
     const visible = y >= bottom && y <= top;
 
     if (visible && previous !== undefined && Math.abs(y - previous) > (top - bottom) * 0.65) {
@@ -192,7 +237,7 @@ function graph(parameters: Record<string, number>, expression?: Expr, conditions
   elements.push({ id: 'curve', kind: 'path', points, tone: 'accent', stroke: 2.8 });
 
   const marker = parameters.marker ?? 2;
-  const y = sample(marker);
+  const y = markerValue ?? NaN;
   if (marker >= min && marker <= max && y >= bottom && y <= top) {
     const x = originX(marker);
     const position = originY(y);

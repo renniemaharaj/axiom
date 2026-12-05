@@ -10,12 +10,20 @@
     pan: boolean;
     setPan: (value: boolean) => void;
     fitRequest: number;
-    centerRequest?: { x: number; y: number; request: number };
+    centerRequest?: { x: number; y: number; request: number; preserveZoom?: boolean };
     playbackFocus?: PlaybackFocus;
   } = $props();
   const flow = useSvelteFlow();
   const viewport = useViewport();
   const store = useStore();
+
+  let fitted = false;
+  $effect(() => {
+    if (!fitted && store.nodes.length && store.nodesInitialized && store.width && store.height) {
+      fitted = true;
+      untrack(() => void flow.fitView({ padding: 0.14, maxZoom: 1.04 }));
+    }
+  });
 
   $effect(() => {
     if (playbackFocus) untrack(() => frameCollection(playbackFocus!));
@@ -68,8 +76,8 @@
 
   $effect(() => {
     if (centerRequest) {
-      const { x, y } = centerRequest;
-      untrack(() => void flow.setCenter(x, y, { duration: 250, zoom: Math.max(0.7, flow.getZoom()) }));
+      const { x, y, preserveZoom } = centerRequest;
+      untrack(() => void flow.setCenter(x, y, { duration: 250, zoom: preserveZoom ? flow.getZoom() : Math.max(0.7, flow.getZoom()) }));
     }
   });
 </script>

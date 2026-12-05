@@ -1,4 +1,5 @@
 import { format, operator, reserveExpressionIdentities, walk, type Expr } from '../engine/mathematics/expression';
+import { branchOutput, mainBranch, pinOutput, solutionBranches } from '../workspace/derivations';
 import type { Link, Project } from '../workspace/project';
 
 const storageKey = 'axiom.workspace.v1';
@@ -24,21 +25,27 @@ function validSnapshot(value: unknown, count: number): value is Expr[] {
 function validDerivation(value: unknown, expressions: Expr[]): boolean {
   if (!object(value) || typeof value.head !== 'string' || !Array.isArray(value.steps) || !value.steps.length) return false;
   const seen = new Map<string, Expr[]>();
+  const parents = new Map<string, string>();
 
   for (const step of value.steps) {
     if (!object(step) || typeof step.id !== 'string' || seen.has(step.id)
-      || !validSnapshot(step.expressions, expressions.length) || !Array.isArray(step.changes)
-      || !Array.isArray(step.conditions) || step.conditions.length !== expressions.length
+      || !Array.isArray(step.expressions) || !step.expressions.length || step.expressions.length > 16
+      || !validSnapshot(step.expressions, step.expressions.length) || !Array.isArray(step.changes)
+      || !Array.isArray(step.conditions) || step.conditions.length !== step.expressions.length
       || !step.conditions.every(line => Array.isArray(line) && line.every(condition => typeof condition === 'string'))) return false;
 
+    if (step.group !== undefined && (!object(step.group) || typeof step.group.id !== 'string'
+      || typeof step.group.label !== 'string')) return false;
     const parent = typeof step.parent === 'string' ? seen.get(step.parent) : undefined;
     if (seen.size ? !parent || !step.changes.length : step.parent !== undefined || step.changes.length) return false;
+    if (step.lineEdit !== undefined && (step.lineEdit !== true || !parent || step.expressions.length === parent.length)) return false;
+    if (parent && !step.lineEdit && step.expressions.length !== parent.length) return false;
     const changed = new Set<number>();
     for (const entry of step.changes) {
       if (!object(entry) || !Number.isInteger(entry.line) || !object(entry.change)) return false;
       const line = Number(entry.line);
       const change = entry.change;
-      if (line < 0 || line >= expressions.length || changed.has(line) || typeof change.label !== 'string'
+      if (line < 0 || line >= step.expressions.length || changed.has(line) || typeof change.label !== 'string'
         || typeof change.rule !== 'string' || !['equivalent', 'solution-set', 'conditional', 'modification', 'unverified'].includes(String(change.proof))
         || !validExpression(change.before) || !validExpression(change.after)
         || !object(change.verdict) || !['valid', 'invalid', 'unverified'].includes(String(change.verdict.status))
@@ -50,13 +57,58 @@ function validDerivation(value: unknown, expressions: Expr[]): boolean {
       changed.add(line);
     }
 
-    if (parent && step.expressions.some((line, index) => !changed.has(index)
+    if (parent && !step.lineEdit && step.expressions.some((line, index) => !changed.has(index)
       && JSON.stringify(line) !== JSON.stringify(parent[index]))) return false;
     seen.set(step.id, step.expressions);
+    if (typeof step.parent === 'string') parents.set(step.id, step.parent);
+  }
+
+  const branchIds = new Set<string>();
+  const ancestries = new Map<string, Set<string>>();
+  if (value.branches !== undefined) {
+    if (!Array.isArray(value.branches) || !value.branches.length) return false;
+    const owned = new Set<string>();
+    for (const branch of value.branches) {
+      if (!object(branch) || typeof branch.id !== 'string' || branchIds.has(branch.id)
+        || typeof branch.tip !== 'string' || !seen.has(branch.tip) || typeof branch.name !== 'string'
+        || !finite(branch.color) || !Number.isInteger(branch.color) || branch.color < 0) return false;
+
+      if (!branchIds.size) {
+        if (branch.id !== mainBranch || branch.fork !== undefined || branch.parent !== undefined) return false;
+      } else if (typeof branch.parent !== 'string' || typeof branch.fork !== 'string'
+        || !ancestries.get(branch.parent)?.has(branch.fork) || branch.tip === branch.fork) return false;
+
+      const ancestry = new Set<string>();
+      let cursor: string | undefined = branch.tip;
+      while (cursor !== undefined && cursor !== branch.fork) {
+        if (owned.has(cursor)) return false;
+        owned.add(cursor);
+        ancestry.add(cursor);
+        cursor = parents.get(cursor);
+      }
+      if (cursor !== branch.fork) return false;
+      if (typeof branch.parent === 'string') {
+        for (let ancestor = cursor; ancestor !== undefined; ancestor = parents.get(ancestor)) ancestry.add(ancestor);
+      }
+      ancestries.set(branch.id, ancestry);
+      branchIds.add(branch.id);
+    }
+    if (owned.size !== seen.size) return false;
+  }
+
+  if (value.pins !== undefined) {
+    if (!Array.isArray(value.pins)) return false;
+    const ids = new Set<string>();
+    for (const pin of value.pins) {
+      if (!object(pin) || typeof pin.id !== 'string' || ids.has(pin.id) || typeof pin.name !== 'string'
+        || typeof pin.step !== 'string' || typeof pin.branch !== 'string' || !seen.has(pin.step)
+        || branchIds.size && !ancestries.get(pin.branch)?.has(pin.step)) return false;
+      ids.add(pin.id);
+    }
   }
 
   const head = seen.get(value.head);
-  return !!head && head.every((line, index) => format(line) === format(expressions[index])
+  return !!head && head.length === expressions.length && head.every((line, index) => format(line) === format(expressions[index])
     && JSON.stringify(line) === JSON.stringify(expressions[index]));
 }
 
@@ -155,7 +207,25 @@ export function deserialize(text: string): Project {
     previousStart = clip.start;
   }
 
+  if (data.transitions !== undefined && (!object(data.transitions)
+    || Object.values(data.transitions).some(steps => !object(steps)
+      || Object.values(steps).some(timing => !object(timing) || !finite(timing.duration)
+        || timing.duration < 0.1 || timing.duration > 20 || !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(String(timing.easing)))))) {
+    throw new Error('The workspace contains invalid transition settings.');
+  }
+
   const project = data as unknown as Project;
+  for (const link of project.links) {
+    if (link.sourceHandle === undefined) continue;
+    const item = project.items.find(item => item.id === link.source);
+    const branches = item?.kind === 'expression' && item.derivation ? solutionBranches(item.derivation) : [];
+    const pins = item?.kind === 'expression' ? item.derivation?.pins ?? [] : [];
+    if (item?.kind !== 'expression' || link.sourceHandle !== branchOutput(mainBranch)
+      && !branches.some(branch => branchOutput(branch.id) === link.sourceHandle)
+      && !pins.some(pin => pinOutput(pin.id) === link.sourceHandle)) {
+      throw new Error('The workspace contains an invalid branch output connection.');
+    }
+  }
   reserveExpressionIdentities([
     ...project.items.flatMap(item => item.kind === 'expression'
       ? [...item.expressions, ...item.derivation?.steps.flatMap(step => step.expressions) ?? []] : []),
