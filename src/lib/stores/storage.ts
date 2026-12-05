@@ -1,4 +1,4 @@
-import { operator, reserveExpressionIdentities, type Expr } from '../engine/mathematics/expression';
+import { format, operator, reserveExpressionIdentities, walk, type Expr } from '../engine/mathematics/expression';
 import type { Link, Project } from '../workspace/project';
 
 const storageKey = 'axiom.workspace.v1';
@@ -13,6 +13,51 @@ function validExpression(value: unknown, depth = 0): value is Expr {
   const definition = operator(value.op);
   return !!definition && value.args.length === (definition.form === 'infix' ? 2 : 1)
     && value.args.every(child => validExpression(child, depth + 1));
+}
+
+function validSnapshot(value: unknown, count: number): value is Expr[] {
+  if (!Array.isArray(value) || value.length !== count || !value.every(line => validExpression(line))) return false;
+  const identities = value.flatMap(line => walk(line).map(part => part.id));
+  return new Set(identities).size === identities.length;
+}
+
+function validDerivation(value: unknown, expressions: Expr[]): boolean {
+  if (!object(value) || typeof value.head !== 'string' || !Array.isArray(value.steps) || !value.steps.length) return false;
+  const seen = new Map<string, Expr[]>();
+
+  for (const step of value.steps) {
+    if (!object(step) || typeof step.id !== 'string' || seen.has(step.id)
+      || !validSnapshot(step.expressions, expressions.length) || !Array.isArray(step.changes)
+      || !Array.isArray(step.conditions) || step.conditions.length !== expressions.length
+      || !step.conditions.every(line => Array.isArray(line) && line.every(condition => typeof condition === 'string'))) return false;
+
+    const parent = typeof step.parent === 'string' ? seen.get(step.parent) : undefined;
+    if (seen.size ? !parent || !step.changes.length : step.parent !== undefined || step.changes.length) return false;
+    const changed = new Set<number>();
+    for (const entry of step.changes) {
+      if (!object(entry) || !Number.isInteger(entry.line) || !object(entry.change)) return false;
+      const line = Number(entry.line);
+      const change = entry.change;
+      if (line < 0 || line >= expressions.length || changed.has(line) || typeof change.label !== 'string'
+        || typeof change.rule !== 'string' || !['equivalent', 'solution-set', 'conditional', 'modification', 'unverified'].includes(String(change.proof))
+        || !validExpression(change.before) || !validExpression(change.after)
+        || !object(change.verdict) || !['valid', 'invalid', 'unverified'].includes(String(change.verdict.status))
+        || typeof change.verdict.reason !== 'string' || !Array.isArray(change.provenance)
+        || !change.provenance.every(pair => object(pair) && typeof pair.from === 'string' && typeof pair.to === 'string')
+        || !Array.isArray(change.conditions) || !change.conditions.every(condition => typeof condition === 'string')
+        || !parent || JSON.stringify(change.before) !== JSON.stringify(parent[line])
+        || JSON.stringify(change.after) !== JSON.stringify(step.expressions[line])) return false;
+      changed.add(line);
+    }
+
+    if (parent && step.expressions.some((line, index) => !changed.has(index)
+      && JSON.stringify(line) !== JSON.stringify(parent[index]))) return false;
+    seen.set(step.id, step.expressions);
+  }
+
+  const head = seen.get(value.head);
+  return !!head && head.every((line, index) => format(line) === format(expressions[index])
+    && JSON.stringify(line) === JSON.stringify(expressions[index]));
 }
 
 function restoreGraphBindings(project: Project): Project {
@@ -64,9 +109,21 @@ export function deserialize(text: string): Project {
         || Object.values(item.offsets).some(value => !object(value) || !finite(value.x) || !finite(value.y)))) {
         throw new Error('The workspace contains invalid symbol positions.');
       }
+      if (item.pendingEntry !== undefined && typeof item.pendingEntry !== 'boolean') {
+        throw new Error('The workspace contains an invalid expression draft.');
+      }
+      if (item.dimensions !== undefined && (!object(item.dimensions) || !finite(item.dimensions.width)
+        || !finite(item.dimensions.height) || item.dimensions.width < 170 || item.dimensions.width > 1600
+        || item.dimensions.height < 125 || item.dimensions.height > 1200)) {
+        throw new Error('The workspace contains invalid expression dimensions.');
+      }
+      if (item.derivation !== undefined && !validDerivation(item.derivation, item.expressions)) {
+        throw new Error('The workspace contains invalid solution history.');
+      }
       expressions.set(item.id, item.expressions.length);
     } else if (!(item.kind === 'spatial' && object(item.spec) && typeof item.spec.kind === 'string'
-      && object(item.spec.parameters) && Object.values(item.spec.parameters).every(finite))) {
+      && object(item.spec.parameters) && Object.values(item.spec.parameters).every(finite)
+      && (item.spec.followWrittenDenominator === undefined || typeof item.spec.followWrittenDenominator === 'boolean'))) {
       throw new Error('The workspace contains invalid mathematics or spatial parameters.');
     }
   }
@@ -100,7 +157,8 @@ export function deserialize(text: string): Project {
 
   const project = data as unknown as Project;
   reserveExpressionIdentities([
-    ...project.items.flatMap(item => item.kind === 'expression' ? item.expressions : []),
+    ...project.items.flatMap(item => item.kind === 'expression'
+      ? [...item.expressions, ...item.derivation?.steps.flatMap(step => step.expressions) ?? []] : []),
     ...project.clips.flatMap(clip => [clip.change.before, clip.change.after]),
   ]);
   return restoreGraphBindings(project);

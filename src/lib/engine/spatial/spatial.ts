@@ -3,13 +3,16 @@ import { coefficients } from '../mathematics/polynomial';
 import { verify } from '../transformations/transform';
 import type { Point, Primitive, Scene, Tone } from '../scene/model';
 
+import { conditionExpression, violatesConditions } from '../mathematics/semantics';
+
 export interface SpatialSpec {
   kind: string;
   expressionId?: string;
+  followWrittenDenominator?: boolean;
   parameters: Record<string, number>;
 }
 
-export type SpatialBuilder = (parameters: Record<string, number>, expression?: Expr) => Scene;
+export type SpatialBuilder = (parameters: Record<string, number>, expression?: Expr, conditions?: string[]) => Scene;
 const builders = new Map<string, SpatialBuilder>();
 
 export function registerSpatial(kind: string, build: SpatialBuilder): void {
@@ -17,10 +20,12 @@ export function registerSpatial(kind: string, build: SpatialBuilder): void {
   builders.set(kind, build);
 }
 
-export function spatialScene(spec: SpatialSpec, expression?: Expr): Scene {
+export function spatialScene(spec: SpatialSpec, expression?: Expr, conditions?: string[]): Scene {
   const build = builders.get(spec.kind);
   if (!build) throw new Error(`Unknown spatial representation ${spec.kind}`);
-  return build(spec.parameters, expression);
+  if (conditions && violatesConditions(conditions)) throw new Error('Undefined under the recorded conditions.');
+  const parameters = spec.followWrittenDenominator === false ? { ...spec.parameters, writtenDenominator: 0 } : spec.parameters;
+  return build(parameters, expression, conditions);
 }
 
 function line(id: string, x: number, y: number, x2: number, y2: number, tone: Tone = 'axis', dashed = false): Primitive {
@@ -31,7 +36,7 @@ function label(id: string, text: string, x: number, y: number, tone: Tone = 'mut
   return { id, kind: 'text', x, y, text, tone, size: 12, anchor, family: 'ui' };
 }
 
-function valueExpression(expression: Expr): Expr {
+export function spatialBindingExpression(expression: Expr): Expr {
   const node = ungroup(expression);
   if (node.kind !== 'operation' || node.op !== '=') return node;
 
@@ -41,7 +46,7 @@ function valueExpression(expression: Expr): Expr {
 }
 
 function valueOf(expression: Expr | undefined, values: Record<string, number> = {}): number {
-  return expression ? numeric(valueExpression(expression), values) : NaN;
+  return expression ? numeric(spatialBindingExpression(expression), values) : NaN;
 }
 
 const decimal = (value: number) => String(Number(value.toFixed(6)));
@@ -115,10 +120,10 @@ function quadraticVertex(curve: Expr, min: number, max: number): number | undefi
   }
 }
 
-function graph(parameters: Record<string, number>, expression?: Expr): Scene {
+function graph(parameters: Record<string, number>, expression?: Expr, conditions: string[] = []): Scene {
   const min = parameters.xMin ?? -2;
   const max = Math.max(min + 1, parameters.xMax ?? 6);
-  const curve = expression ? valueExpression(expression) : undefined;
+  const curve = expression ? spatialBindingExpression(expression) : undefined;
   const vertex = curve ? quadraticVertex(curve, min, max) : undefined;
   const bottom = parameters.yMin ?? Math.min(-3, Math.floor((vertex ?? 0) - 1));
   const top = Math.max(bottom + 1, parameters.yMax ?? Math.max(6, Math.ceil((vertex ?? 0) + 1)));
@@ -155,12 +160,21 @@ function graph(parameters: Record<string, number>, expression?: Expr): Scene {
 
   const variables = walk(curve).flatMap(part => part.kind === 'symbol' ? [part.value] : []);
   const values = { ...Object.fromEntries(variables.map(name => [name, 1])), ...parameters };
+  const guards = conditions.flatMap(condition => {
+    const guard = conditionExpression(condition);
+    return guard ? [guard] : [];
+  });
+  const sample = (x: number) => {
+    const environment = { ...values, x };
+    if (guards.some(guard => numeric(guard, environment) === 0)) return NaN;
+    return numeric(curve, environment);
+  };
   const points: (Point | null)[] = [];
   let previous: number | undefined;
 
   for (let index = 0; index <= 160; index++) {
     const x = min + (max - min) * index / 160;
-    const y = numeric(curve, { ...values, x });
+    const y = sample(x);
     const visible = y >= bottom && y <= top;
 
     if (visible && previous !== undefined && Math.abs(y - previous) > (top - bottom) * 0.65) {
@@ -178,7 +192,7 @@ function graph(parameters: Record<string, number>, expression?: Expr): Scene {
   elements.push({ id: 'curve', kind: 'path', points, tone: 'accent', stroke: 2.8 });
 
   const marker = parameters.marker ?? 2;
-  const y = numeric(curve, { ...values, x: marker });
+  const y = sample(marker);
   if (marker >= min && marker <= max && y >= bottom && y <= top) {
     const x = originX(marker);
     const position = originY(y);
@@ -192,7 +206,7 @@ function graph(parameters: Record<string, number>, expression?: Expr): Scene {
   return { width, height, elements };
 }
 
-function writtenDenominator(expression: Expr): bigint | undefined {
+export function writtenDenominator(expression: Expr): bigint | undefined {
   if (expression.kind !== 'operation' || !['/', ':'].includes(expression.op)) return;
   const [numerator, denominator] = expression.args.map(argument => exact(argument));
   if (numerator?.d === 1n && denominator?.d === 1n && denominator.n !== 0n) {
@@ -217,7 +231,7 @@ function fractions(circle: boolean): SpatialBuilder {
     const override = parameters.parts;
     const totalParts = override !== undefined && Number.isFinite(override) && override > 0
       ? BigInt(Math.max(1, Math.round(override)))
-      : writtenDenominator(fraction) ?? rational?.d ?? 4n;
+      : (parameters.writtenDenominator === 0 ? undefined : writtenDenominator(fraction)) ?? rational?.d ?? 4n;
     // Dense subdivisions merge visually at this size. Keep the fill and report the total.
     const showDividers = totalParts <= 120n;
     const count = showDividers ? Number(totalParts) : 1;

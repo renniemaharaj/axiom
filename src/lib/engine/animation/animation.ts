@@ -1,4 +1,4 @@
-import type { Correspondence } from '../transformations/transform';
+import type { Correspondence, Transformation } from '../transformations/transform';
 import type { Point, Primitive, Scene } from '../scene/model';
 
 export type Easing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
@@ -62,6 +62,53 @@ export function planAnimation(before: Scene, after: Scene, provenance: Correspon
   return { before, after, tracks, easing };
 }
 
+export function planMathematicalAnimation(
+  before: Scene, after: Scene, change: Transformation & { rule: string },
+): AnimationPlan {
+  const beforeOwners = new Set<string>();
+  const afterOwners = new Set<string>();
+  const shifted = change.rule.startsWith('shift-') || change.rule.startsWith('compensate-')
+    || change.rule.startsWith('defer-') || change.rule === 'consume-shift'
+    || change.rule === 'translate-percent' || change.rule === 'normalize'
+    || change.before.kind === 'operation' && ['<<', '>>'].includes(change.before.op);
+
+  if (shifted) {
+    for (const pair of change.provenance) {
+      const source = before.elements.find(element => element.owner === pair.from && element.kind === 'text');
+      const destination = after.elements.find(element => element.owner === pair.to && element.kind === 'text');
+      if (source?.kind !== 'text' || destination?.kind !== 'text' || source.text === destination.text
+        || !/^\d+(?:\.\d+)?$/.test(source.text) || !/^\d+(?:\.\d+)?$/.test(destination.text)) continue;
+      beforeOwners.add(pair.from);
+      afterOwners.add(pair.to);
+    }
+  }
+
+  function digits(scene: Scene, owners: ReadonlySet<string>): Scene {
+    return {
+      ...scene,
+      elements: scene.elements.flatMap((element): Primitive[] => {
+        if (element.kind !== 'text' || !element.owner || !owners.has(element.owner)) return [element];
+        const seen = new Map<string, number>();
+        const width = element.hit?.width ?? element.size * 0.57 * element.text.length;
+        return [...element.text].map((character, index) => {
+          const occurrence = (seen.get(character) ?? 0) + 1;
+          seen.set(character, occurrence);
+          return {
+            ...element,
+            id: element.owner + ':digit:' + character + ':' + occurrence,
+            text: character,
+            x: element.x + width * index / element.text.length,
+            hit: undefined,
+          };
+        });
+      }),
+    };
+  }
+
+  const plan = planAnimation(digits(before, beforeOwners), digits(after, afterOwners), change.provenance);
+  return { ...plan, before, after };
+}
+
 function trackFrame(track: SceneTrack, time: number): Primitive {
   const { from, to, key } = track;
   const lerp = (a: number, b: number) => a + (b - a) * time;
@@ -83,6 +130,15 @@ function trackFrame(track: SceneTrack, time: number): Primitive {
     });
     return { ...to, ...base, points };
   }
+  if (from.kind === 'pending-shift' && to.kind === 'pending-shift') {
+    return {
+      ...to, ...base, ...position,
+      width: lerp(from.width, to.width),
+      height: lerp(from.height, to.height),
+      count: time < 0.5 ? from.count : to.count,
+    };
+  }
+
   if (from.kind === 'rect' && to.kind === 'rect') {
     return { ...to, ...base, ...position, width: lerp(from.width, to.width), height: lerp(from.height, to.height) };
   }

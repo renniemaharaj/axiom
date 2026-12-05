@@ -1,4 +1,4 @@
-import { exact, ungroup, type Expr } from './expression';
+import { decimalScale, exact, ungroup, type Expr } from './expression';
 import { one, Rational, zero } from './rational';
 
 export type Polynomial = Map<string, Rational>;
@@ -72,6 +72,17 @@ export function symbolic(expression: Expr): Symbolic {
     return { numerator: new Map([[node.value, one]]), denominator: constant(one), guards: new Set() };
   }
   if (node.kind !== 'operation') throw new Error('Unsupported symbolic expression');
+
+  if (node.op === '<<' || node.op === '>>') {
+    const left = node.op === '<<';
+    const count = exact(node.args[left ? 1 : 0]);
+    if (!count) throw new Error('A symbolic shift requires an exact number of places.');
+    const scale = constant(decimalScale(count));
+    const working = symbolic(node.args[left ? 0 : 1]);
+    return left
+      ? { ...working, denominator: multiply(working.denominator, scale) }
+      : { ...working, numerator: multiply(working.numerator, scale) };
+  }
 
   const left = symbolic(node.args[0]);
   const right = node.args[1] ? symbolic(node.args[1]) : left;

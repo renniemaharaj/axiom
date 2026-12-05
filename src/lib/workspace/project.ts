@@ -1,8 +1,10 @@
 import { layoutNotation } from '../engine/layout/notation';
 import { format, parse, walk, type Expr } from '../engine/mathematics/expression';
 import { animationFrame, planAnimation, type Easing } from '../engine/animation/animation';
-import { spatialScene, type SpatialSpec } from '../engine/spatial/spatial';
+import { spatialBindingExpression, spatialScene, writtenDenominator, type SpatialSpec } from '../engine/spatial/spatial';
 import { rewrite, type Transformation, type Verdict } from '../engine/transformations/transform';
+import { projectionAnchor, stepAt, type Derivation, type DerivationStep } from './derivations';
+import { sameProjection } from '../engine/mathematics/semantics';
 import type { Point, Scene } from '../engine/scene/model';
 
 interface Item {
@@ -16,6 +18,9 @@ export interface ExpressionItem extends Item {
   kind: 'expression';
   expressions: Expr[];
   offsets?: Record<string, Point>;
+  dimensions?: { width: number; height: number };
+  derivation?: Derivation;
+  pendingEntry?: boolean;
 }
 
 export interface SpatialItem extends Item {
@@ -40,6 +45,7 @@ export interface Clip {
   duration: number;
   easing: Easing;
   change: Transformation;
+  solutionStep?: string;
 }
 
 export interface Project {
@@ -55,6 +61,7 @@ export interface VisualItem {
   scene: Scene;
   error?: string;
   verdict?: Verdict;
+  timeline?: boolean;
 }
 
 export const clipEnd = (clip: Clip) => clip.start + clip.duration;
@@ -122,29 +129,68 @@ function expressionsAt(item: ExpressionItem, timeline: Clip[], time: number): Ex
 
 const visualCache = new WeakMap<Project, Map<string, ReturnType<typeof planAnimation>>>();
 
-export function workspaceScene(project: Project, time: number, timeline = project.clips): VisualItem[] {
+const bindingCache = new WeakMap<SpatialSpec, {
+  source?: Expr;
+  denominator?: bigint;
+  conditions: string;
+  scene: Scene;
+}>();
+
+function committedSpatialScene(item: SpatialItem, bound: WorkspaceItem | undefined): Scene {
+  if (bound?.kind !== 'expression') return spatialScene(item.spec);
+  const current = bound.expressions[0];
+  const spec = item.spec;
+  const fraction = ['fraction-bar', 'fraction-circle'].includes(spec.kind);
+  const followsWritten = fraction && spec.followWrittenDenominator !== false && spec.parameters.parts === undefined;
+  const currentValue = current && spatialBindingExpression(current);
+  const denominator = followsWritten && currentValue ? writtenDenominator(currentValue) : undefined;
+  const conditions = bound.derivation ? stepAt(bound.derivation).conditions[0] : [];
+  const anchor = projectionAnchor(bound.derivation, 0);
+  const useAnchor = anchor && currentValue && (anchor.preservesExpression
+    || sameProjection(spatialBindingExpression(anchor.expression), currentValue));
+  const projected = useAnchor ? anchor.expression : current;
+  const domain = useAnchor && !followsWritten ? anchor.conditions : conditions;
+  const conditionKey = domain.slice().sort().join('|');
+
+  const cached = bindingCache.get(spec);
+  const source = projected && spatialBindingExpression(projected);
+  if (cached && cached.denominator === denominator && cached.conditions === conditionKey
+    && sameProjection(cached.source, source)) return cached.scene;
+
+  const scene = spatialScene(spec, followsWritten ? current : projected, domain);
+  bindingCache.set(spec, { source, denominator, conditions: conditionKey, scene });
+  return scene;
+}
+
+export function workspaceScene(project: Project, time: number, timeline = project.clips, mode: 'timeline' | 'committed' = 'timeline'): VisualItem[] {
   let cache = visualCache.get(project);
   if (!cache) {
     cache = new Map();
     visualCache.set(project, cache);
   }
 
-  const active = timeline.filter(clip => time > clip.start && time < clipEnd(clip));
+  const active = mode === 'timeline' ? timeline.filter(clip => time > clip.start && time < clipEnd(clip)) : [];
   const items = new Map(project.items.map(item => [item.id, item]));
 
   return project.items.map(item => {
     const bindingId = item.kind === 'spatial' ? item.spec.expressionId : item.id;
     const bound = bindingId ? items.get(bindingId) : undefined;
-    const lines = bound?.kind === 'expression' ? expressionsAt(bound, timeline, time) : [];
+    const lines = bound?.kind === 'expression' ? mode === 'timeline' ? expressionsAt(bound, timeline, time) : bound.expressions : [];
     const clips = active.filter(clip => clip.objectId === bindingId);
     const progress = Math.max(0, ...clips.map(clip => (time - clip.start) / clip.duration));
     const power = item.kind === 'expression' && item.id === 'quadratic' ? 35 : 39;
     const build = (expressions: Expr[]) => item.kind === 'expression'
       ? layoutNotation(expressions, power, item.offsets)
       : spatialScene(item.spec, expressions[0]);
-    const verdict = timeline.findLast(clip => clip.objectId === bindingId && clip.start < time)?.change.verdict;
+    const showingTimeline = mode === 'timeline' && item.kind === 'expression' && timeline.some(clip => clip.objectId === item.id);
+    const verdict = mode === 'timeline'
+      ? timeline.findLast(clip => clip.objectId === bindingId && clip.start < time)?.change.verdict
+      : bound?.kind === 'expression' ? bound.derivation?.steps.find(step => step.id === bound.derivation?.head)?.changes.at(-1)?.change.verdict : undefined;
 
     try {
+      if (mode === 'committed' && item.kind === 'spatial') {
+        return { item, scene: committedSpatialScene(item, bound) };
+      }
       if (clips.length) {
         const key = `${item.id}:${clips.map(clip => clip.id).join(',')}`;
         let plan = cache.get(key);
@@ -160,7 +206,7 @@ export function workspaceScene(project: Project, time: number, timeline = projec
           plan = planAnimation(build(before), build(after), clips.flatMap(clip => clip.change.provenance), clips[0].easing);
           cache.set(key, plan);
         }
-        return { item, scene: animationFrame(plan, progress), verdict };
+        return { item, scene: animationFrame(plan, progress), verdict, timeline: showingTimeline };
       }
 
       const key = `${item.id}:static:${lines.map(line => line.id + format(line)).join(',')}`;
@@ -171,7 +217,7 @@ export function workspaceScene(project: Project, time: number, timeline = projec
         cache.set(key, plan);
       }
 
-      return { item, scene: plan.before, verdict };
+      return { item, scene: plan.before, verdict, timeline: showingTimeline };
     } catch (error) {
       const scene = { width: 280, height: 90, elements: [] };
       return { item, scene, error: error instanceof Error ? error.message : 'Cannot render this representation.' };
@@ -192,6 +238,27 @@ export function appendChanges(project: Project, item: ExpressionItem, changes: {
     items: project.items.map(object => object.id === item.id ? { ...item, expressions } : object),
     clips: [...project.clips, ...clips],
   };
+}
+
+export function addStepToTimeline(
+  project: Project, item: ExpressionItem, step: DerivationStep, duration: number, easing: Easing,
+): Project {
+  if (!step.changes.length || project.clips.some(clip => clip.objectId === item.id && clip.solutionStep === step.id)) {
+    return project;
+  }
+
+  const start = projectDuration(project);
+  const clips: Clip[] = step.changes.map(({ line, change }) => ({
+    id: item.id + ':solution:' + step.id + ':' + line,
+    objectId: item.id,
+    line,
+    start,
+    duration,
+    easing,
+    solutionStep: step.id,
+    change,
+  }));
+  return { ...project, clips: [...project.clips, ...clips] };
 }
 
 export function selectedExpression(item: ExpressionItem, symbolId?: string): { line: number; expression: Expr } {

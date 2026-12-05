@@ -26,8 +26,31 @@ export function operator(token: string): Operator | undefined {
   return operators.get(token);
 }
 
+export const isRelation = (op: string): boolean => ['=', '<', '>', '<=', '>=', '≤', '≥'].includes(op);
+
+export function decimalScale(count: Rational): Rational {
+  if (count.d !== 1n || count.n < 0n || count.n > 100n) {
+    throw new RangeError('Enter a whole shift amount from 0 to 100.');
+  }
+  return new Rational(10n ** count.n);
+}
+
 const builtins: [string, Operator][] = [
+  ['∨', { glyph: '∨', precedence: 0, form: 'infix' }],
   ['=', { glyph: '=', precedence: 1, form: 'infix' }],
+  ...['<', '>', '<=', '>=', '≤', '≥'].map((token): [string, Operator] => [
+    token, { glyph: token === '<=' ? '≤' : token === '>=' ? '≥' : token, precedence: 1, form: 'infix' },
+  ]),
+  ['<<', {
+    glyph: '≪', precedence: 2, form: 'infix',
+    exact: (value, count) => value.divide(decimalScale(count)),
+    numeric: (value, count) => Number.isInteger(count) && count >= 0 && count <= 100 ? value / 10 ** count : NaN,
+  }],
+  ['>>', {
+    glyph: '≫', precedence: 2, form: 'infix',
+    exact: (count, value) => value.multiply(decimalScale(count)),
+    numeric: (count, value) => Number.isInteger(count) && count >= 0 && count <= 100 ? value * 10 ** count : NaN,
+  }],
   [':', { glyph: ':', precedence: 4, form: 'infix', numeric: (a, b) => a / b, exact: (a, b) => a.divide(b) }],
   ['+', { glyph: '+', precedence: 3, form: 'infix', numeric: (a, b) => a + b, exact: (a, b) => a.add(b) }],
   ['-', { glyph: '−', precedence: 3, form: 'infix', numeric: (a, b) => a - b, exact: (a, b) => a.subtract(b) }],
@@ -43,6 +66,10 @@ const builtins: [string, Operator][] = [
   ['%', {
     glyph: '%', precedence: 7, form: 'postfix',
     numeric: a => a / 100, exact: a => a.divide(new Rational(100n)),
+  }],
+  ['abs', {
+    glyph: '| |', precedence: 8, form: 'prefix', numeric: Math.abs,
+    exact: value => value.n < 0n ? value.negate() : value,
   }],
   ['sqrt', { glyph: '√', precedence: 8, form: 'prefix', numeric: Math.sqrt, exact: a => a.root() }],
   ['group', { glyph: '()', precedence: 9, form: 'prefix', numeric: a => a, exact: a => a }],
@@ -63,7 +90,7 @@ export function parse(source: string, namespace = `expression-${++nextNamespace}
     .sort((a, b) => b.length - a.length);
 
   for (let rest = source.trimStart(); rest; ) {
-    const token = rest.match(/^(?:\d+(?:\.\d*)?|\.\d+|sqrt\b|pi\b|[\p{L}](?:_[\p{L}\d]+)?|[()√])/u)?.[0]
+    const token = rest.match(/^(?:\d+(?:\.\d*)?|\.\d+|sqrt\b|abs\b|pi\b|[\p{L}](?:_[\p{L}\d]+)?|[()√])/u)?.[0]
       ?? symbolTokens.find(candidate => rest.startsWith(candidate));
 
     if (!token) throw new Error(`Unexpected character “${rest[0]}”`);
@@ -78,7 +105,7 @@ export function parse(source: string, namespace = `expression-${++nextNamespace}
   const make = (op: string, ...args: Expr[]): Expr => ({ id: identity(), kind: 'operation', op, args });
   const isNumber = (token = '') => /^(?:\d|\.\d)/.test(token);
 
-  function read(minimum = 1): Expr {
+  function read(minimum = 0): Expr {
     const token = tokens[cursor++];
     let left: Expr;
 
@@ -89,9 +116,9 @@ export function parse(source: string, namespace = `expression-${++nextNamespace}
       left = make('neg', read(5));
     } else if (token === '+') {
       left = read(5);
-    } else if (token === 'sqrt' || token === '√') {
+    } else if (token === 'sqrt' || token === '√' || token === 'abs') {
       const radicand = read(8);
-      left = make('sqrt', radicand.kind === 'operation' && radicand.op === 'group' ? radicand.args[0] : radicand);
+      left = make(token === 'abs' ? 'abs' : 'sqrt', radicand.kind === 'operation' && radicand.op === 'group' ? radicand.args[0] : radicand);
     } else if (operator(token)?.form === 'prefix') {
       left = make(token, read(operator(token)!.precedence));
     } else if (isNumber(token) && token !== undefined) {
@@ -123,7 +150,7 @@ export function parse(source: string, namespace = `expression-${++nextNamespace}
       }
 
       left = make(op, left, read(definition.precedence + (op === '^' ? 0 : 1)));
-      if (op === '=' && tokens[cursor] === '=') throw new Error('Use one equation per line');
+      if (isRelation(op) && isRelation(tokens[cursor])) throw new Error(op === '=' ? 'Use one equation per line' : 'Use one relation per line');
     }
 
     return left;
@@ -132,8 +159,19 @@ export function parse(source: string, namespace = `expression-${++nextNamespace}
   const result = read();
   if (cursor !== tokens.length) throw new Error(`Unexpected token “${tokens[cursor]}”`);
   const root = ungroup(result);
-  if (walk(result).some(node => node.kind === 'operation' && node.op === '=' && node !== root)) {
-    throw new Error('An equation must be the outermost operation');
+  const relationRoots = new Set<Expr>();
+  function registerRelations(node: Expr) {
+    const value = ungroup(node);
+    if (value.kind === 'operation' && value.op === '∨') {
+      value.args.forEach(registerRelations);
+    } else {
+      relationRoots.add(value);
+    }
+  }
+  registerRelations(root);
+
+  if (walk(result).some(node => node.kind === 'operation' && isRelation(node.op) && !relationRoots.has(node))) {
+    throw new Error('A relation must be the outermost operation');
   }
   return result;
 }
@@ -188,7 +226,7 @@ export function format(expression: Expr, parent = 0): string {
   if (expression.kind !== 'operation') return expression.value;
   const { op, args } = expression;
   if (op === 'group') return `(${format(args[0])})`;
-  if (op === 'sqrt') return `sqrt(${format(args[0])})`;
+  if (op === 'sqrt' || op === 'abs') return `${op}(${format(args[0])})`;
   if (op === 'mixed') return `${format(args[0])} ${format(args[1])}`;
 
   const definition = operator(op)!;

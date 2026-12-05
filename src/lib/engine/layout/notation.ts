@@ -1,4 +1,5 @@
 import { isCoefficientProduct, operator, type Expr } from '../mathematics/expression';
+import { mathGlyphs } from './mathGlyphs';
 import type { Point, Primitive, Scene, Tone } from '../scene/model';
 
 interface Box extends Scene {
@@ -100,7 +101,7 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
       width, height: bottomY + bottom.height, baseline: bar + size * 0.26,
       elements: [
         ...move(top.elements, (width - top.width) / 2, 0),
-        { id, owner: id, kind: 'line', tone: 'ink', x: 0, y: bar, x2: width, y2: bar, stroke: Math.max(1, size * 0.046) },
+        { id, owner: id, label: 'fraction bar', kind: 'line', tone: 'ink', x: 0, y: bar, x2: width, y2: bar, stroke: Math.max(1, size * 0.046) },
         ...move(bottom.elements, (width - bottom.width) / 2, bottomY),
       ],
     };
@@ -123,6 +124,23 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
     return minimum > 6 ? group(box) : box;
   }
 
+  if (op === 'abs') {
+    const body = measure(args[0], size, 0, true);
+    const height = Math.max(size, body.height);
+    return {
+      width: body.width + size * 0.46,
+      height,
+      baseline: body.baseline,
+      elements: [
+        ...move(body.elements, size * 0.23, 0),
+        ...[size * 0.12, body.width + size * 0.34].map((x, index): Primitive => ({
+          id: id + ':' + index, owner: id, label: 'absolute value', kind: 'line', tone: 'ink',
+          x, y: 0, x2: x, y2: height, stroke: Math.max(1.4, size * 0.05),
+        })),
+      ],
+    };
+  }
+
   if (op === 'sqrt') {
     const body = measure(args[0], size * 0.92, 0, true);
     const offset = size * 0.62;
@@ -138,6 +156,53 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
         ] },
       ],
     };
+  }
+
+  if (op === '<<' || op === '>>') {
+    const left = op === '<<';
+    const count = args[left ? 1 : 0];
+    const value = args[left ? 0 : 1];
+    if (count.kind === 'number' && /^\d+$/.test(count.value)) {
+      const height = Math.max(14, size * 0.57);
+      const width = height * (0.92 + count.value.length * 0.43);
+      const baseline = height * 0.71;
+      const badge: Box = {
+        width, height, baseline,
+        elements: [{
+          id, owner: id, kind: 'pending-shift', tone: 'accent',
+          label: 'pending decimal shift ' + (left ? 'left' : 'right'),
+          x: 0, y: 0, width, height, count: count.value, direction: left ? 'left' : 'right',
+        }],
+      };
+      const body = horizontal([measure(value, size), badge], size * 0.14);
+      return minimum > 2 ? group(body) : body;
+    }
+
+    const scale = size * 0.053;
+    const parts = left ? mathGlyphs.left.slice(0, 2) : mathGlyphs.right.slice(2);
+    const origin = left ? 1 : 11;
+    const points = parts.flatMap(part => [
+      ...part.map(point => ({ x: (point.x - origin) * scale, y: size * 0.50 + (point.y - 12) * scale })),
+      null,
+    ]);
+    const mark: Box = {
+      width: 13 * scale,
+      height: size * 1.08,
+      baseline: size * 0.81,
+      elements: [{
+        id,
+        owner: id,
+        kind: 'path',
+        label: left ? 'pending decimal shift left' : 'pending decimal shift right',
+        tone: 'accent',
+        points,
+        stroke: Math.max(1.3, size * 0.055),
+      }],
+    };
+    const countBox = measure(count, size * 0.74, 3);
+    const working = measure(value, size, 3);
+    const body = horizontal(left ? [working, mark, countBox] : [countBox, mark, working], size * 0.08);
+    return minimum > 2 ? group(body) : body;
   }
 
   const definition = operator(op);

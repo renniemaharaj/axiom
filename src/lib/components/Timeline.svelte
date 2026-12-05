@@ -88,7 +88,7 @@
             {/each}
           </div>
         {:else}
-          <p class="timeline-empty">Apply a transformation to record a step.</p>
+          <p class="timeline-empty">Add a solution step to the timeline to replay it.</p>
         {/each}
         {#if duration}<div class="playhead" style:left={percent(time)} aria-hidden="true"></div>{/if}
       </div>

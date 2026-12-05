@@ -9,17 +9,20 @@
   import IconButton from './lib/components/IconButton.svelte';
   import Timeline from './lib/components/Timeline.svelte';
   import WorkspaceCanvas from './lib/renderers/svelte-flow/WorkspaceCanvas.svelte';
-  import { exact, format, numeric, parse, ungroup, walk } from './lib/engine/mathematics/expression';
-  import { solveEquation } from './lib/engine/mathematics/solve';
+  import { format, isRelation, parse, ungroup, walk } from './lib/engine/mathematics/expression';
+  import { semanticLabel } from './lib/engine/mathematics/semantics';
+  import { beginDerivation, legacyChange, projectionAnchor, recordStep, stepAt, type DerivationStep } from './lib/workspace/derivations';
+  import { previewRule, type RuleRequest } from './lib/engine/transformations/registry';
   import { rectangleDimensions } from './lib/engine/spatial/spatial';
   import { applyOperation, operations, rewrite, type Operation } from './lib/engine/transformations/transform';
   import { deserialize, openLocal, saveLocal } from './lib/stores/storage';
   import {
-    appendChanges, demoProject, selectedExpression, sourceText, workspaceScene,
+    addStepToTimeline, demoProject, selectedExpression, sourceText, workspaceScene,
     type ExpressionItem, type Project, type SpatialItem, type WorkspaceItem,
   } from './lib/workspace/project';
   import { expressionCharacter, keypadCharacter } from './lib/workspace/keyboard';
   import { collectionIds, playbackPlan, type PlaybackFocus, type PlaybackStep } from './lib/workspace/timeline';
+  import type { CrossTileDrop, CrossTilePreview } from './lib/renderers/svelte-flow/mathInteraction';
   import type { Point } from './lib/engine/scene/model';
   import type { Easing } from './lib/engine/animation/animation';
 
@@ -52,6 +55,7 @@
   let redoStack = $state.raw<Project[]>([]);
   let selection = $state<string[]>(startup.project.items.length ? [startup.project.items[0].id] : []);
   let symbol = $state<string>();
+  let mathView = $state.raw<{ tile: string; step?: string }>();
   let dark = $state(localStorage.getItem('axiom.theme') === 'dark');
   const compact = window.matchMedia('(max-width: 590px)').matches;
   let leftOpen = $state(!compact);
@@ -85,16 +89,20 @@
 
   const plan = $derived(playbackPlan(project));
   const duration = $derived(plan.duration);
-  const visuals = $derived(workspaceScene(project, time, plan.clips));
+  const visuals = $derived(workspaceScene(project, time, plan.clips, playing || time < duration ? 'timeline' : 'committed'));
   const canAdvance = $derived(plan.steps.some(step => step.end > time));
   const selected = $derived(project.items.find(item => item.id === selection[0]));
   const selectedMath = $derived(selected?.kind === 'expression' ? selected : undefined);
+  const selectedStep = $derived(selectedMath?.derivation
+    ? stepAt(selectedMath.derivation, mathView?.tile === selectedMath.id ? mathView?.step : undefined)
+    : undefined);
+  const selectedExpressions = $derived(selectedStep?.expressions ?? selectedMath?.expressions);
   const selectedVisual = $derived(visuals.find(visual => visual.item.id === selected?.id));
   const selectedGlyph = $derived(symbol && selectedVisual?.scene.elements.find(element => element.owner === symbol));
   const expressionItems = $derived(project.items.filter((item): item is ExpressionItem => item.kind === 'expression'));
 
   $effect(() => {
-    draft = selectedMath ? sourceText(selectedMath) : '';
+    draft = selectedExpressions?.map(line => format(line)).join('\n') ?? '';
     dirty = false;
   });
 
@@ -241,12 +249,121 @@
     if (step) startPlayback(step, Math.max(time, step.start), 1, 'step');
   }
 
-  function record(next: Project, message: string, kind: typeof statusKind = 'neutral') {
-    const id = next.clips.at(-1)?.id;
-    commit(next);
-    notify(message, kind);
-    const step = plan.steps.find(candidate => candidate.clips.some(clip => clip.id === id));
-    if (step) playClip(step);
+  function browseMathStep(id: string, step?: string) {
+    mathView = { tile: id, step };
+    if (selection.length !== 1 || selection[0] !== id) selection = [id];
+    symbol = undefined;
+  }
+
+  function commitStep(item: ExpressionItem, base: string, changes: DerivationStep['changes']) {
+    const derivation = recordStep(item.derivation ?? beginDerivation(item.expressions), base, newId(), changes);
+    const step = stepAt(derivation);
+    if (mathView?.tile === item.id) mathView = undefined;
+    commit({
+      ...project,
+      items: project.items.map(current => current.id === item.id
+        ? { ...item, expressions: step.expressions, derivation, pendingEntry: false } : current),
+    }, true);
+    const verdict = changes.at(-1)?.change.verdict;
+    if (verdict) notify(verdict.reason, verdict.status);
+  }
+
+  function runMathAction(id: string, base: string, line: number, request: RuleRequest): string | undefined {
+    const item = expressionItems.find(candidate => candidate.id === id);
+    if (!item) return 'The expression is unavailable.';
+
+    try {
+      const derivation = item.derivation ?? beginDerivation(item.expressions);
+      const step = derivation.steps.find(candidate => candidate.id === base);
+      if (!step?.expressions[line]) return 'This solution step is unavailable.';
+      const change = previewRule(step.expressions[line], request);
+      commitStep(item, base, [{ line, change }]);
+    } catch (error) {
+      return error instanceof Error ? error.message : 'The transformation could not be applied.';
+    }
+  }
+
+  function inspectSubstitution(drop: CrossTileDrop): CrossTilePreview | undefined {
+    const source = expressionItems.find(item => item.id === drop.tile);
+    const target = expressionItems.find(item => item.id === drop.targetTile);
+    if (!source || !target || source.id === target.id) return;
+    const sourceStep = (source.derivation ?? beginDerivation(source.expressions)).steps.find(step => step.id === drop.step);
+    const targetStep = (target.derivation ?? beginDerivation(target.expressions)).steps.find(step => step.id === drop.targetStep);
+    if (!sourceStep || !targetStep) return;
+    const root = sourceStep.expressions.find(line => walk(line).some(node => node.id === drop.element));
+    const receiver = targetStep.expressions.find(line => walk(line).some(node => node.id === drop.targetElement));
+    if (!root || !receiver) return;
+    const destination = walk(receiver).find(node => node.id === drop.targetElement);
+    if (destination?.kind !== 'symbol') return;
+
+    const equation = ungroup(root);
+    let replacement = walk(root).find(node => node.id === drop.element);
+    if (equation.kind === 'operation' && equation.op === '=') {
+      const matching = equation.args.findIndex(side => side.kind === 'symbol' && side.value === destination.value);
+      if (matching < 0 || !walk(equation.args[matching]).some(node => node.id === drop.element)) return;
+      replacement = equation.args[1 - matching];
+    }
+    if (!replacement || replacement.kind === 'operation' && (isRelation(replacement.op) || replacement.op === '∨')) return;
+
+    try {
+      return {
+        drop,
+        change: previewRule(receiver, {
+          rule: 'substitute',
+          source: drop.targetElement,
+          argument: format(replacement),
+          sourceReference: { tile: source.id, step: sourceStep.id, element: drop.element },
+        }),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  function applySubstitution(preview: CrossTilePreview): string | undefined {
+    const current = inspectSubstitution(preview.drop);
+    const item = expressionItems.find(expression => expression.id === preview.drop.targetTile);
+    const step = item && (item.derivation ?? beginDerivation(item.expressions)).steps.find(entry => entry.id === preview.drop.targetStep);
+    if (!current || !item || !step || current.change.before !== preview.change.before
+      || format(current.change.after) !== format(preview.change.after)) return 'The substitution source or target changed.';
+    const line = step.expressions.indexOf(current.change.before);
+    commitStep(item, step.id, [{ line, change: current.change }]);
+    setFocus([item.id]);
+  }
+
+  function activateMathBranch(id: string, stepId: string) {
+    const item = expressionItems.find(candidate => candidate.id === id);
+    const step = item?.derivation?.steps.find(candidate => candidate.id === stepId);
+    if (!item?.derivation || !step || item.derivation.head === stepId) return;
+    if (mathView?.tile === id) mathView = undefined;
+    commit({
+      ...project,
+      items: project.items.map(current => current.id === id
+        ? { ...item, expressions: step.expressions, derivation: { ...item.derivation!, head: stepId } } : current),
+    }, true);
+  }
+
+  function authorMathStep(id: string, stepId: string) {
+    const item = expressionItems.find(candidate => candidate.id === id);
+    const step = item?.derivation?.steps.find(candidate => candidate.id === stepId);
+    if (!item || !step) return;
+    const next = addStepToTimeline(project, item, step, stepDuration, easing);
+    if (next === project) return;
+    commit(next, true);
+    notify('Solution step added to the timeline.');
+  }
+
+  function resizeMath(id: string, width: number, height: number) {
+    const item = expressionItems.find(candidate => candidate.id === id);
+    if (!item) return;
+    const dimensions = {
+      width: Math.max(170, Math.min(1600, Math.round(width))),
+      height: Math.max(125, Math.min(1200, Math.round(height))),
+    };
+    if (item.dimensions?.width === dimensions.width && item.dimensions.height === dimensions.height) return;
+    commit({
+      ...project, items: project.items.map(current => current.id === id ? { ...item, dimensions } : current),
+    });
   }
 
   function setFocus(ids: string[]) {
@@ -282,7 +399,7 @@
   }
 
   async function addExpression() {
-    const item = makeExpression('x+1', placement());
+    const item = { ...makeExpression('x+1', placement()), pendingEntry: true };
     commit({ ...project, items: [...project.items, item] });
     setFocus([item.id]);
     centerRequest = { x: item.position.x + 152, y: item.position.y + 75, request: Date.now() };
@@ -306,7 +423,12 @@
 
     const item: SpatialItem = {
       id, name: tool.name, kind: 'spatial', position: expression && added.length ? { ...position, y: position.y + 182 } : position,
-      spec: { kind: tool.kind, parameters, expressionId: expression?.id },
+      spec: {
+        kind: tool.kind,
+        parameters,
+        expressionId: expression?.id,
+        followWrittenDenominator: ['fraction-bar', 'fraction-circle'].includes(tool.kind) ? false : undefined,
+      },
     };
     const links = expression ? [...project.links, { id: newId(), source: expression.id, target: id, binding: true }] : project.links;
     commit({ ...project, items: [...project.items, ...added, item], links });
@@ -323,35 +445,46 @@
       if (!lines.length || lines.length > 16) throw new Error('Enter between 1 and 16 lines of mathematics.');
       const nextLines = lines.map(line => parse(line, newId()));
       const original = selectedMath;
-      const resized = nextLines.length !== original.expressions.length;
-      const before = resized ? {
-        ...original,
-        expressions: nextLines.map((line, index) => original.expressions[index] ?? line),
-      } : original;
-      const base = resized ? {
-        ...project,
-        items: project.items.map(current => current.id === before.id ? before : current),
-        clips: project.clips.filter(clip => clip.objectId !== before.id || clip.line < nextLines.length),
-      } : project;
-      const changes = nextLines.flatMap((line, index) => format(line) === format(before.expressions[index]) ? [] : [{
-        line: index,
-        change: rewrite(before.expressions[index], line, 'Edit expression', {
-          status: 'valid',
-          reason: 'Edited mathematical input.',
-        }),
-      }]);
+      const beforeLines = selectedExpressions ?? original.expressions;
+      if (nextLines.length !== beforeLines.length) {
+        commit({
+          ...project,
+          items: project.items.map(current => current.id === original.id
+            ? { ...original, expressions: nextLines, derivation: beginDerivation(nextLines), pendingEntry: false } : current),
+          clips: project.clips.filter(clip => clip.objectId !== original.id || clip.line < nextLines.length),
+        }, true);
+        notify('Expression lines updated.');
+        return;
+      }
+
+      if (original.pendingEntry) {
+        commit({
+          ...project,
+          items: project.items.map(current => current.id === original.id
+            ? { ...original, expressions: nextLines, derivation: beginDerivation(nextLines), pendingEntry: false } : current),
+        }, true);
+        notify('Expression entered.');
+        return;
+      }
+
+      const changes = nextLines.flatMap((line, index) => {
+        const before = beforeLines[index];
+        if (format(line) === format(before)) return [];
+        return [{
+          line: index,
+          change: legacyChange(rewrite(before, line, 'Edit expression', {
+            status: 'valid', reason: 'Edited mathematical input.',
+          }), 'edit', true),
+        }];
+      });
 
       if (!changes.length) {
-        if (resized) {
-          commit(base, true);
-          notify('Expression lines updated.');
-        }
-        draft = sourceText(before);
+        draft = beforeLines.map(line => format(line)).join('\n');
         dirty = false;
         return;
       }
 
-      record(appendChanges(base, before, changes, stepDuration, easing), 'Expression updated.');
+      commitStep(original, selectedStep?.id ?? 'original', changes);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'The expression could not be parsed.', 'error');
     }
@@ -360,15 +493,25 @@
   function transform() {
     if (!selectedMath || operation === 'Propose rewrite') return;
     try {
-      const { line, expression } = selectedExpression(selectedMath, symbol);
-      const change = applyOperation(expression, operation, argument, symbol);
-
+      const { line, expression } = selectedExpression({ ...selectedMath, expressions: selectedExpressions ?? selectedMath.expressions }, symbol);
+      const rule: Partial<Record<Operation, string>> = {
+        Distribute: 'distribute',
+        Cancel: 'cancel',
+        Factor: 'factor',
+        'Combine like terms': 'combine',
+        'Reduce fraction': 'execute',
+        Evaluate: 'execute',
+        'Balance equation': 'balance',
+      };
+      const id = rule[operation];
+      const change = id
+        ? previewRule(expression, { rule: id, source: operation === 'Balance equation' ? expression.id : symbol ?? expression.id, argument })
+        : legacyChange(applyOperation(expression, operation, argument, symbol), operation, operation === 'Substitute');
       if (format(change.before) === format(change.after)) {
         notify('This operation leaves the expression unchanged.');
         return;
       }
-
-      record(appendChanges(project, selectedMath, [{ line, change }], stepDuration, easing), change.verdict.reason, change.verdict.status);
+      commitStep(selectedMath, selectedStep?.id ?? 'original', [{ line, change }]);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'The operation could not be applied.', 'error');
     }
@@ -378,9 +521,11 @@
     if (!selectedMath) return;
 
     try {
-      const { line, expression } = selectedExpression(selectedMath, symbol);
+      const { line, expression } = selectedExpression({ ...selectedMath, expressions: selectedExpressions ?? selectedMath.expressions }, symbol);
       const change = rewrite(expression, parse(argument, newId()), 'Proposed rewrite');
-      record(appendChanges(project, selectedMath, [{ line, change }], stepDuration, easing), change.verdict.reason, change.verdict.status);
+      commitStep(selectedMath, selectedStep?.id ?? 'original', [{
+        line, change: legacyChange(change, 'propose-rewrite', change.verdict.status !== 'valid'),
+      }]);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Enter a proposed expression.', 'error');
     }
@@ -402,7 +547,7 @@
     try {
       const before = bound.expressions[0];
       rectangleDimensions(item.spec.parameters, before);
-      const value = ungroup(before);
+      const value = before;
 
       if (value.kind === 'operation' && value.op === '=' && value.args[0].kind === 'symbol') {
         const [left, right] = value.args;
@@ -412,13 +557,17 @@
           status: 'valid',
           reason: 'Each dimension is multiplied by ½, so the area is multiplied by ¼.',
         });
-        record(appendChanges(project, bound, [{ line: 0, change }], stepDuration, easing), change.verdict.reason, change.verdict.status);
+        commitStep(bound, bound.derivation?.head ?? 'original', [{
+          line: 0, change: legacyChange(change, 'halve-dimensions', true),
+        }]);
       } else {
         const change = rewrite(before, parse(`(${format(before)})/4`, newId()), 'Halve dimensions', {
           status: 'valid',
           reason: 'The area is multiplied by ¼.',
         });
-        record(appendChanges(project, bound, [{ line: 0, change }], stepDuration, easing), change.verdict.reason, change.verdict.status);
+        commitStep(bound, bound.derivation?.head ?? 'original', [{
+          line: 0, change: legacyChange(change, 'halve-dimensions', true),
+        }]);
       }
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to scale this rectangle.', 'error');
@@ -451,6 +600,11 @@
     const updated = { ...item, spec: { ...item.spec, parameters } };
     commit({ ...project, items: project.items.map(current => current.id === item.id ? updated : current) });
     notice = '';
+  }
+
+  function followWrittenDenominator(item: SpatialItem, follow: boolean) {
+    const spec = { ...item.spec, followWrittenDenominator: follow };
+    commit({ ...project, items: project.items.map(current => current.id === item.id ? { ...item, spec } : current) });
   }
 
   function setBinding(item: SpatialItem, expressionId: string) {
@@ -603,7 +757,7 @@
       event.preventDefault();
       applyDraft();
     } else if (event.key === 'Escape' && selectedMath) {
-      draft = sourceText(selectedMath);
+      draft = selectedExpressions?.map(line => format(line)).join('\n') ?? sourceText(selectedMath);
       dirty = false;
       event.currentTarget.blur();
     } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -687,28 +841,10 @@
   }
 
   function result(item: ExpressionItem): string {
-    try {
-      const last = item.expressions.at(-1)!;
-      const base = ungroup(last);
-      if (base.kind === 'operation' && base.op === '=') {
-        const names = [...new Set(walk(last).flatMap(part => part.kind === 'symbol' ? [part.value] : []))];
-        if (names.length !== 1) return '';
-        try {
-          const solution = solveEquation(last, names[0]);
-          if (solution.kind === 'finite') return `${names[0]} = ${solution.values.map(value => format(value)).join(', ')}`;
-          return solution.kind === 'none' ? 'No real solutions' : 'All real values';
-        } catch {
-          return '';
-        }
-      }
-
-      const value = exact(last);
-      if (value) return value.toString();
-      const approximate = numeric(last);
-      return Number.isFinite(approximate) ? `≈ ${Number(approximate.toPrecision(10))}` : '';
-    } catch (error) {
-      return error instanceof Error ? error.message : '';
-    }
+    const line = item.expressions.length - 1;
+    const anchor = projectionAnchor(item.derivation, line);
+    const conditions = item.derivation ? stepAt(item.derivation).conditions[line] : undefined;
+    return semanticLabel(anchor?.expression ?? item.expressions[line], conditions);
   }
 </script>
 
@@ -832,7 +968,9 @@
         </div>
         <div class="canvas" aria-label="Mathematical workspace">
           <WorkspaceCanvas {visuals} links={project.links} focused={selection} {symbol} {dark} {fitRequest} {centerRequest}
-            {playbackFocus} {presenting} onEdit={editExpression} onFocus={setFocus} onSymbol={focusSymbol} onMove={moveNodes} onConnect={connect} onDelete={removeObjects} />
+            {playbackFocus} {presenting} onEdit={editExpression} onFocus={setFocus} onSymbol={focusSymbol} onMove={moveNodes} onConnect={connect} onDelete={removeObjects} onMathAction={runMathAction}
+            onInspectSubstitution={inspectSubstitution} onApplySubstitution={applySubstitution}
+            onBrowseStep={browseMathStep} onActivateBranch={activateMathBranch} onAuthorStep={authorMathStep} onResizeMath={resizeMath} />
           {#if !project.items.length}
             <div class="empty-canvas"><Sigma size={29} /><strong>Your canvas is empty</strong>
               <button type="button" class="primary-button" onclick={addExpression}><Plus size={15} /> Add expression</button>
@@ -929,6 +1067,17 @@
                 <div class="inspector-section">
                   <h3>Spatial properties</h3>
                   <label class="field-title" for="binding">Bound expression</label>
+                  {#if ['fraction-bar', 'fraction-circle'].includes(selected.spec.kind)}
+                    <label class="field-title">
+                      <input
+                        type="checkbox"
+                        checked={selected.spec.followWrittenDenominator !== false}
+                        onchange={(event) => selected?.kind === 'spatial'
+                          && followWrittenDenominator(selected, event.currentTarget.checked)}
+                      />
+                      Follow written denominator
+                    </label>
+                  {/if}
                   <div class="select-wrap">
                     <select id="binding" value={selected.spec.expressionId ?? ''} onchange={(event) => {
                       if (selected?.kind === 'spatial') setBinding(selected, event.currentTarget.value);

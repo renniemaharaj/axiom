@@ -4,12 +4,13 @@
   import type { Point } from '../../engine/scene/model';
   import type { PlaybackFocus } from '../../workspace/timeline';
   import type { Link, VisualItem } from '../../workspace/project';
+  import { mathInteraction, type MathInteraction } from './mathInteraction';
   import MathNode from './MathNode.svelte';
   import ViewportTools from './ViewportTools.svelte';
   import { minimumZoom, symbolSelection, type MathFlowNode } from './types';
 
   let { visuals, links, focused, symbol, dark, fitRequest, centerRequest, playbackFocus, presenting, onEdit,
-    onFocus, onSymbol, onMove, onConnect, onDelete }: {
+    onFocus, onSymbol, onMove, onConnect, onDelete, onMathAction, onInspectSubstitution, onApplySubstitution, onBrowseStep, onActivateBranch, onAuthorStep, onResizeMath }: {
     visuals: VisualItem[];
     links: Link[];
     focused: string[];
@@ -25,6 +26,13 @@
     onMove: (nodes: { id: string; position: Point }[]) => void;
     onConnect: (connection: Connection) => void;
     onDelete: (nodes: string[], edges: string[]) => void;
+    onMathAction: MathInteraction['action'];
+    onInspectSubstitution: MathInteraction['inspectSubstitution'];
+    onApplySubstitution: MathInteraction['applySubstitution'];
+    onBrowseStep: MathInteraction['browse'];
+    onActivateBranch: MathInteraction['activate'];
+    onAuthorStep: MathInteraction['author'];
+    onResizeMath: MathInteraction['resize'];
   } = $props();
 
   let nodes = $state.raw<MathFlowNode[]>([]);
@@ -32,6 +40,15 @@
   let pan = $state(false);
   let moving = false;
   setContext(symbolSelection, (id: string, owner: string) => onSymbol(id, owner));
+  setContext<MathInteraction>(mathInteraction, {
+    action: (...args) => onMathAction(...args),
+    inspectSubstitution: (...args) => onInspectSubstitution(...args),
+    applySubstitution: (...args) => onApplySubstitution(...args),
+    browse: (...args) => onBrowseStep(...args),
+    activate: (...args) => onActivateBranch(...args),
+    author: (...args) => onAuthorStep(...args),
+    resize: (...args) => onResizeMath(...args),
+  });
   const nodeTypes = { math: MathNode };
 
   $effect.pre(() => {
@@ -42,8 +59,10 @@
       const current = previous.get(item.id);
       const selected = focused.includes(item.id);
 
+      const dimensions = item.kind === 'expression' ? item.dimensions : undefined;
       return {
         ...current,
+        width: dimensions?.width, height: dimensions?.height,
         id: item.id, type: 'math', position: moving && current ? current.position : item.position,
         selected, dragHandle: '.node-drag', draggable: !pan,
         data: {

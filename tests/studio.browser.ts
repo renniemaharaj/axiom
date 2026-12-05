@@ -63,7 +63,7 @@ test('creates, drags, binds, saves and reopens a workspace', async ({ page }) =>
   await page.getByRole('button', { name: 'Add expression', exact: true }).click();
   await page.locator('#expression-source').fill('A=hb');
   await page.getByRole('button', { name: 'Apply expression' }).click();
-  await scrubToEnd(page);
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
   await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
   await page.getByRole('button', { name: 'Fit all objects' }).click();
   const node = page.locator('.svelte-flow__node').filter({ hasText: 'Bound to Expression' });
@@ -78,7 +78,7 @@ test('creates, drags, binds, saves and reopens a workspace', async ({ page }) =>
   await page.mouse.up();
   await expect.poll(() => node.getAttribute('style')).not.toBe(original);
   await page.getByRole('button', { name: 'Halve both dimensions' }).click();
-  await scrubToEnd(page);
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
   await expect(node.getByText('12 u²')).toBeVisible();
 
   await page.getByRole('button', { name: 'Save workspace' }).click();
@@ -151,8 +151,8 @@ test('accepts number-row, numeric keypad, operators and equals from the canvas',
   await page.keyboard.press('Numpad2');
   await expect(editor).toHaveValue('8*4=32');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
-  await scrubToEnd(page);
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Inspect solution history' })).toHaveText('2 / 2');
   const area = page.getByTestId('object-area');
   await expect(area.locator('svg text')).toHaveText(['8', '×', '4', '=', '32']);
   await area.locator('.card-heading').dblclick();
@@ -318,7 +318,7 @@ test('a canvas connection binds a quadratic to a coordinate plane and keeps it i
   const editor = page.locator('#expression-source');
   await editor.fill('4x^2-5x-5=0');
   await editor.press('Enter');
-  await scrubToEnd(page);
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
   await expect(svg.getByText('(2, 1)', { exact: true })).toBeVisible();
 
   await page.locator('.objects-section').getByRole('button', { name: 'Coordinate plane', exact: true }).click();
@@ -353,7 +353,7 @@ test('shows compact coefficients in saved notation and after typed edits', async
 
   await editor.fill('6*x^2-2x=0');
   await editor.press('Enter');
-  await scrubToEnd(page);
+  await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
   await expect(editor).toHaveValue('6x^2-2x=0');
   await expect(notation).toHaveText(['6', 'x', '2', '−', '2', 'x', '=', '0']);
 });
