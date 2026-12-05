@@ -1,5 +1,5 @@
-import { walk, type Expr } from './expression';
-import type { Rational } from './rational';
+import { ungroup, walk, type Expr } from './expression';
+import { one, Rational } from './rational';
 
 export interface ElementLocation {
   node: Expr;
@@ -94,4 +94,36 @@ export function freshIdentities(root: Expr, prefix: string): () => string {
     used.add(id);
     return id;
   };
+}
+
+export function substituteSymbols(
+  root: Expr, values: ReadonlyMap<string, Expr>, allocate: () => string = freshIdentities(root, root.id + '/substitution'),
+): Expr {
+  const replacements = new Map<string, Expr>();
+  for (const node of walk(root)) {
+    if (node.kind !== 'symbol') continue;
+    const value = values.get(node.value);
+    if (value) replacements.set(node.id, { ...copyTree(value, allocate), id: node.id });
+  }
+  return replaceNodes(root, replacements);
+}
+
+export function sameExpression(first: Expr, second: Expr): boolean {
+  const left = ungroup(first);
+  const right = ungroup(second);
+  if (left.kind === 'operation' && right.kind === 'operation') {
+    return (left.op === right.op || product(left) && product(right))
+      && left.args.length === right.args.length
+      && left.args.every((child, index) => sameExpression(child, right.args[index]));
+  }
+  return left.kind !== 'operation' && right.kind !== 'operation'
+    && left.kind === right.kind && left.value === right.value;
+}
+
+export function operationChain(items: Expr[], token: string, allocate: () => string, finalId?: string): Expr {
+  if (!items.length) return rationalTree(one, allocate);
+  return items.slice(1).reduce((left, right, index) => {
+    const id = index === items.length - 2 && finalId ? finalId : allocate();
+    return operation(id, token, left, right);
+  }, items[0]);
 }

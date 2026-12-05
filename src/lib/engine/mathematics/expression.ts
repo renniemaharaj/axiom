@@ -1,7 +1,8 @@
 import { Rational } from './rational';
 
 export type Expr =
-  | { id: string; kind: 'number' | 'symbol'; value: string }
+  | { id: string; kind: 'number'; value: string }
+  | { id: string; kind: 'symbol'; value: string }
   | { id: string; kind: 'operation'; op: string; args: Expr[] };
 
 export interface Operator {
@@ -189,11 +190,23 @@ export function walk(expression: Expr): Expr[] {
 export function exact(expression: Expr, values: Record<string, Rational> = {}): Rational | undefined {
   if (expression.kind === 'number') return Rational.decimal(expression.value);
   if (expression.kind === 'symbol') return Object.hasOwn(values, expression.value) ? values[expression.value] : undefined;
-  if (expression.kind !== 'operation') return;
 
   const compute = operator(expression.op)?.exact;
   const args = expression.args.map(child => exact(child, values));
   if (compute && args.every(value => value !== undefined)) return compute(...args);
+}
+
+export function tryExact(expression: Expr): Rational | undefined {
+  try {
+    return exact(expression);
+  } catch {
+    return;
+  }
+}
+
+export function numericOperation(token: string, values: number[]): number {
+  if (!values.every(Number.isFinite)) return NaN;
+  return operator(token)?.numeric?.(...values) ?? NaN;
 }
 
 export function numeric(expression: Expr, values: Record<string, number> = {}): number {
@@ -203,9 +216,7 @@ export function numeric(expression: Expr, values: Record<string, number> = {}): 
     if (expression.value === 'e') return Math.E;
     return Object.hasOwn(values, expression.value) ? values[expression.value] : NaN;
   }
-  if (expression.kind !== 'operation') return NaN;
-
-  return operator(expression.op)?.numeric?.(...expression.args.map(child => numeric(child, values))) ?? NaN;
+  return numericOperation(expression.op, expression.args.map(child => numeric(child, values)));
 }
 
 export function isCoefficientProduct(expression: Expr): boolean {

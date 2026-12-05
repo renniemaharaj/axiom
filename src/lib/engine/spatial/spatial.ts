@@ -1,9 +1,12 @@
 import { exact, parse, ungroup, type Expr } from '../mathematics/expression';
-import { verify } from '../transformations/transform';
+import { rewrite, verify } from '../transformations/transform';
 import type { Point, Primitive, Scene, Tone } from '../scene/model';
 
 import { violatesConditions } from '../mathematics/semantics';
-import { emptyScope, evaluateStructure, graphSampler, spatialBindingExpression, withParameters, type EvaluationScope } from '../mathematics/evaluation';
+import { emptyScope, evaluateStructure, spatialBindingExpression, withParameters, type EvaluationScope } from '../mathematics/evaluation';
+import { graphSampler } from '../mathematics/graph';
+import { freshIdentities, operation, product, rationalTree } from '../mathematics/structure';
+import { Rational } from '../mathematics/rational';
 import { arithmeticScene } from './arithmetic';
 
 export interface SpatialSpec {
@@ -59,6 +62,37 @@ export function rectangleDimensions(parameters: Record<string, number>, expressi
   const area = desired !== undefined && Number.isFinite(desired) ? desired : b * h;
   const ratio = Math.sqrt(area / (b * h)) * scale;
   return { base: b * ratio, height: h * ratio, area: area * scale ** 2 };
+}
+
+export function halveRectangleDimensions(parameters: Record<string, number>, before: Expr) {
+  rectangleDimensions(parameters, before);
+  const allocate = freshIdentities(before, before.id + '/halve');
+  const divide = (body: Expr, divisor: bigint) =>
+    operation(allocate(), '/', operation(allocate(), 'group', body), rationalTree(new Rational(divisor), allocate));
+
+  if (before.kind === 'operation' && before.op === '=' && before.args[0].kind === 'symbol') {
+    const [name, body] = before.args;
+    let area = divide(body, 4n);
+    const dimensionsWritten = body.kind === 'operation' && product(body)
+      && ['h', 'b'].every(value => body.args.some(factor => factor.kind === 'symbol' && factor.value === value));
+    if (dimensionsWritten) {
+      const dimensions = ['h', 'b'].map(value => {
+        const dimension: Expr = { id: allocate(), kind: 'symbol', value };
+        const half = operation(allocate(), '/', dimension, rationalTree(new Rational(2n), allocate));
+        return operation(allocate(), 'group', half);
+      });
+      area = operation(allocate(), '*', ...dimensions);
+    }
+    const after = operation(allocate(), '=', name, area);
+    return rewrite(before, after, 'Halve dimensions', {
+      status: 'valid',
+      reason: 'Each dimension is multiplied by ½, so the area is multiplied by ¼.',
+    });
+  }
+  return rewrite(before, divide(before, 4n), 'Halve dimensions', {
+    status: 'valid',
+    reason: 'The area is multiplied by ¼.',
+  });
 }
 
 function rectangle(parameters: Record<string, number>, expression?: Expr, conditions?: string[], scope?: EvaluationScope): Scene {

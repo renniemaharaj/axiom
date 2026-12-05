@@ -89,10 +89,6 @@ function componentIdentities(item: ExpressionItem, state: DerivationStep): Map<s
   return identities;
 }
 
-function sameBinding(values: Quantity[]): boolean {
-  return values.every(value => sameQuantity(values[0], value));
-}
-
 function definitionAt(state: DerivationStep) {
   return state.expressions[0] && assignment(state.expressions[0]);
 }
@@ -168,7 +164,8 @@ export function workspaceSignals(project: Project, getState: GetState, invalid: 
       const connected = candidates.get(name) ?? [];
       const sources = connected.map(candidate => candidate.source);
       const resolved = connected.flatMap(candidate => candidate.result.state === 'resolved' ? [candidate.result] : []);
-      const conflict = !sameBinding(resolved);
+      const preferred = resolved.find(value => value.exact) ?? resolved[0];
+      const conflict = resolved.some(value => !sameQuantity(preferred, value));
       const unavailable = connected.find(candidate => candidate.result.state !== 'resolved');
       let binding: VariableBinding;
 
@@ -181,8 +178,8 @@ export function workspaceSignals(project: Project, getState: GetState, invalid: 
         const detail = 'reason' in result ? result.reason : 'Requires a numerical binding';
         blocked.set(name, detail);
         binding = { name, sources, state: 'unresolved', detail };
-      } else if (resolved.length) {
-        const value = resolved[0];
+      } else if (preferred) {
+        const value = preferred;
         const detail = resolved.length > 1 ? 'Identical bindings for ' + name : undefined;
         values.set(name, value);
         binding = { name, sources, value, state: 'connected', detail };

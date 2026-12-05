@@ -329,9 +329,16 @@ export function workspaceScene(
   }
 
   return project.items.map(item => {
-    const bindingId = item.kind === 'spatial' ? item.spec.expressionId : item.id;
+    const incoming = signals.incoming.get(item.id) ?? [];
+    const binding = incoming.find(link => link.binding);
+    const bindingId = item.kind === 'spatial' ? binding?.source ?? item.spec.expressionId : item.id;
     const bound = bindingId ? items.get(bindingId) : undefined;
-    const lines = bound?.kind === 'expression' ? mode === 'timeline' ? expressionsAt(bound, timeline, time) : bound.expressions : [];
+    let lines: Expr[] = [];
+    if (item.kind === 'expression') {
+      lines = sourceState(item).expressions;
+    } else if (bound?.kind === 'expression') {
+      lines = mode === 'timeline' ? expressionsAt(bound, timeline, time) : bound.expressions;
+    }
     const clips = active.filter(clip => clip.objectId === bindingId);
     const progress = Math.max(0, ...clips.map(clip => (time - clip.start) / clip.duration));
     const power = item.kind === 'expression' && item.id === 'quadratic' ? 35 : 39;
@@ -349,7 +356,6 @@ export function workspaceScene(
 
     try {
       if (item.kind === 'spatial') {
-        const incoming = signals.incoming.get(item.id) ?? [];
         if (item.spec.kind === 'blocks') {
           const ports: InputPort[] = [];
           const connections: ArithmeticConnection[] = [];
@@ -413,14 +419,13 @@ export function workspaceScene(
           return { item, get scene() { return arithmeticFrameScene(arithmetic); }, inputs: ports, arithmetic };
         }
 
-        const link = incoming.find(link => link.binding);
-        const handle = link?.sourceHandle ?? branchOutput(mainBranch);
-        const frame = bound?.kind === 'expression' ? sourceFrame(bound, handle, link?.followView) : undefined;
-        const state = bound?.kind === 'expression' ? sourceState(bound, handle, link?.followView) : undefined;
+        if (bound && invalid.has(bound.id)) throw new Error('Invalid source expression');
+        const handle = binding?.sourceHandle ?? branchOutput(mainBranch);
+        const frame = bound?.kind === 'expression' ? sourceFrame(bound, handle, binding?.followView) : undefined;
+        const state = bound?.kind === 'expression' ? sourceState(bound, handle, binding?.followView) : undefined;
         const legacy = mode === 'timeline' && timeline.some(clip => clip.objectId === bindingId);
         const reactive = bound?.kind === 'expression' && (bound.manualBindings || signals.incoming.has(bound.id));
         if (frame || !legacy || reactive || handle && handle !== branchOutput(mainBranch)) {
-          if (bound && invalid.has(bound.id)) throw new Error('Invalid source expression');
           const getScope = (entry: DerivationStep) => bound?.kind === 'expression' ? signals.expression(bound, entry).scope : emptyScope;
           return { item, scene: boundSpatialScene(item, bound, state, frame, getScope) };
         }

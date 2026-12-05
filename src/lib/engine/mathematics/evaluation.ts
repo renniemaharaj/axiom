@@ -1,8 +1,6 @@
-import { isRelation, numeric, operator, parse, ungroup, walk, type Expr } from './expression';
-import { rationalTree } from './structure';
+import { isRelation, numericOperation, operator, parse, ungroup, walk, type Expr } from './expression';
 import { Rational } from './rational';
-import { coefficients } from './polynomial';
-import { conditionExpression } from './semantics';
+import { conditionExpression } from './constraints';
 
 export type Evaluation =
   | { state: 'resolved'; value: number; exact?: Rational }
@@ -53,11 +51,11 @@ export function assignment(expression: Expr) {
   }
 }
 
-export function requiredVariables(expression: Expr, conditions: string[] = []): string[] {
+export function requiredVariables(expression: Expr, conditions: readonly string[] = []): string[] {
   const body = assignment(expression)?.body ?? expression;
   const names = new Set(variables(body));
   for (const condition of conditions) {
-    const guard = conditionExpression(condition);
+    const guard = conditionExpression(condition, conditions);
     if (guard) variables(guard).forEach(name => names.add(name));
   }
   return [...names];
@@ -101,49 +99,54 @@ function evaluateOperation(op: string, args: Evaluation[]): Evaluation {
       return { state: 'undefined', reason: error instanceof Error ? error.message : 'Undefined operation' };
     }
   }
-  return quantity(definition?.numeric?.(...args.map(arg => arg.value)) ?? NaN);
+  return quantity(numericOperation(op, args.map(arg => arg.value)));
 }
 
-export function evaluateStructure(expression: Expr, scope: EvaluationScope = emptyScope, conditions: string[] = []): StructureNode {
-  const definition = assignment(expression);
+function evaluateNode(node: Expr, scope: EvaluationScope, children: Evaluation[], definitionId?: string): Evaluation {
+  if (node.kind === 'number') return quantity(Number(node.value), Rational.decimal(node.value));
+  if (node.kind === 'symbol') {
+    const reason = scope.blocked.get(node.value);
+    if (reason) return unresolved(reason);
+    const constant = constants.get(node.value);
+    if (constant !== undefined) return quantity(constant);
+    return scope.values.get(node.value) ?? unresolved('Missing ' + node.value);
+  }
+  if (node.id === definitionId) return children[1];
+  return evaluateOperation(node.op, children);
+}
 
-  function visit(node: Expr): StructureNode {
-    let result: Evaluation;
+export function evaluateValue(expression: Expr, scope: EvaluationScope = emptyScope): Evaluation {
+  const definitionId = assignment(expression)?.id;
+  function visit(node: Expr): Evaluation {
     const children = node.kind === 'operation' ? node.args.map(visit) : [];
+    return evaluateNode(node, scope, children, definitionId);
+  }
+  return visit(expression);
+}
 
-    if (node.kind === 'number') {
-      result = quantity(Number(node.value), Rational.decimal(node.value));
-    } else if (node.kind === 'symbol') {
-      const reason = scope.blocked.get(node.value);
-      const constant = constants.get(node.value);
-      result = reason ? unresolved(reason) : constant !== undefined ? quantity(constant)
-        : scope.values.get(node.value) ?? unresolved('Missing ' + node.value);
-    } else if (node.id === definition?.id) {
-      result = children[1].result;
-      children[0] = { ...children[0], result };
-    } else {
-      result = node.kind === 'operation'
-        ? evaluateOperation(node.op, children.map(child => child.result))
-        : unresolved('Unsupported expression');
-    }
-
+export function evaluateStructure(expression: Expr, scope: EvaluationScope = emptyScope, conditions: readonly string[] = []): StructureNode {
+  const definitionId = assignment(expression)?.id;
+  function visit(node: Expr): StructureNode {
+    const children = node.kind === 'operation' ? node.args.map(visit) : [];
+    const result = evaluateNode(node, scope, children.map(child => child.result), definitionId);
+    if (node.id === definitionId) children[0] = { ...children[0], result };
     return { expression: node, identity: node.id, result, children };
   }
 
   const tree = visit(expression);
   const guard = evaluateConditions(conditions, scope);
-  if (guard?.state === 'undefined' || guard && tree.result.state === 'resolved') {
+  if (guard?.state === 'undefined' || guard && (tree.result.state === 'resolved' || tree.result.state === 'truth')) {
     return { ...tree, result: guard };
   }
   return tree;
 }
 
-function evaluateConditions(conditions: string[], scope: EvaluationScope): Evaluation | undefined {
+export function evaluateConditions(conditions: readonly string[], scope: EvaluationScope): Evaluation | undefined {
   let missing: Evaluation | undefined;
   for (const condition of conditions) {
-    const guard = conditionExpression(condition);
+    const guard = conditionExpression(condition, conditions);
     if (!guard) continue;
-    const { result } = evaluateStructure(guard, scope);
+    const result = evaluateValue(guard, scope);
     if (result.state === 'undefined' || result.state === 'resolved' && (result.exact ? result.exact.n === 0n : result.value === 0)) {
       return { state: 'undefined', reason: 'Undefined under the recorded conditions' };
     }
@@ -175,7 +178,7 @@ export function manualQuantity(source: string): Quantity | undefined {
   const expression = parse(source, 'manual');
   const root = ungroup(expression);
   if (root.kind === 'operation' && (isRelation(root.op) || root.op === '∨')) return;
-  const result = evaluateStructure(expression).result;
+  const result = evaluateValue(expression);
   return result.state === 'resolved' ? result : undefined;
 }
 
@@ -191,70 +194,13 @@ export function withParameters(scope: EvaluationScope, parameters: Record<string
   const values = new Map(scope.values);
   for (const [name, value] of Object.entries(parameters)) {
     if (!values.has(name) && Number.isFinite(value)) {
-      const exact = Number.isSafeInteger(value) ? new Rational(BigInt(value)) : undefined;
-      values.set(name, { state: 'resolved', value, exact });
+      values.set(name, parameterQuantity(value));
     }
   }
   return { ...scope, values };
 }
 
-export function graphSampler(expression: Expr, conditions: string[], scope: EvaluationScope, parameters: Record<string, number>) {
-  const curve = spatialBindingExpression(expression);
-  const names = requiredVariables(curve, conditions).filter(name => name !== 'x');
-  const environment = Object.create(null) as Record<string, number>;
-  for (const name of names) {
-    const value = scope.values.get(name)?.value ?? parameters[name];
-    if (scope.blocked.has(name) || !Number.isFinite(value)) {
-      return { sample: () => NaN, missing: scope.blocked.get(name) ?? 'Missing ' + name };
-    }
-    environment[name] = value;
-  }
-
-  const guards = conditions.flatMap(condition => {
-    const guard = conditionExpression(condition);
-    return guard ? [guard] : [];
-  });
-  function sample(x: number) {
-    environment.x = x;
-    if (guards.some(guard => {
-      const value = numeric(guard, environment);
-      return !Number.isFinite(value) || value === 0;
-    })) return NaN;
-
-    const value = numeric(curve, environment);
-    return Number.isFinite(value) ? value : NaN;
-  }
-
-  function vertex(min: number, max: number) {
-    try {
-      const parameters = withParameters(scope, environment);
-      const tree = replaceParameters(curve, parameters);
-      const [, linear, quadratic] = coefficients(tree, 'x');
-      if (!quadratic.n) return;
-
-      const x = -linear.toNumber() / (2 * quadratic.toNumber());
-      if (x < min || x > max) return;
-      const y = sample(x);
-      if (Number.isFinite(y) && Math.abs(y) <= 1e6) return y;
-    } catch {
-      // Non-polynomial graphs use the default vertical range.
-    }
-  }
-
-  return { sample, vertex };
-
-}
-
-function replaceParameters(expression: Expr, scope: EvaluationScope): Expr {
-  if (expression.kind === 'operation') {
-    return { ...expression, args: expression.args.map(child => replaceParameters(child, scope)) };
-  }
-  if (expression.kind === 'symbol' && expression.value !== 'x') {
-    const value = scope.values.get(expression.value)?.exact;
-    if (value) {
-      let index = 0;
-      return rationalTree(value, () => expression.id + ':' + ++index, expression.id);
-    }
-  }
-  return expression;
+export function parameterQuantity(value: number): Quantity {
+  const exact = Number.isSafeInteger(value) ? new Rational(BigInt(value)) : undefined;
+  return { state: 'resolved', value, exact };
 }

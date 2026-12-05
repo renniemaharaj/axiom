@@ -166,3 +166,21 @@ test('expands structural ports, keeps a missing component wired and reactivates 
   expect((await saved(page)).links.find(link => link.target === 'Component')).toEqual(componentLink);
   await expect(page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text')).toHaveText('3');
 });
+
+test('plots only defined values after exact decimal cancellation and recovers when the expression changes', async ({ page }) => {
+  const formula = expression('Formula', 'y=((0.1+0.2-0.3)/(0.1+0.2-0.3))*x', 0, 0);
+  const graph: SpatialItem = {
+    id: 'graph', name: 'Graph', kind: 'spatial', position: { x: 395, y: 0 },
+    spec: { kind: 'graph', expressionId: formula.id, parameters: { marker: 2 } },
+  };
+  await open(page, [formula, graph]);
+
+  const plot = page.getByTestId('object-graph');
+  await expect(plot.getByText('No real values in this view')).toBeVisible();
+  await expect(plot.locator('[data-scene-id="sample-label"]')).toHaveCount(0);
+
+  await edit(page, formula.id, 'y=x+1');
+  await expect(plot.getByText('(2, 3)', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(plot.getByText('(2, 3)', { exact: true })).toBeVisible();
+});

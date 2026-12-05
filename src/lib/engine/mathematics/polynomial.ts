@@ -1,4 +1,5 @@
-import { decimalScale, exact, ungroup, type Expr } from './expression';
+import { decimalScale, exact, ungroup, walk, type Expr } from './expression';
+import { operation, operationChain, rationalTree } from './structure';
 import { one, Rational, zero } from './rational';
 
 export type Polynomial = Map<string, Rational>;
@@ -158,4 +159,51 @@ export function coefficients(expression: Expr, variable: string): [Rational, Rat
   }
 
   return keys.map(key => (numerator.get(key) ?? zero).divide(divisor)) as [Rational, Rational, Rational];
+}
+
+export function compareSymbolic(first: Symbolic, second: Symbolic, proportional = false) {
+  const left = multiply(first.numerator, second.denominator);
+  const right = multiply(second.numerator, first.denominator);
+  return {
+    sameValue: polynomialKey(left, proportional) === polynomialKey(right, proportional),
+    missingGuards: [...first.guards].some(guard => !second.guards.has(guard)),
+    addedGuards: [...second.guards].some(guard => !first.guards.has(guard)),
+  };
+}
+
+export function monomialTree(key: string, value: Rational, allocate: () => string, original?: Expr): Expr {
+  if (!key || !value.n) return rationalTree(value, allocate, original?.id);
+  const originalSymbols = original ? walk(original).filter(node => node.kind === 'symbol') : [];
+  const variables = key.split(' ');
+  const factors = [...new Set(variables)].map(name => {
+    const variable = originalSymbols.find(node => node.value === name)
+      ?? { kind: 'symbol' as const, id: allocate(), value: name };
+    const count = variables.filter(part => part === name).length;
+    if (count === 1) return variable;
+    return operation(allocate(), '^', variable, rationalTree(new Rational(BigInt(count)), allocate));
+  });
+  if (value.n === -value.d) return operation(allocate(), 'neg', operationChain(factors, '·', allocate));
+  if (value.n !== value.d) factors.unshift(rationalTree(value, allocate));
+  return operationChain(factors, '·', allocate);
+}
+
+export function expandedPolynomial(expression: Expr, allocate: () => string): Expr {
+  const { numerator, denominator } = symbolic(expression);
+  const divisor = denominator.get('');
+  if (denominator.size !== 1 || !divisor) throw new Error('Expansion requires a polynomial');
+
+  const degree = (key: string) => key ? key.split(' ').length : 0;
+  const terms = [...numerator].sort(([a], [b]) => degree(b) - degree(a) || a.localeCompare(b));
+  let result: Expr | undefined;
+  for (const [key, coefficient] of terms) {
+    const value = coefficient.divide(divisor);
+    if (!result) {
+      result = monomialTree(key, value, allocate);
+      continue;
+    }
+    const negative = value.n < 0n;
+    const term = monomialTree(key, negative ? value.negate() : value, allocate);
+    result = operation(allocate(), negative ? '-' : '+', result, term);
+  }
+  return result ?? rationalTree(zero, allocate);
 }

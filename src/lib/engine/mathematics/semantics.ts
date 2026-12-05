@@ -1,7 +1,9 @@
-import { exact, format, isRelation, numeric, parse, ungroup, walk, type Expr } from './expression';
-import { coefficients, multiply, polynomialKey, symbolic, type Symbolic } from './polynomial';
+import { exact, format, isRelation, ungroup, walk, type Expr } from './expression';
+import { coefficients, compareSymbolic, symbolic, type Symbolic } from './polynomial';
 import { type Rational } from './rational';
 import { solveEquation } from './solve';
+import { emptyScope, evaluateConditions, evaluateValue } from './evaluation';
+import { sameExpression } from './structure';
 
 type SemanticValue =
   | { kind: 'exact'; value: Rational }
@@ -71,8 +73,11 @@ function compute(expression: Expr, solve: boolean): SemanticValue {
       }
     }
 
-    const approximation = numeric(node);
-    if (Number.isFinite(approximation)) return { kind: 'approximate', value: approximation, form: format(node) };
+    const approximation = evaluateValue(node);
+    if (approximation.state === 'resolved') {
+      return { kind: 'approximate', value: approximation.value, form: format(node) };
+    }
+    if (approximation.state === 'undefined') return { kind: 'undefined', reason: approximation.reason };
     return { kind: 'unsupported', reason: 'No exact evaluation is available for this expression.' };
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Evaluation failed.';
@@ -92,16 +97,6 @@ export function semanticValue(expression: Expr): SemanticValue {
 
 const projectionCache = new WeakMap<Expr, SemanticValue>();
 
-function sameStructure(first: Expr, second: Expr): boolean {
-  const left = ungroup(first);
-  const right = ungroup(second);
-  if (left.kind === 'operation' && right.kind === 'operation') {
-    return left.op === right.op && left.args.length === right.args.length
-      && left.args.every((part, index) => sameStructure(part, right.args[index]));
-  }
-  return left.kind !== 'operation' && right.kind !== 'operation' && left.kind === right.kind && left.value === right.value;
-}
-
 export function sameProjection(first: Expr | undefined, second: Expr | undefined): boolean {
   if (first === second) return true;
   if (!first || !second) return false;
@@ -119,35 +114,19 @@ export function sameProjection(first: Expr | undefined, second: Expr | undefined
   if (a.kind === 'exact' && b.kind === 'exact') return a.value.n === b.value.n && a.value.d === b.value.d;
   if (a.kind === 'symbolic' && b.kind === 'symbolic') {
     try {
-      const left = polynomialKey(multiply(a.form.numerator, b.form.denominator));
-      const right = polynomialKey(multiply(b.form.numerator, a.form.denominator));
-      return left === right && a.form.guards.size === b.form.guards.size
-        && [...a.form.guards].every(guard => b.form.guards.has(guard));
+      const { sameValue, missingGuards, addedGuards } = compareSymbolic(a.form, b.form);
+      return sameValue && !missingGuards && !addedGuards;
     } catch {
       return false;
     }
   }
 
   if (a.kind === 'undefined' && b.kind === 'undefined') return a.reason === b.reason;
-  return sameStructure(first, second);
-}
-
-export function conditionExpression(condition: string): Expr | undefined {
-  const match = condition.match(/^(.+) ≠ 0$/);
-  if (!match) return;
-  try {
-    return parse(match[1], 'condition');
-  } catch {
-    return undefined;
-  }
+  return sameExpression(first, second);
 }
 
 export function violatesConditions(conditions: string[]): boolean {
-  return conditions.some(condition => {
-    const guard = conditionExpression(condition);
-    const state = guard && semanticValue(guard);
-    return state?.kind === 'undefined' || state?.kind === 'exact' && state.value.n === 0n;
-  });
+  return evaluateConditions(conditions, emptyScope)?.state === 'undefined';
 }
 
 export function semanticLabel(expression: Expr, conditions: string[] = []): string {

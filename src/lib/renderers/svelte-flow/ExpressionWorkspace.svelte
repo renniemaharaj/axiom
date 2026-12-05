@@ -7,10 +7,10 @@
   import MathGlyph from '../../components/MathGlyph.svelte';
   import { animationFrame, planMathematicalAnimation } from '../../engine/animation/animation';
   import { layoutNotation } from '../../engine/layout/notation';
-  import { exact, format, parse, walk } from '../../engine/mathematics/expression';
+  import { format, walk } from '../../engine/mathematics/expression';
   import { pendingShift, type ShiftDirection } from '../../engine/mathematics/pending-shift';
   import { indexExpression } from '../../engine/mathematics/structure';
-  import { factorPairs, normalizationCandidates, numericFactor, scoreNormalization } from '../../engine/transformations/normalization';
+  import { describeNormalization, factorPairs, normalizationCandidates } from '../../engine/transformations/normalization';
   import {
     actionsFor, containingTerm, dragRules, explainElement, matchingPendingShifts, pendingShiftTargets, previewRule, traceRule,
     type MathematicalChange, type RuleRequest,
@@ -679,14 +679,7 @@
     if (!selection || !candidate || !parameter.trim()) return;
     const value = candidate.scales.find(choice => choice.scale.toString() === parameter.trim());
     if (value) return value;
-    const left = numericFactor(selection.node);
-    const right = numericFactor(candidate.node);
-    try {
-      const scale = parameter.length <= 140 ? exact(parse(parameter)) : undefined;
-      if (left && right && scale?.n) return scoreNormalization(left, right, scale);
-    } catch {
-      return undefined;
-    }
+    return describeNormalization(selection.node, candidate.node, parameter);
   }
 
   const recommendation = $derived(describePair());

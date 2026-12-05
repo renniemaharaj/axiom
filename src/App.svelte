@@ -13,11 +13,12 @@
   import WorkspaceCanvas from './lib/renderers/svelte-flow/WorkspaceCanvas.svelte';
   import { format, isRelation, parse, ungroup, walk } from './lib/engine/mathematics/expression';
   import { evaluationLabel, manualQuantity } from './lib/engine/mathematics/evaluation';
-  import { componentPrefix, isStructuralOutput, vacantInput } from './lib/workspace/signals';
+  import { connectWorkspace, removeWorkspaceObjects, setSpatialBinding } from './lib/workspace/connections';
+  import { vacantInput } from './lib/workspace/signals';
   import { semanticLabel } from './lib/engine/mathematics/semantics';
   import { beginDerivation, branchColor, branchOf, branchOutput, legacyChange, mainBranch, projectionAnchor, recordStep, solutionBranches, stepAt, stepPath, type DerivationStep } from './lib/workspace/derivations';
   import { actionsFor, previewRule, traceRule, type RuleRequest } from './lib/engine/transformations/registry';
-  import { rectangleDimensions } from './lib/engine/spatial/spatial';
+  import { halveRectangleDimensions } from './lib/engine/spatial/spatial';
   import { rewrite } from './lib/engine/transformations/transform';
   import { deserialize, openLocal, saveLocal } from './lib/stores/storage';
   import {
@@ -25,7 +26,7 @@
     type ExpressionItem, type Project, type SpatialItem, type VisualItem, type WorkspaceItem,
   } from './lib/workspace/project';
   import { expressionCharacter, keypadCharacter } from './lib/workspace/keyboard';
-  import { collectionIds, playbackPlan, samplePlaybackRun, type MathSelection, type PlaybackFocus, type PlaybackFrame, type PlaybackMode, type PlaybackScope, type PlaybackStep } from './lib/workspace/timeline';
+  import { collectionIds, playbackPlan, samplePlayback, type MathSelection, type PlaybackFocus, type PlaybackFrame, type PlaybackMode, type PlaybackScope, type PlaybackStep } from './lib/workspace/timeline';
   import type { CrossTileDrop, CrossTilePreview } from './lib/renderers/svelte-flow/mathInteraction';
   import type { Point } from './lib/engine/scene/model';
   import type { Easing } from './lib/engine/animation/animation';
@@ -129,19 +130,9 @@
   ])] : []);
   const visuals = $derived.by(() => {
     const legacyEnd = Math.max(0, ...plan.clips.map(clip => clip.start + clip.duration));
-    const samples = new Map<string, PlaybackFrame[]>();
-    const expressionFrames = new Map<string, PlaybackFrame>();
-    if (previewing) {
-      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      for (const run of plan.runs) {
-        if (time < run.start && plan.clips.some(clip => clip.objectId === run.objectId && time < clip.start + clip.duration)) continue;
-        const frame = samplePlaybackRun(run, time, reducedMotion);
-        const branches = samples.get(run.objectId);
-        if (branches) branches.push(frame);
-        else samples.set(run.objectId, [frame]);
-        if (time >= run.start || !expressionFrames.has(run.objectId)) expressionFrames.set(run.objectId, frame);
-      }
-    }
+    const { samples, displayed: expressionFrames } = previewing
+      ? samplePlayback(plan, time, matchMedia('(prefers-reduced-motion: reduce)').matches)
+      : { samples: new Map<string, PlaybackFrame[]>(), displayed: new Map<string, PlaybackFrame>() };
     const base = workspaceScene(project, time, plan.clips, previewing && time < legacyEnd ? 'timeline' : 'committed',
       samples, selections, expressionFrames, invalidSources);
     return base.map(visual => {
@@ -503,9 +494,8 @@
         change: previewRule(receiver, {
           rule: 'substitute',
           source: drop.targetElement,
-          argument: format(replacement),
           sourceReference: { tile: source.id, step: sourceStep.id, element: drop.element },
-        }),
+        }, replacement),
       };
     } catch {
       return undefined;
@@ -773,30 +763,10 @@
     if (!bound) return;
 
     try {
-      const before = bound.expressions[0];
-      rectangleDimensions(item.spec.parameters, before);
-      const value = before;
-
-      if (value.kind === 'operation' && value.op === '=' && value.args[0].kind === 'symbol') {
-        const [left, right] = value.args;
-        const source = format(right).replaceAll('·', '').replaceAll('*', '');
-        const area = source === 'hb' || source === 'bh' ? '(h/2)*(b/2)' : `(${format(right)})/4`;
-        const change = rewrite(before, parse(`${format(left)}=${area}`, newId()), 'Halve dimensions', {
-          status: 'valid',
-          reason: 'Each dimension is multiplied by ½, so the area is multiplied by ¼.',
-        });
-        commitStep(bound, bound.derivation?.head ?? 'original', [{
-          line: 0, change: legacyChange(change, 'halve-dimensions', true),
-        }]);
-      } else {
-        const change = rewrite(before, parse(`(${format(before)})/4`, newId()), 'Halve dimensions', {
-          status: 'valid',
-          reason: 'The area is multiplied by ¼.',
-        });
-        commitStep(bound, bound.derivation?.head ?? 'original', [{
-          line: 0, change: legacyChange(change, 'halve-dimensions', true),
-        }]);
-      }
+      const change = halveRectangleDimensions(item.spec.parameters, bound.expressions[0]);
+      commitStep(bound, bound.derivation?.head ?? 'original', [{
+        line: 0, change: legacyChange(change, 'halve-dimensions', true),
+      }]);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to scale this rectangle.', 'error');
     }
@@ -835,16 +805,8 @@
     commit({ ...project, items: project.items.map(current => current.id === item.id ? { ...item, spec } : current) });
   }
 
-  function setBinding(item: SpatialItem, expressionId: string, sourceHandle?: string, followView?: boolean) {
-    const existing = project.links.find(link => link.binding && link.source === expressionId && link.target === item.id);
-    const links = project.links.filter(link => link.id !== existing?.id && !(link.binding && link.target === item.id));
-    if (expressionId) links.push({ id: existing?.id ?? newId(), source: expressionId, target: item.id, binding: true, sourceHandle, followView });
-    commit({
-      ...project,
-      links,
-      items: project.items.map(current => current.id === item.id
-        ? { ...item, spec: { ...item.spec, expressionId: expressionId || undefined } } : current),
-    });
+  function setBinding(item: SpatialItem, expressionId: string) {
+    commit(setSpatialBinding(project, item, expressionId, newId));
   }
 
   function moveNodes(nodes: { id: string; position: Point }[]) {
@@ -890,59 +852,14 @@
   }
 
   function removeObjects(ids: string[], edges: string[] = []) {
-    if (!ids.length && !edges.length) return;
-    const links = project.links.filter(link => !edges.includes(link.id) && !ids.includes(link.source) && !ids.includes(link.target));
-    const disconnected = new Set(project.links.filter(link => link.binding && edges.includes(link.id)).map(link => link.target));
-    const items = project.items.filter(item => !ids.includes(item.id)).map(item => {
-      if (item.kind === 'spatial' && item.spec.expressionId
-        && (ids.includes(item.spec.expressionId) || disconnected.has(item.id))) {
-        return { ...item, spec: { ...item.spec, expressionId: undefined } };
-      }
-      return item;
-    });
+    const next = removeWorkspaceObjects(project, ids, edges);
     views = Object.fromEntries(Object.entries(views).filter(([id]) => !ids.includes(id)));
     if (ids.length) invalidDrafts = new Map([...invalidDrafts].filter(([id]) => !ids.includes(id)));
-    const transitions = Object.fromEntries(Object.entries(project.transitions ?? {}).filter(([id]) => !ids.includes(id)));
-    commit({ ...project, items, links, transitions, clips: project.clips.filter(clip => !ids.includes(clip.objectId)) });
+    commit(next);
   }
 
-  function connect(connection: { source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null }) {
-    const { source, target } = connection;
-    if (source === target) return;
-    const origin = project.items.find(item => item.id === source);
-    const destination = project.items.find(item => item.id === target);
-    if (!origin || !destination) return;
-
-    const sourceHandle = connection.sourceHandle ?? undefined;
-    const followView = sourceHandle === branchOutput(mainBranch) || undefined;
-    const available = vacantInput(destination);
-    const blocks = destination.kind === 'spatial' && destination.spec.kind === 'blocks';
-    const sideInput = destination.kind === 'expression' || blocks
-      && (connection.targetHandle === available || isStructuralOutput(sourceHandle));
-
-    if (sideInput) {
-      if (connection.targetHandle && connection.targetHandle !== available) return;
-      const link = { id: newId(), source, target, sourceHandle, targetHandle: available, followView };
-      commit({
-        ...project,
-        links: [...project.links, link],
-        items: project.items.map(item => item.id === target ? { ...item, vacantInput: 'input:' + newId() } : item),
-      });
-      return;
-    }
-
-    if (origin.kind === 'expression' && destination.kind === 'spatial') {
-      if (sourceHandle?.startsWith(componentPrefix)) return;
-      const existing = project.links.find(link => link.binding && link.target === target);
-      if (destination.spec.expressionId !== source || (existing?.sourceHandle ?? branchOutput(mainBranch)) !== sourceHandle) {
-        setBinding(destination, source, sourceHandle, followView);
-      }
-      return;
-    }
-
-    if (!project.links.some(link => link.source === source && link.target === target && link.sourceHandle === sourceHandle)) {
-      commit({ ...project, links: [...project.links, { id: newId(), source, target, sourceHandle }] });
-    }
+  function connect(connection: Parameters<typeof connectWorkspace>[1]) {
+    commit(connectWorkspace(project, connection, newId));
   }
 
   function exportFile() {

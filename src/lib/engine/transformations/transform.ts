@@ -1,6 +1,8 @@
-import { exact, format, parse, ungroup, walk, type Expr } from '../mathematics/expression';
-import { coefficients, multiply, polynomialKey, symbolic } from '../mathematics/polynomial';
-import { one, Rational } from '../mathematics/rational';
+import { exact, format, isRelation, parse, ungroup, walk, type Expr } from '../mathematics/expression';
+import { coefficients, compareSymbolic, expandedPolynomial, symbolic } from '../mathematics/polynomial';
+import { rationalQuadraticRoots, solveEquation } from '../mathematics/solve';
+import { Rational } from '../mathematics/rational';
+import { copyTree, freshIdentities, operation, operationChain, product, rationalTree, replaceNodes, sameExpression, substituteSymbols } from '../mathematics/structure';
 
 export type Validity = 'valid' | 'invalid' | 'unverified';
 export interface Verdict {
@@ -32,25 +34,19 @@ export function verify(before: Expr, after: Expr): Verdict {
   try {
     const a = symbolic(before);
     const b = symbolic(after);
-    const aGuards = [...a.guards].sort().join('|');
-    const bGuards = [...b.guards].sort().join('|');
-
-    const left = multiply(a.numerator, b.denominator);
-    const right = multiply(b.numerator, a.denominator);
     const proportional = equation(before);
+    const { sameValue, missingGuards, addedGuards } = compareSymbolic(a, b, proportional);
 
-    if (polynomialKey(left, proportional) !== polynomialKey(right, proportional)) {
+    if (!sameValue) {
       return {
         status: proportional ? 'unverified' : 'invalid',
         reason: proportional ? 'The equation equivalence could not be proved.' : 'The expressions are not equivalent.',
       };
     }
 
-    if (aGuards !== bGuards) {
-      const missing = [...a.guards].some(guard => !b.guards.has(guard));
-      const added = [...b.guards].some(guard => !a.guards.has(guard));
+    if (missingGuards || addedGuards) {
       return {
-        status: missing && added ? 'unverified' : 'invalid',
+        status: missingGuards && addedGuards ? 'unverified' : 'invalid',
         reason: 'The denominator or power restrictions changed. Preserve the original domain explicitly.',
       };
     }
@@ -58,7 +54,7 @@ export function verify(before: Expr, after: Expr): Verdict {
     return { status: 'valid', reason: a.guards.size ? 'Equivalent on the same restricted domain.' : 'Verified by exact symbolic arithmetic.' };
   } catch (error) {
     if (error instanceof RangeError) return { status: 'invalid', reason: error.message };
-    if (format(before) === format(after)) return { status: 'valid', reason: 'The expression is unchanged.' };
+    if (sameExpression(before, after)) return { status: 'valid', reason: 'The expression is unchanged.' };
     return { status: 'unverified', reason: error instanceof Error ? error.message : 'Unable to prove equivalence.' };
   }
 }
@@ -131,36 +127,12 @@ export const operations = [
 ] as const;
 export type Operation = typeof operations[number];
 
-function expanded(expression: Expr): string {
-  const { numerator, denominator } = symbolic(expression);
-  const divisor = denominator.get('');
-  if (denominator.size !== 1 || !divisor) throw new Error('Expansion requires a polynomial');
-
-  const terms = [...numerator].sort(([a], [b]) => b.split(' ').filter(Boolean).length - a.split(' ').filter(Boolean).length || a.localeCompare(b));
-
-  return terms.map(([key, value], index) => {
-    const coefficient = value.divide(divisor);
-    const magnitude = coefficient.n < 0n ? coefficient.negate() : coefficient;
-    const powers = new Map<string, number>();
-
-    for (const variable of key.split(' ').filter(Boolean)) {
-      powers.set(variable, (powers.get(variable) ?? 0) + 1);
-    }
-
-    const variables = [...powers].map(([variable, power]) => power === 1 ? variable : `${variable}^${power}`).join('·');
-    const amount = variables && magnitude.toString() === '1' ? '' : magnitude.toString();
-    const product = amount.includes('/') && variables ? `(${amount})·` : amount && variables ? `${amount}·` : amount;
-    const sign = coefficient.n < 0n ? '-' : index ? '+' : '';
-    return sign + product + variables;
-  }).join('') || '0';
-}
-
 interface DistributionTerm {
   sign: 1 | -1;
   factors: Expr[];
 }
 
-function distribute(expression: Expr): string {
+function distribute(expression: Expr, allocate: () => string): Expr {
   function product(left: DistributionTerm[], right: DistributionTerm[]): DistributionTerm[] {
     if (left.length * right.length > 128) throw new Error('Distribution would generate more than 128 terms.');
     return left.flatMap(a => right.map(b => ({
@@ -190,81 +162,85 @@ function distribute(expression: Expr): string {
     return [{ sign: 1, factors: [term] }];
   }
 
-  return terms(expression).map(({ sign, factors }, index) => {
-    const atoms = factors.map(factor => format(factor, 5));
-    const text = atoms.length === 2 && /^[\p{L}](?:_[\p{L}\d]+)?$/u.test(atoms[0]) && atoms[0] === atoms[1]
-      ? `${atoms[0]}^2` : atoms.join('·');
-    const prefix = sign < 0 ? '-' : index ? '+' : '';
-    return prefix + text;
-  }).join('');
+  let result: Expr | undefined;
+  for (const { sign, factors } of terms(expression)) {
+    const [first, second] = factors;
+    const term = factors.length === 2 && first.kind === 'symbol' && second.kind === 'symbol' && first.value === second.value
+      ? operation(allocate(), '^', copyTree(first, allocate), rationalTree(new Rational(2n), allocate))
+      : operationChain(factors.map(factor => copyTree(factor, allocate)), '·', allocate);
+    if (result) {
+      result = operation(allocate(), sign < 0 ? '-' : '+', result, term);
+    } else {
+      result = sign < 0 ? operation(allocate(), 'neg', term) : term;
+    }
+  }
+  return result!;
 }
 
-function transformSide(expression: Expr, operation: Operation): string {
+function transformSide(expression: Expr, action: Operation, allocate: () => string): Expr {
   const node = ungroup(expression);
 
-  if (operation === 'Distribute') return distribute(node);
+  if (action === 'Distribute') return distribute(node, allocate);
 
-  if (operation === 'Expand' || operation === 'Combine like terms') {
-    return expanded(node);
+  if (action === 'Expand' || action === 'Combine like terms') {
+    return expandedPolynomial(node, allocate);
   }
 
-  if (operation === 'Evaluate' || operation === 'Reduce fraction') {
+  if (action === 'Evaluate' || action === 'Reduce fraction') {
     const value = exact(node);
     if (!value) throw new Error('Provide an expression with an exact numeric value.');
-    return value.toString();
+    return rationalTree(value, allocate);
   }
 
-  if (operation === 'Factor') {
+  if (action === 'Factor') {
     const variables = [...new Set(walk(node).flatMap(item => item.kind === 'symbol' ? [item.value] : []))];
     if (variables.length !== 1) throw new Error('Factoring currently supports one-variable polynomials.');
 
     const [variable] = variables;
     const [c, b, a] = coefficients(node, variable);
     if (!a.n) throw new Error('Select a quadratic polynomial to factor.');
-    const four = new Rational(4n);
-    const two = new Rational(2n);
-    const discriminant = b.multiply(b).subtract(four.multiply(a).multiply(c));
-    const root = discriminant.n >= 0n ? discriminant.root() : undefined;
-    if (!root) throw new Error('This quadratic has no rational linear factors.');
+    const roots = rationalQuadraticRoots(a, b, c);
+    if (!roots) throw new Error('This quadratic has no rational linear factors.');
 
-    const roots = [b.negate().add(root).divide(two.multiply(a)), b.negate().subtract(root).divide(two.multiply(a))];
     const factors = roots.map(value => {
-      if (!value.n) return variable;
-      const sign = value.n < 0n ? '+' : '-';
-      return `(${variable}${sign}${value.n < 0n ? value.negate() : value})`;
+      const symbol: Expr = { kind: 'symbol', value: variable, id: allocate() };
+      if (!value.n) return symbol;
+      const magnitude = rationalTree(value.n < 0n ? value.negate() : value, allocate);
+      const factor = operation(allocate(), value.n < 0n ? '+' : '-', symbol, magnitude);
+      return operation(allocate(), 'group', factor);
     });
-
-    return [a.toString() === '1' ? '' : `(${a})`, ...factors].filter(Boolean).join('·');
+    if (a.n !== a.d) factors.unshift(operation(allocate(), 'group', rationalTree(a, allocate)));
+    return operationChain(factors, '·', allocate);
   }
 
-  if (node.kind === 'operation' && node.op === '/' && operation === 'Cancel') {
+  if (action === 'Cancel') {
+    if (node.kind !== 'operation' || node.op !== '/') throw new Error('Select a fraction with a shared factor.');
     const factors = (term: Expr) => {
       const value = ungroup(term);
-      return value.kind === 'operation' && ['*', '·'].includes(value.op) ? value.args : [value];
+      return value.kind === 'operation' && product(value) ? value.args.slice() : [value];
     };
-    const numerator = [...factors(node.args[0])];
-    const denominator = [...factors(node.args[1])];
-    const match = numerator.findIndex(term => denominator.some(other => format(term) === format(other)));
+    const numerator = factors(node.args[0]);
+    const denominator = factors(node.args[1]);
+    const match = numerator.findIndex(term => denominator.some(other => sameExpression(term, other)));
     if (match === -1) throw new Error('No matching factor was found.');
-    const factor = numerator.splice(match, 1)[0];
-    denominator.splice(denominator.findIndex(other => format(factor) === format(other)), 1);
-    const top = numerator.map(value => format(value, 5)).join('·') || '1';
-    const bottom = denominator.map(value => format(value, 5)).join('·');
-    return bottom ? `(${top})/(${bottom})` : top;
+    const [factor] = numerator.splice(match, 1);
+    denominator.splice(denominator.findIndex(other => sameExpression(factor, other)), 1);
+    const top = operationChain(numerator, '·', allocate);
+    if (!denominator.length) return top;
+    const bottom = operationChain(denominator, '·', allocate);
+    return operation(allocate(), '/', operation(allocate(), 'group', top), operation(allocate(), 'group', bottom));
   }
 
-  if (operation === 'Cancel') throw new Error('Select a fraction with a shared factor.');
   const value = exact(node);
-  if (value) return value.toString();
-  return expanded(node);
+  return value ? rationalTree(value, allocate) : expandedPolynomial(node, allocate);
 }
 
-export function applyOperation(before: Expr, operation: Operation, argument = '', selected?: string): Transformation {
+export function applyOperation(before: Expr, action: Operation, argument = '', selected?: string): Transformation {
   const node = ungroup(before);
   const target = selected ? walk(before).find(item => item.id === selected) ?? node : node;
-  let source: string;
+  const allocate = freshIdentities(before, before.id + '/operation');
 
-  if (operation === 'Substitute') {
+  if (action === 'Substitute') {
     const substitution = ungroup(parse(argument));
     if (substitution.kind !== 'operation' || substitution.op !== '=' || substitution.args[0].kind !== 'symbol') {
       throw new Error('Enter a substitution such as x=2.');
@@ -272,15 +248,7 @@ export function applyOperation(before: Expr, operation: Operation, argument = ''
 
     const [symbol, value] = substitution.args;
 
-    function replace(expression: Expr): Expr {
-      if (expression.kind === 'symbol' && symbol.kind === 'symbol' && expression.value === symbol.value) {
-        return parse(format(value));
-      }
-      if (expression.kind === 'operation') return { ...expression, args: expression.args.map(replace) };
-      return expression;
-    }
-
-    const proposed = replace(before);
+    const proposed = substituteSymbols(before, new Map([[symbol.value, value]]));
     if (format(before) === format(proposed)) throw new Error('The substitution does not change the expression.');
     let verdict: Verdict = { status: 'valid', reason: `Substitution under the assumption ${argument}.` };
     try {
@@ -289,41 +257,38 @@ export function applyOperation(before: Expr, operation: Operation, argument = ''
       if (error instanceof RangeError) verdict = { status: 'invalid', reason: error.message };
     }
 
-    return rewrite(before, proposed, operation, verdict);
+    return rewrite(before, proposed, action, verdict);
   }
 
-  if (operation === 'Balance equation') {
+  if (action === 'Balance equation') {
     if (node.kind !== 'operation' || node.op !== '=') throw new Error('Select an equation to balance.');
-    const [left, right] = node.args;
+    let result: Expr;
     if (argument.trim()) {
       const match = argument.trim().match(/^([+*/-])\s*(.+)$/);
       if (!match) throw new Error('Enter an operation such as +2 or /3.');
       const [, sign, operand] = match;
-      source = `(${format(left)})${sign}(${operand})=(${format(right)})${sign}(${operand})`;
+      const amount = parse(operand);
+      if (walk(amount).some(part => part.kind === 'operation' && (isRelation(part.op) || part.op === '∨'))) {
+        throw new Error('Enter a quantity, such as 2 or x.');
+      }
+      const sides = node.args.map(side => operation(allocate(), sign,
+        operation(allocate(), 'group', side), operation(allocate(), 'group', copyTree(amount, allocate))));
+      result = operation(allocate(), '=', ...sides);
     } else {
       const names = [...new Set(walk(node).flatMap(item => item.kind === 'symbol' ? [item.value] : []))];
       if (names.length !== 1) throw new Error('Enter an operation to apply to both sides.');
       const [variable] = names;
-      const [c, b, a] = coefficients(node, variable);
+      const [, b, a] = coefficients(node, variable);
       if (a.n || !b.n) throw new Error('Enter an operation to apply to both sides.');
-      source = `${variable}=${c.negate().divide(b)}`;
+      const solutions = solveEquation(node, variable);
+      if (solutions.kind !== 'finite') throw new Error('Expected a unique linear solution.');
+      result = operation(allocate(), '=', { kind: 'symbol', id: allocate(), value: variable }, solutions.values[0]);
     }
-
-    return rewrite(before, parse(source), operation);
+    return rewrite(before, result, action);
   }
 
-  if (target.kind === 'operation' && target.op === '=') {
-    source = target.args.map(side => transformSide(side, operation)).join('=');
-  } else {
-    source = transformSide(target, operation);
-  }
-
-  const replacement = parse(source);
-  function replaceTarget(expression: Expr): Expr {
-    if (expression.id === target.id) return replacement;
-    if (expression.kind === 'operation') return { ...expression, args: expression.args.map(replaceTarget) };
-    return expression;
-  }
-
-  return rewrite(before, replaceTarget(before), operation);
+  const replacement = target.kind === 'operation' && target.op === '='
+    ? operation(allocate(), '=', ...target.args.map(side => transformSide(side, action, allocate)))
+    : transformSide(target, action, allocate);
+  return rewrite(before, replaceNodes(before, new Map([[target.id, replacement]])), action);
 }

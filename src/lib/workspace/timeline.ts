@@ -81,6 +81,25 @@ export function samplePlaybackRun(run: PlaybackRun, time: number, reducedMotion 
   return { branch, state: last?.state ?? run.beginning, progress: 1 };
 }
 
+export function samplePlayback(
+  plan: Pick<ReturnType<typeof playbackPlan>, 'runs' | 'clips'>, time: number, reducedMotion = false,
+) {
+  const samples = new Map<string, PlaybackFrame[]>();
+  const displayed = new Map<string, PlaybackFrame>();
+
+  for (const run of plan.runs) {
+    const id = run.objectId;
+    if (time < run.start && plan.clips.some(clip => clip.objectId === id && time < clipEnd(clip))) continue;
+    const frame = samplePlaybackRun(run, time, reducedMotion);
+    const branches = samples.get(id);
+    if (branches) branches.push(frame);
+    else samples.set(id, [frame]);
+    if (time >= run.start || !displayed.has(id)) displayed.set(id, frame);
+  }
+
+  return { samples, displayed };
+}
+
 export interface TimelineTrack {
   id: string;
   name: string;

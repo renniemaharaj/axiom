@@ -4,10 +4,11 @@ import { evaluateStructure } from '../src/lib/engine/mathematics/evaluation';
 import { traceRule } from '../src/lib/engine/transformations/registry';
 import { rewrite } from '../src/lib/engine/transformations/transform';
 import { deserialize } from '../src/lib/stores/storage';
+import { connectWorkspace, removeWorkspaceObjects, setSpatialBinding } from '../src/lib/workspace/connections';
 import { beginDerivation, branchOutput, legacyChange, recordStep, stepAt } from '../src/lib/workspace/derivations';
 import { workspaceScene, type ExpressionItem, type Link, type Project, type SpatialItem } from '../src/lib/workspace/project';
 import { structureOutput } from '../src/lib/workspace/signals';
-import { playbackPlan, samplePlaybackRun } from '../src/lib/workspace/timeline';
+import { playbackPlan, samplePlayback, samplePlaybackRun } from '../src/lib/workspace/timeline';
 
 function expression(id: string, source: string): ExpressionItem {
   return { id, name: id, kind: 'expression', position: { x: 0, y: 0 }, expressions: [parse(source, id)] };
@@ -206,4 +207,106 @@ describe('reactive expression signals', () => {
     expect(shapes(3).some(shape => shape.kind === 'path' && shape.id.endsWith(':parentheses'))).toBe(true);
     expect(shapes(3)).toContainEqual(expect.objectContaining({ text: 'Awaiting value for x' }));
   });
+});
+
+it('uses the browsed derivation step for both the signal and the base notation scene', () => {
+  const original = expression('total', 'x=2');
+  const revised = edit(original, 'four', 'x=4');
+  const revisedProject = project([revised]);
+  const browsed = {
+    ...revisedProject,
+    views: { total: { tile: 'total', branch: 'main', step: 'original' } },
+  };
+  const visual = read(browsed, 'total');
+  const digits = visual.scene.elements.filter(element => element.kind === 'text').map(element => element.text);
+  expect(visual.signal?.result).toMatchObject({ state: 'resolved', value: 2 });
+  expect(digits).toContain('2');
+  expect(digits).not.toContain('4');
+});
+
+it('recovers a circular dependency and propagates undefined and corrected values to all receivers', () => {
+  const cycle = expression('a', 'a=x+1');
+  const x = expression('x', 'x=2a');
+  const sum = expression('sum', 'x+a');
+  const square = expression('square', 'x^2');
+  const links = [edge('a', 'x'), edge('x', 'a'), edge('x', 'sum'), edge('a', 'sum'), edge('x', 'square')];
+
+  const workspace = project([sum, square, x, cycle], links);
+  expect(read(workspace, 'sum').signal?.result).toMatchObject({
+    state: 'unresolved', reason: 'Circular variable dependency',
+  });
+
+  const invalid = edit(cycle, 'invalid-denominator', 'a=1/0');
+  const broken = { ...workspace, items: [sum, square, x, invalid] };
+  for (const id of ['sum', 'square']) {
+    expect(read(broken, id).signal?.result).toMatchObject({ state: 'unresolved', reason: 'Division by zero' });
+  }
+
+  const fixed = edit(invalid, 'fixed-denominator', 'a=1/3');
+  const recovered = { ...workspace, items: [sum, square, x, fixed] };
+  expect(read(recovered, 'sum').signal?.result).toMatchObject({ exact: { n: 1n, d: 1n } });
+  expect(read(recovered, 'square').signal?.result).toMatchObject({ exact: { n: 4n, d: 9n } });
+  expect(read(recovered, 'a').signal?.inputs[0].state).toBe('unused');
+  expect(recovered.links).toBe(links);
+});
+
+it('allocates distinct dynamic connectors and preserves remaining links when a connection is removed', () => {
+  const a = expression('a', 'a=2');
+  const b = expression('b', 'b=3');
+  const sum = expression('sum', 'a+b');
+  let nextId = 0;
+  const allocate = () => String(++nextId);
+  const original = project([a, b, sum]);
+  const first = connectWorkspace(original, { source: 'a', target: 'sum', targetHandle: 'input:new' }, allocate);
+  const occupied = connectWorkspace(first, { source: 'b', target: 'sum', targetHandle: 'input:new' }, allocate);
+  expect(occupied).toBe(first);
+
+  const both = connectWorkspace(first, { source: 'b', target: 'sum', targetHandle: 'input:2' }, allocate);
+  expect(read(both, 'sum').signal?.result).toMatchObject({ value: 5 });
+  expect(both.links.map(link => link.targetHandle)).toEqual(['input:new', 'input:2']);
+  const disconnected = removeWorkspaceObjects(both, [], [first.links[0].id]);
+  expect(disconnected.links).toEqual([both.links[1]]);
+  expect(read(disconnected, 'sum').signal?.result).toMatchObject({ state: 'unresolved', reason: 'Missing a' });
+  expect(read(both, 'sum').signal?.result).toMatchObject({ value: 5 });
+  expect(original.links).toHaveLength(0);
+});
+
+it('updates the spatial binding and its persisted link together on rebind and deletion', () => {
+  const first = expression('first', 'y=x+1');
+  const second = expression('second', 'y=x+2');
+  const graph = spatial('graph', 'graph');
+  let nextId = 0;
+  const allocate = () => 'connection-' + ++nextId;
+  const initial = project([first, second, graph]);
+  const bound = setSpatialBinding(initial, graph, first.id, allocate);
+  expect(read(bound, 'graph').scene.elements).toContainEqual(expect.objectContaining({ text: '(2, 3)' }));
+  const rebound = connectWorkspace(bound, { source: second.id, target: graph.id, sourceHandle: branchOutput('main') }, allocate);
+  expect(rebound.links).toHaveLength(1);
+  expect(rebound.links[0]).toMatchObject({ source: second.id, target: graph.id, binding: true, followView: true });
+  const saved = deserialize(JSON.stringify(rebound));
+  expect(read(saved, 'graph').scene.elements).toContainEqual(expect.objectContaining({ text: '(2, 4)' }));
+
+  const disconnected = removeWorkspaceObjects(saved, [second.id], []);
+  expect(disconnected.links).toHaveLength(0);
+  expect(disconnected.items.find(item => item.id === graph.id)).toMatchObject({ spec: { expressionId: undefined } });
+  expect(read(disconnected, 'graph').scene.elements.some(element => element.id === 'curve')).toBe(false);
+});
+
+it('times dependent runs and samples the selected branch without rewriting saved state', () => {
+  const source = edit(edit(expression('a', 'a=2'), 'four', 'a=4'), 'six', 'a=6', 'original');
+  const target = edit(expression('sink', 'a+1'), 'squared', 'a^2');
+  const workspace = project([target, source], [edge('a', 'sink')]);
+  const plan = playbackPlan(workspace, { mode: 'sequential', duration: 1 });
+  const [main, fork, dependent] = plan.runs;
+  expect([main.branch.id, fork.branch.id, dependent.objectId]).toEqual(['main', 'six', 'sink']);
+  expect(fork.start).toBe(main.end);
+  expect(dependent.start).toBe(fork.end);
+
+  const navigation = samplePlayback(plan, fork.start + 0.1);
+  expect(navigation.displayed.get('a')).toMatchObject({ branch: 'six', state: { id: 'original' }, navigation: true });
+  expect(navigation.samples.get('a')?.map(frame => frame.branch)).toEqual(['main', 'six']);
+  const finished = samplePlayback(plan, plan.duration);
+  expect(finished.displayed.get('sink')?.state.id).toBe('squared');
+  expect(source.derivation?.head).toBe('six');
+  expect(format(source.expressions[0])).toBe('a=6');
 });

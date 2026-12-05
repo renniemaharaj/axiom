@@ -1,4 +1,4 @@
-import { exact, ungroup, type Expr } from '../mathematics/expression';
+import { exact, parse, tryExact, ungroup, type Expr } from '../mathematics/expression';
 import { multiplicativeScope, pendingShift } from '../mathematics/pending-shift';
 import { one, Rational } from '../mathematics/rational';
 import { indexExpression, product } from '../mathematics/structure';
@@ -38,7 +38,7 @@ export function numericFactor(node: Expr): Rational | undefined {
   if (value.kind === 'number') return exact(value);
   if (value.kind !== 'operation') return;
   if (value.op === 'neg' && numericFactor(value.args[0])) return exact(value);
-  if (value.op === '/' && value.args.every(arg => ungroup(arg).kind === 'number')) return exact(value);
+  if (value.op === '/' && value.args.every(arg => ungroup(arg).kind === 'number')) return tryExact(value);
 }
 
 export function factorPairs(root: Expr, selected: string): Expr[] {
@@ -95,10 +95,30 @@ function features(value: Rational) {
   };
 }
 
+export function exactAmount(source: string): Rational | undefined {
+  const text = source.trim();
+  if (!text || text.length > 140) return;
+  return exact(parse(text));
+}
+
+export function scaleFactors(a: Rational, b: Rational, scale: Rational) {
+  return { left: a.multiply(scale), right: b.divide(scale) };
+}
+
+export function describeNormalization(first: Expr, second: Expr, source: string) {
+  try {
+    const left = numericFactor(first);
+    const right = numericFactor(second);
+    const scale = exactAmount(source);
+    if (left && right && scale?.n) return scoreNormalization(left, right, scale);
+  } catch {
+    return;
+  }
+}
+
 export function scoreNormalization(a: Rational, b: Rational, scale: Rational, settings = normalizationDefaults) {
   if (!scale.n) throw new RangeError('Normalization requires a nonzero scale.');
-  const left = a.multiply(scale);
-  const right = b.divide(scale);
+  const { left, right } = scaleFactors(a, b, scale);
   const previous = [a, b].map(features);
   const next = [left, right].map(features);
   const delta = (key: keyof ReturnType<typeof features>) =>

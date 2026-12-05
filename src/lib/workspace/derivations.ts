@@ -1,6 +1,6 @@
-import { format, isRelation, parse, ungroup, walk, type Expr } from '../engine/mathematics/expression';
-import { conditionExpression } from '../engine/mathematics/semantics';
-import { copyTree, freshIdentities, replaceNodes } from '../engine/mathematics/structure';
+import { format, isRelation, ungroup, type Expr } from '../engine/mathematics/expression';
+import { mapConditions, mergeConditions } from '../engine/mathematics/constraints';
+import { indexExpression, substituteSymbols } from '../engine/mathematics/structure';
 import type { MathematicalChange } from '../engine/transformations/registry';
 import type { Transformation } from '../engine/transformations/transform';
 
@@ -69,21 +69,15 @@ export function stepPath(derivation: Derivation, tip = derivation.head): Derivat
 function updateConditions(previous: string[], change: MathematicalChange): string[] {
   const request = change.request;
   let conditions = previous;
-  if (request?.rule === 'substitute' && request.argument) {
-    const selected = walk(change.before).find(node => node.id === request.source);
-    if (selected?.kind === 'symbol') {
-      const replacement = parse(request.argument);
-      conditions = previous.map(condition => {
-        const guard = conditionExpression(condition);
-        if (!guard) return condition;
-        const allocate = freshIdentities(guard, 'domain');
-        const substitutions = walk(guard).flatMap(node => node.kind === 'symbol' && node.value === selected.value
-          ? [[node.id, copyTree(replacement, allocate)] as const] : []);
-        return format(replaceNodes(guard, new Map(substitutions))) + ' ≠ 0';
-      });
+  if (request?.rule === 'substitute') {
+    const selected = indexExpression(change.before).get(request.source)?.node;
+    const replacement = indexExpression(change.after).get(request.source)?.node;
+    if (selected?.kind === 'symbol' && replacement) {
+      const substitutions = new Map([[selected.value, replacement]]);
+      conditions = mapConditions(previous, guard => substituteSymbols(guard, substitutions));
     }
   }
-  return [...new Set([...conditions, ...change.conditions])];
+  return mergeConditions(conditions, change.conditions);
 }
 
 export const mainBranch = 'main';
