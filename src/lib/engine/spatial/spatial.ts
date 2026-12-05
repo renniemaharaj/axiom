@@ -1,9 +1,10 @@
-import { exact, numeric, parse, ungroup, walk, type Expr } from '../mathematics/expression';
-import { coefficients } from '../mathematics/polynomial';
+import { exact, parse, ungroup, type Expr } from '../mathematics/expression';
 import { verify } from '../transformations/transform';
 import type { Point, Primitive, Scene, Tone } from '../scene/model';
 
-import { conditionExpression, violatesConditions } from '../mathematics/semantics';
+import { violatesConditions } from '../mathematics/semantics';
+import { emptyScope, evaluateStructure, graphSampler, spatialBindingExpression, withParameters, type EvaluationScope } from '../mathematics/evaluation';
+import { arithmeticScene } from './arithmetic';
 
 export interface SpatialSpec {
   kind: string;
@@ -12,7 +13,7 @@ export interface SpatialSpec {
   parameters: Record<string, number>;
 }
 
-export type SpatialBuilder = (parameters: Record<string, number>, expression?: Expr, conditions?: string[]) => Scene;
+export type SpatialBuilder = (parameters: Record<string, number>, expression?: Expr, conditions?: string[], scope?: EvaluationScope) => Scene;
 const builders = new Map<string, SpatialBuilder>();
 
 export function registerSpatial(kind: string, build: SpatialBuilder): void {
@@ -20,12 +21,12 @@ export function registerSpatial(kind: string, build: SpatialBuilder): void {
   builders.set(kind, build);
 }
 
-export function spatialScene(spec: SpatialSpec, expression?: Expr, conditions?: string[]): Scene {
+export function spatialScene(spec: SpatialSpec, expression?: Expr, conditions?: string[], scope?: EvaluationScope): Scene {
   const build = builders.get(spec.kind);
   if (!build) throw new Error(`Unknown spatial representation ${spec.kind}`);
-  if (conditions && violatesConditions(conditions)) throw new Error('Undefined under the recorded conditions.');
+  if (!scope && conditions && violatesConditions(conditions)) throw new Error('Undefined under the recorded conditions.');
   const parameters = spec.followWrittenDenominator === false ? { ...spec.parameters, writtenDenominator: 0 } : spec.parameters;
-  return build(parameters, expression, conditions);
+  return build(parameters, expression, conditions, scope);
 }
 
 function line(id: string, x: number, y: number, x2: number, y2: number, tone: Tone = 'axis', dashed = false): Primitive {
@@ -36,17 +37,10 @@ function label(id: string, text: string, x: number, y: number, tone: Tone = 'mut
   return { id, kind: 'text', x, y, text, tone, size: 12, anchor, family: 'ui' };
 }
 
-export function spatialBindingExpression(expression: Expr): Expr {
-  const node = ungroup(expression);
-  if (node.kind !== 'operation' || node.op !== '=') return node;
-
-  const [left, right] = node.args;
-  if (left.kind === 'symbol' && left.value !== 'x') return right;
-  return { ...node, op: '-' };
-}
-
-function valueOf(expression: Expr | undefined, values: Record<string, number> = {}): number {
-  return expression ? numeric(spatialBindingExpression(expression), values) : NaN;
+function valueOf(expression: Expr | undefined, values: Record<string, number> = {}, scope = emptyScope, conditions?: string[]): number {
+  if (!expression) return NaN;
+  const result = evaluateStructure(expression, withParameters(scope, values), conditions).result;
+  return result.state === 'resolved' ? result.value : NaN;
 }
 
 const decimal = (value: number) => String(Number(value.toFixed(6)));
@@ -54,23 +48,23 @@ const positive = (value: number | undefined, fallback: number) => {
   return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
 };
 
-export function rectangleDimensions(parameters: Record<string, number>, expression?: Expr): { base: number; height: number; area: number } {
+export function rectangleDimensions(parameters: Record<string, number>, expression?: Expr, scope?: EvaluationScope, conditions?: string[]): { base: number; height: number; area: number } {
   const b = positive(parameters.b, 8);
   const h = positive(parameters.h, 6);
-  const desired = valueOf(expression, { b, h });
+  const desired = expression && valueOf(spatialBindingExpression(expression), { b, h }, scope, conditions);
   const scale = parameters.scale ?? 1;
-  if (Number.isFinite(desired) && desired < 0) throw new Error('A rectangle requires a nonnegative area.');
+  if (desired !== undefined && Number.isFinite(desired) && desired < 0) throw new Error('A rectangle requires a nonnegative area.');
   if (expression && !Number.isFinite(desired)) throw new Error('The bound area must evaluate using b and h.');
 
-  const area = Number.isFinite(desired) ? desired : b * h;
+  const area = desired !== undefined && Number.isFinite(desired) ? desired : b * h;
   const ratio = Math.sqrt(area / (b * h)) * scale;
   return { base: b * ratio, height: h * ratio, area: area * scale ** 2 };
 }
 
-function rectangle(parameters: Record<string, number>, expression?: Expr): Scene {
+function rectangle(parameters: Record<string, number>, expression?: Expr, conditions?: string[], scope?: EvaluationScope): Scene {
   const b = positive(parameters.b, 8);
   const h = positive(parameters.h, 6);
-  const { base, height, area } = rectangleDimensions(parameters, expression);
+  const { base, height, area } = rectangleDimensions(parameters, expression, scope, conditions);
   const unit = Math.min(182 / Math.max(base, b), 111 / Math.max(height, h));
   const heightText = `h = ${decimal(height)}`;
   const baseText = `b = ${decimal(base)}`;
@@ -105,66 +99,42 @@ function rectangle(parameters: Record<string, number>, expression?: Expr): Scene
   return { width: sceneWidth, height: 174, elements };
 }
 
-function quadraticVertex(curve: Expr, min: number, max: number): number | undefined {
-  try {
-    const [, linear, quadratic] = coefficients(curve, 'x');
-    if (!quadratic.n) return;
-
-    const x = -linear.toNumber() / (2 * quadratic.toNumber());
-    if (x < min || x > max) return;
-
-    const y = numeric(curve, { x });
-    if (Number.isFinite(y) && Math.abs(y) <= 1e6) return y;
-  } catch {
-    // Other graphable expressions use the default vertical range.
-  }
-}
-
 interface GraphProjection {
   bottom: number;
   top: number;
   samples?: number[];
   markerValue?: number;
+  missing?: string;
 }
 
-function graphProjection(parameters: Record<string, number>, expression?: Expr, conditions: string[] = []): GraphProjection {
+function graphProjection(parameters: Record<string, number>, expression?: Expr, conditions: string[] = [], scope = emptyScope): GraphProjection {
   const min = parameters.xMin ?? -2;
   const max = Math.max(min + 1, parameters.xMax ?? 6);
-  const curve = expression ? spatialBindingExpression(expression) : undefined;
-  const vertex = curve ? quadraticVertex(curve, min, max) : undefined;
+  const graph = expression && graphSampler(expression, conditions, scope, parameters);
+  const vertex = graph && 'vertex' in graph ? graph.vertex?.(min, max) : undefined;
   const bottom = parameters.yMin ?? Math.min(-3, Math.floor((vertex ?? 0) - 1));
   const top = Math.max(bottom + 1, parameters.yMax ?? Math.max(6, Math.ceil((vertex ?? 0) + 1)));
-  if (!curve) return { bottom, top };
+  if (!graph) return { bottom, top };
 
-  const variables = walk(curve).flatMap(part => part.kind === 'symbol' ? [part.value] : []);
-  const values = { ...Object.fromEntries(variables.map(name => [name, 1])), ...parameters };
-  const guards = conditions.flatMap(condition => {
-    const guard = conditionExpression(condition);
-    return guard ? [guard] : [];
-  });
-  const sample = (x: number) => {
-    const environment = { ...values, x };
-    if (guards.some(guard => numeric(guard, environment) === 0)) return NaN;
-    return numeric(curve, environment);
-  };
+  const { sample, missing } = graph;
   return {
-    bottom, top,
+    bottom, top, missing,
     samples: Array.from({ length: 161 }, (_, index) => sample(min + (max - min) * index / 160)),
     markerValue: sample(parameters.marker ?? 2),
   };
 }
 
-function graph(parameters: Record<string, number>, expression?: Expr, conditions: string[] = []): Scene {
-  return renderGraph(parameters, graphProjection(parameters, expression, conditions));
+function graph(parameters: Record<string, number>, expression?: Expr, conditions: string[] = [], scope?: EvaluationScope): Scene {
+  return renderGraph(parameters, graphProjection(parameters, expression, conditions, scope));
 }
 
 export function planGraphTransition(
   spec: SpatialSpec,
-  before: { expression?: Expr; domain: string[] },
-  after: { expression?: Expr; domain: string[] },
+  before: { expression?: Expr; domain: string[]; scope?: EvaluationScope },
+  after: { expression?: Expr; domain: string[]; scope?: EvaluationScope },
 ): (progress: number) => Scene {
-  const from = graphProjection(spec.parameters, before.expression, before.domain);
-  const to = graphProjection(spec.parameters, after.expression, after.domain);
+  const from = graphProjection(spec.parameters, before.expression, before.domain, before.scope);
+  const to = graphProjection(spec.parameters, after.expression, after.domain, after.scope);
   return progress => {
     const blend = (a: number, b: number) => Number.isFinite(a) && Number.isFinite(b)
       ? a + (b - a) * progress : progress < 0.5 ? a : b;
@@ -175,6 +145,7 @@ export function planGraphTransition(
       bottom: blend(from.bottom, to.bottom),
       top: blend(from.top, to.top),
       samples,
+      missing: progress < 0.5 ? from.missing : to.missing,
       markerValue: blend(from.markerValue ?? NaN, to.markerValue ?? NaN),
     });
   };
@@ -183,7 +154,7 @@ export function planGraphTransition(
 function renderGraph(parameters: Record<string, number>, projection: GraphProjection): Scene {
   const min = parameters.xMin ?? -2;
   const max = Math.max(min + 1, parameters.xMax ?? 6);
-  const { bottom, top, samples, markerValue } = projection;
+  const { bottom, top, samples, markerValue, missing } = projection;
   const width = 336;
   const height = 252;
   const margin = 22;
@@ -213,7 +184,8 @@ function renderGraph(parameters: Record<string, number>, projection: GraphProjec
     label('axis-label-x', 'x', width - 9, axisY - 7),
     label('axis-label-y', 'y', axisX + 11, margin - 8),
   );
-  if (!samples) return { width, height, elements };
+  if (missing) elements.push(label('missing-variable', missing, width / 2, 16));
+  if (!samples || missing) return { width, height, elements };
 
   const points: (Point | null)[] = [];
   let previous: number | undefined;
@@ -260,15 +232,14 @@ export function writtenDenominator(expression: Expr): bigint | undefined {
 }
 
 function fractions(circle: boolean): SpatialBuilder {
-  return (parameters, expression) => {
+  return (parameters, expression, conditions, scope) => {
     if (!expression) throw new Error('A fraction representation requires a finite numeric value.');
     const node = ungroup(expression);
     const fraction = node.kind === 'operation' && node.op === '=' && node.args[0].kind === 'symbol'
       ? ungroup(node.args[1]) : node;
-    const rational = exact(fraction);
-    const approximate = rational?.toNumber();
-    const value = approximate !== undefined && Number.isFinite(approximate) ? approximate : numeric(fraction);
-    if (!Number.isFinite(value)) throw new Error('A fraction representation requires a finite numeric value.');
+    const result = evaluateStructure(expression, scope, conditions).result;
+    if (result.state !== 'resolved') throw new Error('A fraction representation requires a finite numeric value.');
+    const { exact: rational, value } = result;
     if (rational ? rational.n < 0n || rational.n > rational.d : value < 0 || value > 1) {
       throw new Error('Fraction bars and circles represent values from 0 to 1.');
     }
@@ -327,13 +298,14 @@ function fractions(circle: boolean): SpatialBuilder {
 }
 
 registerSpatial('rectangle', rectangle);
-registerSpatial('square', (parameters, expression) => rectangle({ ...parameters, h: parameters.b ?? 8 }, expression));
+registerSpatial('square', (parameters, expression, conditions, scope) =>
+  rectangle({ ...parameters, h: parameters.b ?? 8 }, expression, conditions, scope));
 registerSpatial('graph', graph);
 registerSpatial('plane', graph);
 registerSpatial('fraction-bar', fractions(false));
 registerSpatial('fraction-circle', fractions(true));
-registerSpatial('circle', (parameters, expression) => {
-  const area = valueOf(expression);
+registerSpatial('circle', (parameters, expression, conditions, scope) => {
+  const area = valueOf(expression, {}, scope, conditions);
   if (expression && (!Number.isFinite(area) || area < 0)) throw new Error('The bound circle area must be nonnegative and finite.');
   const radius = Number.isFinite(area) ? Math.sqrt(area / Math.PI) : positive(parameters.radius, 4);
   const pixels = Math.min(radius * 14, 62);
@@ -344,8 +316,8 @@ registerSpatial('circle', (parameters, expression) => {
   ] };
 });
 
-registerSpatial('number-line', (parameters, expression) => {
-  const value = valueOf(expression);
+registerSpatial('number-line', (parameters, expression, conditions, scope) => {
+  const value = valueOf(expression, {}, scope, conditions);
   if (!Number.isFinite(value)) throw new Error('A number line requires a finite numeric value.');
   const extent = Math.max(5, Math.ceil(Math.abs(value)));
   const x = (n: number) => 140 + 112 * n / extent;
@@ -359,30 +331,19 @@ registerSpatial('number-line', (parameters, expression) => {
   return { width: 280, height: 96, elements };
 });
 
-registerSpatial('blocks', (parameters, expression) => {
-  const value = valueOf(expression);
-  if (!Number.isFinite(value)) throw new Error('Blocks require a finite numeric value.');
-  const shown = Math.min(40, Math.abs(value));
-  const elements: Primitive[] = [];
-
-  for (let i = 0; i < Math.ceil(shown); i++) {
-    elements.push({
-      id: `block-${i}`, kind: 'rect', x: 24 + (i % 10) * 24, y: 15 + Math.floor(i / 10) * 24,
-      width: 19 * Math.min(1, shown - i), height: 19, tone: value < 0 ? 'region-alt' : 'region', strokeTone: 'accent', radius: 2,
-    });
-  }
-  elements.push(label('count', Math.abs(value) > 40 ? `${decimal(value)} (first 40 shown)` : decimal(value), 140, 130));
-  return { width: 280, height: 143, elements };
+registerSpatial('blocks', (_parameters, expression, conditions, scope) => {
+  const inputs = expression ? [{ result: evaluateStructure(expression, scope, conditions).result, trees: [], structural: false }] : [];
+  return arithmeticScene(inputs);
 });
 
 const areaPattern = parse('(a+b)^2', 'algebra-area-pattern');
 
-registerSpatial('algebra-area', (parameters, expression) => {
+registerSpatial('algebra-area', (parameters, expression, conditions, scope) => {
   if (expression && verify(areaPattern, expression).status !== 'valid') {
     throw new Error('This area model represents (a + b)² and equivalent expressions.');
   }
-  const a = positive(parameters.a, 3);
-  const b = positive(parameters.b, 2);
+  const a = positive(scope?.values.get('a')?.value ?? parameters.a, 3);
+  const b = positive(scope?.values.get('b')?.value ?? parameters.b, 2);
   const body = expression && ungroup(expression);
   const expanded = !body || body.kind !== 'operation' || body.op !== '^';
   const sizes = [146 * a / (a + b), 146 * b / (a + b)];
@@ -408,6 +369,6 @@ registerSpatial('algebra-area', (parameters, expression) => {
 
   elements.push(label('a', `a = ${a}`, 70 + sizes[0] / 2, 24));
   elements.push(label('b', `b = ${b}`, 70 + sizes[0] + sizes[1] / 2, 24));
-  elements.push(label('total', `(a + b)² = ${decimal(expression ? numeric(expression, { a, b }) : (a + b) ** 2)}`, 143, 199));
+  elements.push(label('total', `(a + b)² = ${decimal(expression ? valueOf(expression, { a, b }, scope, conditions) : (a + b) ** 2)}`, 143, 199));
   return { width: 280, height: 211, elements };
 });

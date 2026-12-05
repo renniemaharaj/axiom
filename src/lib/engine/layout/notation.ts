@@ -230,6 +230,11 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
   return priority < minimum ? group(box) : box;
 }
 
+export function layoutInlineNotation(expression: Expr, size = 36): Scene {
+  const { width, height, elements } = measure(expression, size);
+  return { width, height, elements: elements.filter(element => element.kind !== 'rect' || element.strokeTone) };
+}
+
 export function layoutNotation(expressions: Expr[], size = 36, offsets: Record<string, Point> = {}): Scene {
   const boxes = expressions.map(expression => measure(expression, size));
   const width = Math.max(0, ...boxes.map(box => box.width));

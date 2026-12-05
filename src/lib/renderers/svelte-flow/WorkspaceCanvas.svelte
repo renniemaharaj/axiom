@@ -4,6 +4,7 @@
   import type { Point } from '../../engine/scene/model';
   import type { PlaybackFocus } from '../../workspace/timeline';
   import { branchColor, branchOutput, mainBranch, solutionBranches } from '../../workspace/derivations';
+  import { inputHandle, vacantInput, componentPrefix } from '../../workspace/signals';
   import type { Link, VisualItem } from '../../workspace/project';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
   import MathNode from './MathNode.svelte';
@@ -11,7 +12,7 @@
   import { minimumZoom, symbolSelection, type MathFlowNode } from './types';
 
   let { visuals, links, focused, symbol, dark, fitRequest, centerRequest, playbackFocus, presenting, onEdit,
-    onFocus, onSymbol, onMove, onConnect, onDelete, onMathAction, onInspectSubstitution, onApplySubstitution, onBrowseStep, onActivateBranch, onRenameBranch, onPinState, explanations, onResizeMath }: {
+    onFocus, onSymbol, onMove, onConnect, onDelete, onMathAction, onInspectSubstitution, onApplySubstitution, onBrowseStep, onActivateBranch, onRenameBranch, onPinState, explanations, onResizeMath, onToggleStructure }: {
     visuals: VisualItem[];
     links: Link[];
     focused: string[];
@@ -35,6 +36,7 @@
     onRenameBranch: MathInteraction['rename'];
     onPinState: MathInteraction['pin'];
     explanations: boolean;
+    onToggleStructure: MathInteraction['toggleStructure'];
     onResizeMath: MathInteraction['resize'];
   } = $props();
 
@@ -51,6 +53,7 @@
     activate: (...args) => onActivateBranch(...args),
     rename: (...args) => onRenameBranch(...args),
     pin: (...args) => onPinState(...args),
+    toggleStructure: (...args) => onToggleStructure(...args),
     resize: (...args) => onResizeMath(...args),
   });
   const nodeTypes = { math: MathNode };
@@ -63,7 +66,7 @@
       const current = previous.get(item.id);
       const selected = focused.includes(item.id);
 
-      const dimensions = item.kind === 'expression' ? item.dimensions : undefined;
+      const dimensions = item.dimensions;
       return {
         ...current,
         width: dimensions?.width, height: dimensions?.height,
@@ -87,9 +90,16 @@
       const branch = branches.find(branch => branchOutput(branch.id) === handle || branch.id === pin?.branch);
       const active = focused.includes(link.source) && 'branch:' + visual?.mathSelection?.branch === handle;
       const playing = visual?.playingBranches?.includes(branch?.id ?? mainBranch) ?? false;
-      const color = branch ? branchColor(branch.color) : link.binding ? 'var(--edge-bound)' : 'var(--accent)';
+      const target = visuals.find(visual => visual.item.id === link.target);
+      const port = target?.inputs?.find(port => port.id === link.id);
+      const unavailable = visual?.components?.some(port => port.handle === handle && !port.node);
+      let color = branch ? branchColor(branch.color) : link.binding ? 'var(--edge-bound)' : 'var(--accent)';
+      if (unavailable || port?.state === 'unused' || port?.state === 'conflicting') color = 'var(--scene-negative)';
+      else if (port?.state === 'unresolved') color = 'var(--warning)';
+      else if (port?.state === 'incompatible') color = 'var(--scene-axis)';
+      const targetHandle = target?.item.kind === 'expression' || port ? inputHandle(link) : undefined;
       return {
-        ...link, sourceHandle: handle, type: 'smoothstep', animated: playing,
+        ...link, sourceHandle: handle, targetHandle, type: 'smoothstep', animated: playing,
         style: `stroke: ${color}; stroke-width: ${active || playing ? 2.5 : 1.5}; ${link.binding ? 'stroke-dasharray: 4 4' : ''}`,
       };
     });
@@ -126,6 +136,13 @@
   onnodedragstop={finishDrag}
   onselectiondragstart={() => moving = true}
   onselectiondragstop={finishDrag}
+  isValidConnection={(connection) => {
+    if (connection.source === connection.target) return false;
+    const target = visuals.find(visual => visual.item.id === connection.target)?.item;
+    if (!target) return false;
+    if (target.kind === 'expression') return connection.targetHandle === vacantInput(target);
+    return target.spec.kind === 'blocks' || !connection.sourceHandle?.startsWith(componentPrefix);
+  }}
   onconnect={onConnect}
   ondelete={({ nodes: removed, edges: disconnected }) => onDelete(removed.map(node => node.id), disconnected.map(edge => edge.id))}
 >

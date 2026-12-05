@@ -8,8 +8,12 @@
   } from 'lucide-svelte';
   import IconButton from './lib/components/IconButton.svelte';
   import Timeline from './lib/components/Timeline.svelte';
+  import SvgScene from './lib/renderers/svelte-flow/SvgScene.svelte';
+  import { layoutInlineNotation } from './lib/engine/layout/notation';
   import WorkspaceCanvas from './lib/renderers/svelte-flow/WorkspaceCanvas.svelte';
   import { format, isRelation, parse, ungroup, walk } from './lib/engine/mathematics/expression';
+  import { evaluationLabel, manualQuantity } from './lib/engine/mathematics/evaluation';
+  import { componentPrefix, isStructuralOutput, vacantInput } from './lib/workspace/signals';
   import { semanticLabel } from './lib/engine/mathematics/semantics';
   import { beginDerivation, branchColor, branchOf, branchOutput, legacyChange, mainBranch, projectionAnchor, recordStep, solutionBranches, stepAt, stepPath, type DerivationStep } from './lib/workspace/derivations';
   import { actionsFor, previewRule, traceRule, type RuleRequest } from './lib/engine/transformations/registry';
@@ -17,7 +21,7 @@
   import { rewrite } from './lib/engine/transformations/transform';
   import { deserialize, openLocal, saveLocal } from './lib/stores/storage';
   import {
-    demoProject, derivationScene, navigationScene, selectedExpression, sourceText, workspaceScene,
+    arithmeticConnectionLabel, demoProject, derivationScene, navigationScene, selectedExpression, sourceText, workspaceScene,
     type ExpressionItem, type Project, type SpatialItem, type VisualItem, type WorkspaceItem,
   } from './lib/workspace/project';
   import { expressionCharacter, keypadCharacter } from './lib/workspace/keyboard';
@@ -55,7 +59,9 @@
   let redoStack = $state.raw<Project[]>([]);
   let selection = $state<string[]>(startup.project.items.length ? [startup.project.items[0].id] : []);
   let symbol = $state<string>();
-  let views = $state.raw<Record<string, MathSelection>>({});
+  let views = $state.raw<Record<string, MathSelection>>(startup.project.views ?? {});
+  let invalidDrafts = $state.raw<ReadonlyMap<string, string>>(new Map());
+  const invalidSources = $derived(new Set(invalidDrafts.keys()));
   let commitAnimation = $state.raw<{ tile: string; step: string; trace: NonNullable<VisualItem['committedTrace']> }>();
   let mode = $state<PlaybackMode>('active');
   let scope = $state<PlaybackScope>('workspace');
@@ -63,7 +69,7 @@
   let participants = $state.raw<Record<string, string[]>>({});
   let speed = $state(1);
   let explanations = $state(true);
-  let previewing = $state(!startup.loaded && startup.project.clips.length > 0);
+  let previewing = $state(startup.project.previewTime !== undefined || !startup.loaded && startup.project.clips.length > 0);
   let dark = $state(localStorage.getItem('axiom.theme') === 'dark');
   const compact = window.matchMedia('(max-width: 590px)').matches;
   let leftOpen = $state(!compact);
@@ -71,7 +77,7 @@
   let timelineClosed = $state(false);
   let showShapes = $state(false);
   let showFiles = $state(false);
-  let time = $state(startup.loaded ? playbackPlan(startup.project).duration : 1.5);
+  let time = $state(startup.project.previewTime ?? (startup.loaded ? playbackPlan(startup.project).duration : 1.5));
   let playing = $state(false);
   let direction: 1 | -1 = 1;
   let playbackRun = 0;
@@ -136,7 +142,8 @@
         if (time >= run.start || !expressionFrames.has(run.objectId)) expressionFrames.set(run.objectId, frame);
       }
     }
-    const base = workspaceScene(project, time, plan.clips, previewing && time < legacyEnd ? 'timeline' : 'committed', samples);
+    const base = workspaceScene(project, time, plan.clips, previewing && time < legacyEnd ? 'timeline' : 'committed',
+      samples, selections, expressionFrames, invalidSources);
     return base.map(visual => {
       const item = visual.item;
       if (item.kind !== 'expression') return visual;
@@ -188,19 +195,28 @@
   const expressionItems = $derived(project.items.filter((item): item is ExpressionItem => item.kind === 'expression'));
 
   $effect(() => {
-    draft = selectedExpressions?.map(line => format(line)).join('\n') ?? '';
-    dirty = false;
+    const rejected = selection[0] && invalidDrafts.get(selection[0]);
+    draft = rejected ?? selectedExpressions?.map(line => format(line)).join('\n') ?? '';
+    dirty = rejected !== undefined;
   });
 
   onDestroy(stop);
+
+  function clearInvalidDraft(id: string) {
+    if (invalidDrafts.has(id)) invalidDrafts = new Map([...invalidDrafts].filter(([tile]) => tile !== id));
+  }
 
   function newId(): string {
     return crypto.randomUUID();
   }
 
-  function persist() {
+  function workspaceSnapshot(): Project {
+    return { ...project, views: { ...selections }, previewTime: previewing ? time : undefined };
+  }
+
+  function persist(snapshot = project) {
     try {
-      saveLocal(project);
+      saveLocal(snapshot);
       savedStatus = 'Saved locally';
     } catch {
       notify('Browser storage is unavailable. Export this workspace to keep a copy.', 'error');
@@ -220,7 +236,8 @@
     }
     undoStack = [...undoStack.slice(-79), project];
     redoStack = [];
-    project = next;
+    const remembered = Object.fromEntries(Object.entries(views).filter(([id]) => next.items.some(item => item.id === id)));
+    project = { ...next, views: Object.keys(remembered).length ? remembered : undefined, previewTime: undefined };
     const end = duration;
     if (goToEnd || time > end) time = end;
     selection = selection.filter(id => next.items.some(item => item.id === id));
@@ -237,7 +254,8 @@
     symbol = undefined;
     stop();
     commitAnimation = undefined;
-    views = {};
+    views = project.views ?? {};
+    invalidDrafts = new Map();
     time = duration;
     persist();
     notify('Change undone.');
@@ -253,7 +271,8 @@
     symbol = undefined;
     stop();
     commitAnimation = undefined;
-    views = {};
+    views = project.views ?? {};
+    invalidDrafts = new Map();
     time = duration;
     persist();
     notify('Change restored.');
@@ -543,8 +562,8 @@
   }
 
   function resizeMath(id: string, width: number, height: number) {
-    const item = expressionItems.find(candidate => candidate.id === id);
-    if (!item) return;
+    const item = project.items.find(candidate => candidate.id === id);
+    if (!item || !Number.isFinite(width) || !Number.isFinite(height)) return;
     const dimensions = {
       width: Math.max(170, Math.min(1600, Math.round(width))),
       height: Math.max(125, Math.min(1200, Math.round(height))),
@@ -553,6 +572,34 @@
     commit({
       ...project, items: project.items.map(current => current.id === id ? { ...item, dimensions } : current),
     });
+  }
+
+  function toggleStructure(id: string) {
+    commit({
+      ...project,
+      items: project.items.map(item => item.id === id && item.kind === 'expression'
+        ? { ...item, structureExpanded: !item.structureExpanded } : item),
+    }, { preservePlayback: true });
+  }
+
+  function assignVariable(id: string, name: string, input: HTMLInputElement) {
+    const item = expressionItems.find(candidate => candidate.id === id);
+    if (!item) return;
+    const text = input.value.trim();
+    const previous = item.manualBindings?.[name];
+    if (text === (previous ?? '')) return;
+
+    try {
+      if (text && !manualQuantity(text)) throw new Error('Enter a finite numerical value.');
+      const manualBindings = { ...item.manualBindings };
+      if (text) manualBindings[name] = text;
+      else delete manualBindings[name];
+      commit({ ...project, items: project.items.map(current => current.id === id ? { ...item, manualBindings } : current) });
+      notice = '';
+    } catch (error) {
+      input.value = previous ?? '';
+      notify(error instanceof Error ? error.message : 'Enter a finite numerical value.', 'error');
+    }
   }
 
   function setFocus(ids: string[]) {
@@ -642,6 +689,7 @@
       if (!lines.length || lines.length > 16) throw new Error('Enter between 1 and 16 lines of mathematics.');
       const nextLines = lines.map(line => parse(line, newId()));
       const original = selectedMath;
+      clearInvalidDraft(original.id);
       const beforeLines = selectedExpressions ?? original.expressions;
       if (!original.pendingEntry && nextLines.length !== beforeLines.length) {
         const revised = nextLines.map((line, index) => {
@@ -684,6 +732,7 @@
 
       commitStep(original, selectedStep?.id ?? 'original', changes);
     } catch (error) {
+      invalidDrafts = new Map([...invalidDrafts, [selectedMath.id, draft]]);
       notify(error instanceof Error ? error.message : 'The expression could not be parsed.', 'error');
     }
   }
@@ -786,10 +835,10 @@
     commit({ ...project, items: project.items.map(current => current.id === item.id ? { ...item, spec } : current) });
   }
 
-  function setBinding(item: SpatialItem, expressionId: string, sourceHandle?: string) {
-    const existing = project.links.find(link => link.source === expressionId && link.target === item.id);
+  function setBinding(item: SpatialItem, expressionId: string, sourceHandle?: string, followView?: boolean) {
+    const existing = project.links.find(link => link.binding && link.source === expressionId && link.target === item.id);
     const links = project.links.filter(link => link.id !== existing?.id && !(link.binding && link.target === item.id));
-    if (expressionId) links.push({ id: existing?.id ?? newId(), source: expressionId, target: item.id, binding: true, sourceHandle });
+    if (expressionId) links.push({ id: existing?.id ?? newId(), source: expressionId, target: item.id, binding: true, sourceHandle, followView });
     commit({
       ...project,
       links,
@@ -851,29 +900,53 @@
       }
       return item;
     });
-    commit({ ...project, items, links, clips: project.clips.filter(clip => !ids.includes(clip.objectId)) });
+    views = Object.fromEntries(Object.entries(views).filter(([id]) => !ids.includes(id)));
+    if (ids.length) invalidDrafts = new Map([...invalidDrafts].filter(([id]) => !ids.includes(id)));
+    const transitions = Object.fromEntries(Object.entries(project.transitions ?? {}).filter(([id]) => !ids.includes(id)));
+    commit({ ...project, items, links, transitions, clips: project.clips.filter(clip => !ids.includes(clip.objectId)) });
   }
 
-  function connect(connection: { source: string; target: string; sourceHandle?: string | null }) {
+  function connect(connection: { source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null }) {
     const { source, target } = connection;
     if (source === target) return;
-    const expression = project.items.find(item => item.id === source);
+    const origin = project.items.find(item => item.id === source);
     const destination = project.items.find(item => item.id === target);
-    if (expression?.kind === 'expression' && destination?.kind === 'spatial') {
+    if (!origin || !destination) return;
+
+    const sourceHandle = connection.sourceHandle ?? undefined;
+    const followView = sourceHandle === branchOutput(mainBranch) || undefined;
+    const available = vacantInput(destination);
+    const blocks = destination.kind === 'spatial' && destination.spec.kind === 'blocks';
+    const sideInput = destination.kind === 'expression' || blocks
+      && (connection.targetHandle === available || isStructuralOutput(sourceHandle));
+
+    if (sideInput) {
+      if (connection.targetHandle && connection.targetHandle !== available) return;
+      const link = { id: newId(), source, target, sourceHandle, targetHandle: available, followView };
+      commit({
+        ...project,
+        links: [...project.links, link],
+        items: project.items.map(item => item.id === target ? { ...item, vacantInput: 'input:' + newId() } : item),
+      });
+      return;
+    }
+
+    if (origin.kind === 'expression' && destination.kind === 'spatial') {
+      if (sourceHandle?.startsWith(componentPrefix)) return;
       const existing = project.links.find(link => link.binding && link.target === target);
-      if (destination.spec.expressionId !== source || (existing?.sourceHandle ?? branchOutput(mainBranch)) !== connection.sourceHandle) {
-        setBinding(destination, source, connection.sourceHandle ?? undefined);
+      if (destination.spec.expressionId !== source || (existing?.sourceHandle ?? branchOutput(mainBranch)) !== sourceHandle) {
+        setBinding(destination, source, sourceHandle, followView);
       }
       return;
     }
 
-    if (!project.links.some(link => link.source === source && link.target === target && link.sourceHandle === (connection.sourceHandle ?? undefined))) {
-      commit({ ...project, links: [...project.links, { id: newId(), source, target, sourceHandle: connection.sourceHandle ?? undefined }] });
+    if (!project.links.some(link => link.source === source && link.target === target && link.sourceHandle === sourceHandle)) {
+      commit({ ...project, links: [...project.links, { id: newId(), source, target, sourceHandle }] });
     }
   }
 
   function exportFile() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(workspaceSnapshot(), null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `${project.name.replace(/[^\w -]/g, '_') || 'workspace'}.axiom.json`;
@@ -883,9 +956,14 @@
   }
 
   function openProject(next: Project) {
-    views = {};
+    views = next.views ?? {};
+    invalidDrafts = new Map();
     commit(next, { goToEnd: true });
     setFocus(next.items.length ? [next.items[0].id] : []);
+    if (next.previewTime !== undefined) {
+      seek(next.previewTime);
+      persist(workspaceSnapshot());
+    }
     fitRequest++;
   }
 
@@ -940,6 +1018,7 @@
       event.preventDefault();
       applyDraft();
     } else if (event.key === 'Escape' && selectedMath) {
+      clearInvalidDraft(selectedMath.id);
       draft = selectedExpressions?.map(line => format(line)).join('\n') ?? sourceText(selectedMath);
       dirty = false;
       event.currentTarget.blur();
@@ -1011,10 +1090,11 @@
       ];
       if (item.spec.expressionId) {
         fields.unshift({ key: 'marker', name: 'Sample x', fallback: 2 });
-        const expression = expressionItems.find(value => value.id === item.spec.expressionId)?.expressions[0];
+        const source = expressionItems.find(value => value.id === item.spec.expressionId);
+        const expression = source?.expressions[0];
         if (expression) {
           const variables = new Set(walk(expression).flatMap(part => part.kind === 'symbol' && !['x', 'y', 'π', 'e'].includes(part.value) ? [part.value] : []));
-          for (const variable of variables) fields.push({ key: variable, name: variable, fallback: 1 });
+          for (const variable of variables) fields.push({ key: variable, name: variable });
         }
       }
       return fields;
@@ -1024,17 +1104,39 @@
   }
 
   function result(item: ExpressionItem): string {
+    const signal = selectedVisual?.signal;
+    if (!signal) return '';
+    const tree = signal.trees.at(-1);
+    const value = invalidSources.has(item.id) ? signal.result : tree?.result ?? signal.result;
+    if (value.state !== 'unresolved' || tree === signal.trees[0] && signal.binding) return evaluationLabel(value);
+
     const view = selections[item.id];
     const state = item.derivation && stepAt(item.derivation, view?.step);
     const expressions = state?.expressions ?? item.expressions;
     const line = expressions.length - 1;
-    const anchor = projectionAnchor(item.derivation, line, view?.step);
-    const conditions = state?.conditions[line];
-    return semanticLabel(anchor?.expression ?? expressions[line], conditions);
+    const expression = tree?.expression ?? expressions[line];
+    const root = ungroup(expression);
+    if (!signal.scope.blocked.size && !signal.scope.values.size && root.kind === 'operation' && (isRelation(root.op) || root.op === '∨')) {
+      const anchor = projectionAnchor(item.derivation, line, view?.step);
+      const summary = semanticLabel(anchor?.expression ?? expression, state?.conditions[line]);
+      if (summary) return summary;
+    }
+
+    return evaluationLabel(value);
   }
+
 </script>
 
 <svelte:window onkeydown={shortcut} />
+
+{#snippet signalLinks(ports: VisualItem['inputs'])}
+  {#each ports ?? [] as port (port.id)}
+    <div class="binding-connection" data-state={port.state} title={port.detail}>
+      <span>{port.detail}</span>
+      <IconButton icon={X} label={'Disconnect signal · ' + port.detail} size={13} onclick={() => removeObjects([], [port.id])} />
+    </div>
+  {/each}
+{/snippet}
 
 <div class="studio" class:dark>
   <header class="app-header">
@@ -1066,6 +1168,11 @@
             <button type="button" onclick={() => fileInput.click()}><FolderOpen size={16} /> Open workspace file</button>
             <button type="button" onclick={exportFile}><Save size={16} /> Export workspace</button>
             <button type="button" onclick={() => {
+              const copy = deserialize(JSON.stringify(workspaceSnapshot()));
+              openProject({ ...copy, name: copy.name + ' copy' });
+              showFiles = false;
+            }}><Layers3 size={16} /> Duplicate workspace</button>
+            <button type="button" onclick={() => {
               try {
                 const saved = openLocal();
                 if (saved) openProject(saved);
@@ -1089,7 +1196,7 @@
       </div>
       <input type="file" accept=".json,application/json" bind:this={fileInput} onchange={importFile} hidden />
       <IconButton icon={dark ? Sun : Moon} label={dark ? 'Use light theme' : 'Use dark theme'} onclick={toggleTheme} />
-      <button type="button" class="save-button" aria-label="Save workspace" onclick={() => persist()}><Save size={15} /> <span>Save</span></button>
+      <button type="button" class="save-button" aria-label="Save workspace" onclick={() => persist(workspaceSnapshot())}><Save size={15} /> <span>Save</span></button>
     </div>
   </header>
 
@@ -1156,7 +1263,7 @@
           <WorkspaceCanvas {visuals} links={project.links} focused={selection} {symbol} {dark} {fitRequest} {centerRequest}
             {playbackFocus} {presenting} onEdit={editExpression} onFocus={setFocus} onSymbol={focusSymbol} onMove={moveNodes} onConnect={connect} onDelete={removeObjects} onMathAction={runMathAction}
             onInspectSubstitution={inspectSubstitution} onApplySubstitution={applySubstitution}
-            onBrowseStep={browseMathStep} onActivateBranch={activateMathBranch} onRenameBranch={renameBranch} onPinState={pinState} {explanations} onResizeMath={resizeMath} />
+            onBrowseStep={browseMathStep} onActivateBranch={activateMathBranch} onRenameBranch={renameBranch} onPinState={pinState} {explanations} onResizeMath={resizeMath} onToggleStructure={toggleStructure} />
           {#if !project.items.length}
             <div class="empty-canvas"><Sigma size={29} /><strong>Your canvas is empty</strong>
               <button type="button" class="primary-button" onclick={addExpression}><Plus size={15} /> Add expression</button>
@@ -1222,6 +1329,34 @@
                     <div class="computed-result"><span>Value</span><strong>{result(selected)}</strong></div>
                   {/if}
                 </div>
+                {#if selectedVisual?.signal?.variables.length || selectedVisual?.inputs?.length}
+                  <div class="inspector-section binding-section" aria-label="Variable bindings">
+                    <h3>Variable bindings</h3>
+                    {#each selectedVisual?.signal?.variables ?? [] as binding (binding.name)}
+                      <div class="variable-binding" data-state={binding.state}>
+                        <div class="binding-heading">
+                          <strong>{binding.name}</strong>
+                          <span>{binding.value ? evaluationLabel(binding.value) : '—'}</span>
+                          <span class="binding-state">{binding.state}</span>
+                        </div>
+                        {#if binding.sources.length}
+                          <p class="input-hint">{binding.sources.join(', ')}</p>
+                        {/if}
+                        {#if binding.detail}
+                          <p class="input-hint">{binding.detail}</p>
+                        {/if}
+                        <label class="manual-binding">
+                          Fallback
+                          <input class="field-input" aria-label={'Manual value for ' + binding.name}
+                            value={selected.manualBindings?.[binding.name] ?? ''} placeholder="Unassigned"
+                            onchange={(event) => selected && assignVariable(selected.id, binding.name, event.currentTarget)}
+                            onkeydown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+                        </label>
+                      </div>
+                    {/each}
+                    {@render signalLinks(selectedVisual?.inputs)}
+                  </div>
+                {/if}
                 <div class="inspector-section transformation-section">
                   <h3>Transform</h3>
                   <label class="field-title" for="operation">Operation</label>
@@ -1255,6 +1390,47 @@
                         <option value="linear">Linear</option><option value="ease-in">Ease in</option><option value="ease-out">Ease out</option></select></label>
                     </div>
                   </details>
+                </div>
+              {:else if selected.spec.kind === 'blocks'}
+                <div class="inspector-section">
+                  <h3>Expression signals</h3>
+                  {#each selectedVisual?.arithmetic?.connections ?? [] as connection (connection.id)}
+                    <div class="arithmetic-binding" data-state={connection.state}>
+                      <div class="binding-connection">
+                        <strong>{connection.source}</strong>
+                        <IconButton icon={X} size={13} label={'Disconnect ' + arithmeticConnectionLabel(connection) + ' from ' + connection.source}
+                          onclick={() => {
+                            if (connection.legacy && selected?.kind === 'spatial') setBinding(selected, '');
+                            else removeObjects([], [connection.id]);
+                          }} />
+                      </div>
+                      {#if connection.expression && (connection.type === 'component' || format(connection.expression) !== connection.source)}
+                        <div class="arithmetic-source">
+                          <SvgScene scene={layoutInlineNotation(connection.expression, 17)} fit />
+                        </div>
+                      {/if}
+                      <p class="input-hint">{arithmeticConnectionLabel(connection)}{connection.detail ? ' · ' + connection.detail : ''}</p>
+                    </div>
+                  {/each}
+                  <label class="field-title" for="arithmetic-binding">Add resolved value</label>
+                  <div class="select-wrap">
+                    <select id="arithmetic-binding" onchange={(event) => {
+                      const source = event.currentTarget.value;
+                      if (!source || selected?.kind !== 'spatial') return;
+                      connect({
+                        source, target: selected.id, sourceHandle: branchOutput(mainBranch),
+                        targetHandle: vacantInput(selected),
+                      });
+                      event.currentTarget.value = '';
+                    }}>
+                      <option value="">Choose an expression</option>
+                      {#each expressionItems as item (item.id)}
+                        <option value={item.id} disabled={selectedVisual?.arithmetic?.connections.some(connection =>
+                          connection.sourceId === item.id && connection.type === 'value')}>{item.name}</option>
+                      {/each}
+                    </select>
+                    <ChevronDown size={15} />
+                  </div>
                 </div>
               {:else}
                 <div class="inspector-section">
@@ -1300,6 +1476,7 @@
                       if (selected?.kind === 'spatial') halveRectangle(selected);
                     }}>Halve both dimensions</button>
                   {/if}
+                  {@render signalLinks(selectedVisual?.inputs)}
                   {#if selectedVisual?.error}<p class="input-hint">{selectedVisual.error}</p>{/if}
                 </div>
               {/if}

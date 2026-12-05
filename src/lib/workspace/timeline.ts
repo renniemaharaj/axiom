@@ -1,5 +1,6 @@
 import { clipEnd, type Clip, type Project, type VisualItem } from './project';
 import { beginDerivation, branchOrder, branchOutput, mainBranch, ownedSteps, solutionBranches, stepAt, stepPath, type DerivationStep, type SolutionBranch } from './derivations';
+import { isStructuralOutput } from './signals';
 import type { Easing } from '../engine/animation/animation';
 
 export interface MathSelection {
@@ -65,14 +66,14 @@ export function samplePlaybackRun(run: PlaybackRun, time: number, reducedMotion 
       state: step.state!,
       from: run.steps[index - 1]?.state ?? run.beginning,
       step,
-      progress: reducedMotion ? 1 : (time - step.start) / (step.end - step.start),
+      progress: reducedMotion ? 0 : (time - step.start) / (step.end - step.start),
     };
   }
 
   if (run.navigation && run.from && time >= run.start && time < run.steps[0].start) {
     return {
       branch, state: run.beginning, from: run.from, navigation: true,
-      progress: reducedMotion ? 1 : (time - run.start) / (run.steps[0].start - run.start),
+      progress: reducedMotion ? 0 : (time - run.start) / (run.steps[0].start - run.start),
     };
   }
 
@@ -234,15 +235,29 @@ export function playbackPlan(project: Project, options: PlaybackOptions = {}) {
 }
 
 export function collectionIds(project: Project, expressionId: string, branch?: string): string[] {
-  const bound = project.items.filter(item => {
-    if (item.id === expressionId) return true;
-    if (item.kind !== 'spatial' || item.spec.expressionId !== expressionId) return false;
-    if (!branch) return true;
-    const handle = project.links.find(link => link.binding && link.target === item.id)?.sourceHandle;
-    return (handle ?? branchOutput(mainBranch)) === branchOutput(branch);
-  });
-  const groups = new Set(bound.flatMap(item => item.group ? [item.group] : []));
-  const ids = new Set(bound.map(item => item.id));
+  const ids = new Set([expressionId]);
+  const queue = [expressionId];
+  const items = new Map(project.items.map(item => [item.id, item]));
+  while (queue.length) {
+    const source = queue.shift()!;
+    for (const link of project.links) {
+      if (link.source !== source || ids.has(link.target)) continue;
+      const target = items.get(link.target);
+      if (!target || target.kind === 'spatial' && !link.binding && target.spec.kind !== 'blocks') continue;
+      if (source === expressionId && branch && !link.followView && !isStructuralOutput(link.sourceHandle)
+        && (link.sourceHandle ?? branchOutput(mainBranch)) !== branchOutput(branch)) continue;
 
+      ids.add(link.target);
+      queue.push(link.target);
+    }
+
+    if (source === expressionId && branch && branch !== mainBranch) continue;
+    for (const item of project.items) {
+      if (item.kind === 'spatial' && item.spec.expressionId === source
+        && !project.links.some(link => link.binding && link.target === item.id)) ids.add(item.id);
+    }
+  }
+
+  const groups = new Set(project.items.flatMap(item => ids.has(item.id) && item.group ? [item.group] : []));
   return project.items.filter(item => ids.has(item.id) || (item.group && groups.has(item.group))).map(item => item.id);
 }

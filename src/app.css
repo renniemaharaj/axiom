@@ -2025,3 +2025,217 @@ summary:focus-visible {
 .branch-label.playing {
   box-shadow: inset 3px 0 var(--branch-color);
 }
+
+.math-card.sized {
+  min-width: 170px;
+  min-height: 125px;
+}
+
+.math-card.sized:not(.expression) {
+  display: flex;
+  flex-direction: column;
+}
+
+.math-card.sized:not(.expression):not(.blocks) .node-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.math-card.sized:not(.expression):not(.blocks) .node-body > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.math-card .node-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.structure-toggle {
+  flex: none;
+  color: var(--muted);
+  padding: 3px;
+  border-radius: 4px;
+}
+
+.structure-toggle:hover,
+.structure-toggle[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+.math-card .signal-result {
+  flex: none;
+  padding: 0 8px 4px;
+  overflow: hidden;
+  color: var(--accent-ink);
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas .svelte-flow__handle.signal-port {
+  border-color: var(--signal-color, var(--edge-bound));
+  background: var(--signal-color, var(--bg));
+  pointer-events: auto;
+}
+
+.canvas .svelte-flow__handle.signal-port.offscreen-output {
+  pointer-events: none;
+}
+
+.canvas .svelte-flow__handle.signal-port.available {
+  width: 10px;
+  height: 10px;
+  border: 1.5px dashed var(--accent);
+  background: var(--bg);
+}
+
+.canvas .svelte-flow__handle.collective-output {
+  width: 10px;
+  height: 10px;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.signal-port.active {
+  --signal-color: var(--accent);
+}
+
+.signal-port.unused,
+.signal-port.conflicting {
+  --signal-color: var(--scene-negative);
+}
+
+.signal-port.unresolved {
+  --signal-color: var(--warning);
+}
+
+.signal-port.incompatible {
+  --signal-color: var(--scene-axis);
+}
+
+.studio {
+  --scene-negative: #bd3e54;
+  --scene-negative-region: #ffe0e7;
+}
+
+.studio.dark {
+  --scene-negative: #ff8ca0;
+  --scene-negative-region: #643746;
+}
+
+.math-card.blocks {
+  display: flex;
+  flex-direction: column;
+  width: 318px;
+}
+
+.math-card.blocks .card-heading {
+  flex: none;
+}
+
+.math-card.blocks .node-body {
+  flex: 1;
+  min-height: 0;
+  padding: 7px 10px;
+  overflow: hidden;
+}
+
+.arithmetic-view {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.arithmetic-footer {
+  flex: none;
+  padding: 4px 10px;
+}
+
+.arithmetic-footer svg {
+  flex: none;
+}
+
+.arithmetic-footer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arithmetic-footer.unresolved,
+.arithmetic-binding[data-state='partial'] .input-hint,
+.arithmetic-binding[data-state='unresolved'] .input-hint {
+  color: var(--warning);
+}
+
+.arithmetic-binding {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.arithmetic-source {
+  overflow-wrap: anywhere;
+  font: 15px 'STIX Two Text', Georgia, serif;
+}
+
+
+.variable-binding {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.binding-heading,
+.binding-connection,
+.manual-binding {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.binding-heading strong {
+  font-family: 'STIX Two Text', Georgia, serif;
+  font-size: 16px;
+  font-style: italic;
+}
+
+.binding-state {
+  margin-left: auto;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+.variable-binding[data-state='conflicting'] .binding-state,
+.binding-connection[data-state='unused'],
+.binding-connection[data-state='conflicting'] {
+  color: var(--scene-negative);
+}
+
+.variable-binding[data-state='missing'] .binding-state,
+.variable-binding[data-state='unresolved'] .binding-state,
+.binding-connection[data-state='unresolved'] {
+  color: var(--warning);
+}
+
+.manual-binding {
+  margin-top: 5px;
+  color: var(--muted);
+}
+
+.manual-binding input {
+  min-width: 0;
+}
+
+.binding-connection {
+  justify-content: space-between;
+  margin-top: 5px;
+  color: var(--muted);
+}

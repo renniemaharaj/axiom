@@ -76,13 +76,16 @@ export function retainIdentities(before: Expr, proposed: Expr, hints: Correspond
   const previous = walk(before);
   const reserved = new Set(walk(proposed).map(node => node.id).filter(id => previous.some(node => node.id === id)));
   const used = new Set(reserved);
+  const written = new Map(previous.map(node => [node.id, format(node)]));
   const provenance: Correspondence[] = [];
 
   function remap(expression: Expr): Expr {
     const direct = previous.find(node => node.id === expression.id);
     const hinted = previous.find(node => node.id === hints.find(hint => hint.to === expression.id)?.from);
     const matches = previous.filter(node => identityKey(node) === identityKey(expression));
-    const match = direct ?? hinted ?? matches.find(node => !used.has(node.id)) ?? matches[0];
+    const text = format(expression);
+    const same = matches.find(node => !used.has(node.id) && written.get(node.id) === text);
+    const match = direct ?? hinted ?? same ?? matches.find(node => !used.has(node.id)) ?? matches[0];
     let id = expression.id;
 
     if (match) {

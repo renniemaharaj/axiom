@@ -1,5 +1,7 @@
 import { format, operator, reserveExpressionIdentities, walk, type Expr } from '../engine/mathematics/expression';
 import { branchOutput, mainBranch, pinOutput, solutionBranches } from '../workspace/derivations';
+import { isStructuralOutput, vacantInput } from '../workspace/signals';
+import { manualQuantity } from '../engine/mathematics/evaluation';
 import type { Link, Project } from '../workspace/project';
 
 const storageKey = 'axiom.workspace.v1';
@@ -154,6 +156,15 @@ export function deserialize(text: string): Project {
       throw new Error('The workspace contains an invalid object.');
     }
 
+    if (item.dimensions !== undefined && (!object(item.dimensions) || !finite(item.dimensions.width)
+      || !finite(item.dimensions.height) || item.dimensions.width < 170 || item.dimensions.width > 1600
+      || item.dimensions.height < 125 || item.dimensions.height > 1200)) {
+      throw new Error('The workspace contains invalid tile dimensions.');
+    }
+    if (item.vacantInput !== undefined && (typeof item.vacantInput !== 'string' || !item.vacantInput.startsWith('input:'))) {
+      throw new Error('The workspace contains an invalid input connector.');
+    }
+
     ids.add(item.id);
     if (item.kind === 'expression' && Array.isArray(item.expressions) && item.expressions.length
       && item.expressions.every(line => validExpression(line))) {
@@ -164,10 +175,19 @@ export function deserialize(text: string): Project {
       if (item.pendingEntry !== undefined && typeof item.pendingEntry !== 'boolean') {
         throw new Error('The workspace contains an invalid expression draft.');
       }
-      if (item.dimensions !== undefined && (!object(item.dimensions) || !finite(item.dimensions.width)
-        || !finite(item.dimensions.height) || item.dimensions.width < 170 || item.dimensions.width > 1600
-        || item.dimensions.height < 125 || item.dimensions.height > 1200)) {
-        throw new Error('The workspace contains invalid expression dimensions.');
+      if (item.structureExpanded !== undefined && typeof item.structureExpanded !== 'boolean') {
+        throw new Error('The workspace contains invalid structural output settings.');
+      }
+      if (item.manualBindings !== undefined && (!object(item.manualBindings)
+        || Object.entries(item.manualBindings).some(([name, value]) => {
+          if (!/^\p{L}(?:_[\p{L}\d]+)?$/u.test(name) || typeof value !== 'string') return true;
+          try {
+            return !manualQuantity(value);
+          } catch {
+            return true;
+          }
+        }))) {
+        throw new Error('The workspace contains invalid manual variable assignments.');
       }
       if (item.derivation !== undefined && !validDerivation(item.derivation, item.expressions)) {
         throw new Error('The workspace contains invalid solution history.');
@@ -187,7 +207,10 @@ export function deserialize(text: string): Project {
   }
 
   if (!data.links.every(link => object(link) && typeof link.id === 'string'
-    && typeof link.source === 'string' && ids.has(link.source) && typeof link.target === 'string' && ids.has(link.target))) {
+    && typeof link.source === 'string' && ids.has(link.source) && typeof link.target === 'string' && ids.has(link.target)
+    && (link.sourceHandle === undefined || typeof link.sourceHandle === 'string')
+    && (link.targetHandle === undefined || typeof link.targetHandle === 'string' && link.targetHandle.startsWith('input:'))
+    && (link.followView === undefined || typeof link.followView === 'boolean'))) {
     throw new Error('The workspace contains broken connections.');
   }
 
@@ -214,16 +237,39 @@ export function deserialize(text: string): Project {
     throw new Error('The workspace contains invalid transition settings.');
   }
 
+  if (data.previewTime !== undefined && (!finite(data.previewTime) || data.previewTime < 0)) {
+    throw new Error('The workspace contains an invalid timeline position.');
+  }
+  if (data.views !== undefined && (!object(data.views) || Object.entries(data.views).some(([id, view]) =>
+    !expressions.has(id) || !object(view) || view.tile !== id || typeof view.branch !== 'string' || typeof view.step !== 'string'))) {
+    throw new Error('The workspace contains invalid expression views.');
+  }
+
   const project = data as unknown as Project;
+  const items = new Map(project.items.map(item => [item.id, item]));
+  const linkIds = new Set<string>();
+  const targetHandles = new Set<string>();
   for (const link of project.links) {
+    if (linkIds.has(link.id)) throw new Error('The workspace contains duplicate connections.');
+    linkIds.add(link.id);
+
+    if (link.targetHandle) {
+      const target = items.get(link.target)!;
+      const key = JSON.stringify([target.id, link.targetHandle]);
+      if (targetHandles.has(key) || link.targetHandle === vacantInput(target)) {
+        throw new Error('The workspace contains duplicate input connectors.');
+      }
+      targetHandles.add(key);
+    }
+
     if (link.sourceHandle === undefined) continue;
-    const item = project.items.find(item => item.id === link.source);
+    const item = items.get(link.source);
     const branches = item?.kind === 'expression' && item.derivation ? solutionBranches(item.derivation) : [];
     const pins = item?.kind === 'expression' ? item.derivation?.pins ?? [] : [];
-    if (item?.kind !== 'expression' || link.sourceHandle !== branchOutput(mainBranch)
+    if (item?.kind !== 'expression' || link.sourceHandle !== branchOutput(mainBranch) && !isStructuralOutput(link.sourceHandle)
       && !branches.some(branch => branchOutput(branch.id) === link.sourceHandle)
       && !pins.some(pin => pinOutput(pin.id) === link.sourceHandle)) {
-      throw new Error('The workspace contains an invalid branch output connection.');
+      throw new Error('The workspace contains an invalid expression output connection.');
     }
   }
   reserveExpressionIdentities([

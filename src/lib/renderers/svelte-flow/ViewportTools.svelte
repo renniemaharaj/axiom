@@ -47,8 +47,8 @@
       const graph = item.kind === 'spatial' && item.spec.kind === 'graph';
       const footer = (item.kind === 'spatial' && item.spec.expressionId)
         || verdict?.status === 'invalid' || verdict?.status === 'unverified';
-      const cardWidth = Math.max(graph ? 353 : 318, measured?.width ?? 0, scene.width + (item.kind === 'expression' ? 30 : 18));
-      const cardHeight = Math.max(measured?.height ?? 0, 45 + Math.max(94, scene.height + 6) + (footer ? 32 : 0));
+      const cardWidth = item.dimensions?.width ?? Math.max(graph ? 353 : 318, measured?.width ?? 0, scene.width + (item.kind === 'expression' ? 30 : 18));
+      const cardHeight = item.dimensions?.height ?? Math.max(measured?.height ?? 0, 45 + Math.max(94, scene.height + 6) + (footer ? 32 : 0));
       right = Math.max(right, item.position.x + cardWidth);
       bottom = Math.max(bottom, item.position.y + cardHeight);
     }

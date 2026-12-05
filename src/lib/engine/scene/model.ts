@@ -3,7 +3,7 @@ export interface Point {
   y: number;
 }
 
-export type Tone = 'ink' | 'accent' | 'muted' | 'grid' | 'region' | 'region-alt' | 'axis' | 'guide';
+export type Tone = 'ink' | 'accent' | 'muted' | 'grid' | 'region' | 'region-alt' | 'axis' | 'guide' | 'negative' | 'negative-region';
 
 interface PrimitiveBase {
   id: string;

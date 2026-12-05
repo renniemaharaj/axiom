@@ -2,25 +2,30 @@
   import { getContext, tick } from 'svelte';
   import { fade } from 'svelte/transition';
   import { Handle, NodeResizeControl, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/svelte';
-  import { FunctionSquare, ChartNoAxesCombined, RectangleHorizontal, GripHorizontal, Shapes, Link2 } from 'lucide-svelte';
+  import { FunctionSquare, ChartNoAxesCombined, RectangleHorizontal, GripHorizontal, Shapes, Link2, ListTree } from 'lucide-svelte';
   import { symbolSelection, type MathFlowNode } from './types';
   import { beginDerivation, branchColor, branchOrder, branchOutput, pinOutput } from '../../workspace/derivations';
   import { layoutNotation } from '../../engine/layout/notation';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
+  import { evaluationLabel } from '../../engine/mathematics/evaluation';
+  import { structureOutput, vacantInput, type ConnectionState } from '../../workspace/signals';
+  import SignalRail from './SignalRail.svelte';
   import MathHint from './MathHint.svelte';
   import ExpressionWorkspace from './ExpressionWorkspace.svelte';
   import SvgScene from './SvgScene.svelte';
+  import ArithmeticView from './ArithmeticView.svelte';
+  import { arithmeticConnectionLabel } from '../../workspace/project';
 
   let { id, data, selected, width, height }: NodeProps<MathFlowNode> = $props();
   const selectSymbol = getContext<(id: string, owner: string) => void>(symbolSelection);
   const interaction = getContext<MathInteraction>(mathInteraction);
-  const dimensions = $derived(data.item.kind === 'expression' ? data.item.dimensions : undefined);
+  const dimensions = $derived(data.item.dimensions);
   let resizePreview = $state<{ width: number; height: number }>();
   const cardWidth = $derived(resizePreview?.width ?? dimensions?.width);
   const originalLines = $derived(data.item.kind === 'expression'
     ? data.item.derivation?.steps[0].expressions ?? data.item.expressions : undefined);
   const defaultHeight = $derived.by(() => {
-    if (!originalLines) return undefined;
+    if (!originalLines) return data.item.kind === 'spatial' && data.item.spec.kind === 'blocks' ? 230 : undefined;
     const measured = layoutNotation(originalLines, id === 'quadratic' ? 35 : 39);
     return Math.max(140, Math.min(360, Math.ceil(measured.height) + 117));
   });
@@ -30,6 +35,34 @@
     : data.item.spec.kind === 'rectangle' ? RectangleHorizontal : Shapes);
   const expression = $derived(data.item.kind === 'expression');
   const graph = $derived(data.item.kind === 'spatial' && data.item.spec.kind === 'graph');
+  const blocks = $derived(data.item.kind === 'spatial' && data.item.spec.kind === 'blocks');
+  const expanded = $derived(data.item.kind === 'expression' && data.item.structureExpanded === true);
+  const result = $derived(data.signal?.result);
+  const resizeLabel = $derived(expression ? 'Resize Expression Tile' : 'Resize ' + data.item.name + ' Tile');
+  const arithmeticConnections = $derived(data.arithmetic?.connections ?? []);
+  const summary = $derived(arithmeticConnections.map(connection =>
+    connection.source + ' · ' + arithmeticConnectionLabel(connection)));
+  const statusDetails = $derived(arithmeticConnections.map((connection, index) =>
+    summary[index] + (connection.detail ? ' · ' + connection.detail : '')));
+  const connectionStatus = $derived(arithmeticConnections.find(connection => connection.state !== 'active')?.state);
+
+  const inputs = $derived([
+    ...(data.inputs ?? []).map(port => ({
+      handle: port.handle, detail: port.detail, state: port.state, connectable: false, occupied: true,
+    })),
+    {
+      handle: vacantInput(data.item), detail: 'Connect a new signal',
+      state: 'available' as const, connectable: true,
+    },
+  ]);
+
+  const components = $derived((data.components ?? []).filter(port => expanded || port.occupied).map(port => ({
+    handle: port.handle,
+    label: expanded ? port.label : undefined, occupied: port.occupied,
+    detail: port.node ? 'Connect component ' + port.label + ' · ' + evaluationLabel(port.node.result) : port.label,
+    state: (port.node ? port.node.result.state === 'resolved' ? 'active' : 'unresolved' : 'incompatible') as ConnectionState,
+    connectable: !!port.node,
+  })));
 
   const updateInternals = useUpdateNodeInternals();
   let strip = $state<HTMLDivElement>();
@@ -76,7 +109,7 @@
 
 <article transition:fade|global={{ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 140 }}
   class="math-card" class:expression class:graph class:chosen={selected || data.focused}
-  class:presenting={data.presenting}
+  class:presenting={data.presenting} class:blocks
   class:sized={cardWidth !== undefined}
   style:width={cardWidth !== undefined ? cardWidth + 'px' : undefined}
   style:height={cardHeight !== undefined ? cardHeight + 'px' : undefined}
@@ -85,7 +118,13 @@
     <span class="node-icon"><Icon size={16} strokeWidth={1.8} /></span>
     <span class="node-title">{data.item.name}</span>
     {#if data.item.group}<span class="node-group" title={data.item.group}>Grouped</span>{/if}
-    <GripHorizontal class="node-grip" size={17} />
+    {#if expression}
+      <button type="button" class="structure-toggle nodrag nopan" aria-pressed={expanded}
+        aria-label={expanded ? 'Collapse structural outputs' : 'Expand structural outputs'}
+        title={expanded ? 'Collapse structural outputs' : 'Expand structural outputs'}
+        onclick={() => interaction.toggleStructure(id)}><ListTree size={15} /></button>
+    {/if}
+    <GripHorizontal class="node-grip"  size={17} />
   </div>
   <div class="node-body" class:playback-notation={expression && data.timeline}>
     {#if data.error}
@@ -110,18 +149,35 @@
           </div>
         {/each}
       </div>
+    {:else if data.arithmetic}
+      <ArithmeticView frame={data.arithmetic} />
     {:else}
-      <SvgScene scene={data.scene} selected={data.symbol}
+      <SvgScene scene={data.scene} fit={!expression && cardWidth !== undefined} selected={data.symbol}
         onSymbol={(expression && !data.timeline || data.legacyInteractive) ? (symbol) => selectSymbol(id, symbol) : undefined} />
       <MathHint tile={id} scene={data.scene} />
     {/if}
   </div>
-  {#if data.item.kind === 'spatial' && data.item.spec.expressionId}
+  {#if blocks && arithmeticConnections.length}
+    <footer class="node-footer arithmetic-footer" title={statusDetails.join(' | ')}
+      class:unresolved={!!connectionStatus}>
+      <Link2 size={13} />
+      <span>
+        {arithmeticConnections.length === 1 ? summary[0] : summary.length + ' signals · ' + summary[0]}
+        {#if connectionStatus} · {connectionStatus === 'partial' ? 'Symbolic' : connectionStatus}{/if}
+      </span>
+    </footer>
+  {:else if data.item.kind === 'spatial' && data.item.spec.expressionId}
     <footer class="node-footer"><Link2 size={13} /> Bound to {data.bindingName ?? 'expression'}</footer>
   {:else if data.verdict?.status === 'invalid' || data.verdict?.status === 'unverified'}
     <footer class="node-footer verdict-{data.verdict.status}">{data.verdict.status === 'invalid' ? 'Invalid transformation' : 'Unverified transformation'}</footer>
   {/if}
   {#if expression}
+    {#if result && (data.signal?.inputs.length || data.signal?.binding || expanded || result.state === 'undefined'
+      || result.state === 'unresolved' && result.reason === 'Invalid source expression')}
+      <div class="signal-result" title={evaluationLabel(result)}>
+        {result.state === 'resolved' ? 'Value  ' + evaluationLabel(result) : evaluationLabel(result)}
+      </div>
+    {/if}
     <div class="branch-outputs nodrag nopan nowheel" aria-label="Branch outputs" bind:this={strip} onscroll={positionHandles}>
       {#each outputs as output (output.handle)}
         <button
@@ -140,7 +196,7 @@
   {/if}
 </article>
 
-{#if expression && (selected || data.focused)}
+{#if selected || data.focused}
   <NodeResizeControl
     position="bottom-right"
     minWidth={170}
@@ -148,10 +204,10 @@
     maxWidth={1600}
     maxHeight={1200}
     class="expression-resize nodrag nopan"
-    aria-label="Resize Expression Tile"
+    aria-label={resizeLabel}
     role="button"
     tabindex={0}
-    title="Resize Expression Tile"
+    title={resizeLabel}
     onResize={(_event, size) => resizePreview = { width: size.width, height: size.height }}
     onResizeEnd={(_event, size) => {
       resizePreview = undefined;
@@ -163,13 +219,23 @@
       event.stopPropagation();
       const dx = event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0;
       const dy = event.key === 'ArrowDown' ? 16 : event.key === 'ArrowUp' ? -16 : 0;
-      interaction.resize(id, (width ?? 318) + dx, (height ?? defaultHeight ?? 140) + dy);
+      interaction.resize(id, (width ?? cardWidth ?? 318) + dx, (height ?? cardHeight ?? 140) + dy);
     }}
   />
 {/if}
 
-<Handle type="target" position={Position.Top} />
+{#if expression || blocks}
+  <SignalRail {id} side="left" ports={inputs} />
+{/if}
+{#if data.item.kind === 'spatial'}
+  <Handle type="target" position={Position.Top} isConnectable={!blocks || !data.item.spec.expressionId} />
+{/if}
 {#if expression}
+  <Handle type="source" id={structureOutput} position={Position.Right} class="signal-port active collective-output"
+    style="top: 47px" aria-label="Connect whole structure" title="Connect whole structure" />
+  {#if components.length}
+    <SignalRail {id} side="right" ports={components} />
+  {/if}
   {#each outputs as output, index (output.handle)}
     {@const position = handlePositions[output.handle]}
     <Handle

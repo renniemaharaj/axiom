@@ -22,6 +22,7 @@ export interface MathInteraction {
   activate: (id: string, branch: string) => void;
   rename: (id: string, branch: string, name: string) => void;
   pin: (id: string, branch: string, step: string) => void;
+  toggleStructure: (id: string) => void;
   resize: (id: string, width: number, height: number) => void;
 }
 

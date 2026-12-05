@@ -83,7 +83,16 @@ export class Rational {
   }
 
   toNumber(): number {
-    return Number(this.n) / Number(this.d);
+    const numerator = Number(this.n);
+    const denominator = Number(this.d);
+    if (Number.isFinite(numerator) && Number.isFinite(denominator)) return numerator / denominator;
+
+    const top = (this.n < 0n ? -this.n : this.n).toString();
+    const bottom = this.d.toString();
+    const leading = (digits: string) => Number(digits[0] + '.' + digits.slice(1, 17));
+    const ratio = leading(top) / leading(bottom);
+    const magnitude = Number(ratio + 'e' + (top.length - bottom.length));
+    return this.n < 0n ? -magnitude : magnitude;
   }
 
   toString(): string {

@@ -94,7 +94,7 @@
     <line x1={element.x} y1={element.y} x2={element.x2} y2={element.y2}
       stroke-width={element.stroke ?? 1} stroke-dasharray={element.dashed ? '4 4' : undefined} />
   {:else if element.kind === 'rect'}
-    <rect class={element.owner ? 'symbol-hit' : 'geometry'} x={element.x} y={element.y}
+    <rect class={element.owner && !element.strokeTone ? 'symbol-hit' : 'geometry'} x={element.x} y={element.y}
       width={element.width} height={element.height} rx={element.radius ?? 0}
       stroke={element.strokeTone ? `var(--scene-${element.strokeTone})` : 'none'} />
   {:else if element.kind === 'circle'}
@@ -129,7 +129,8 @@
         {@render shape(element)}
       </g>
     {:else}
-      <g style:color={`var(--scene-${element.tone})`} opacity={element.opacity ?? 1}>
+      <g data-scene-id={element.id} style:color={`var(--scene-${element.tone})`} opacity={element.opacity ?? 1}>
+        {#if element.label && element.kind === 'text' && !element.owner && element.label !== element.text}<title>{element.label}</title>{/if}
         {@render shape(element)}
       </g>
     {/if}
