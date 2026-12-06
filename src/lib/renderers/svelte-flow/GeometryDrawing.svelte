@@ -1,7 +1,6 @@
 <script lang="ts">
   import { ChevronRight, ScanLine } from 'lucide-svelte';
   import type { Snippet } from 'svelte';
-  import { parse } from '../../engine/mathematics/expression';
   import { geometryVisible, type GeometryPresentation } from '../../engine/geometry/presentation';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
   import type { GeometryDiagram, GeometryMode } from '../../engine/geometry/visualization';
@@ -11,9 +10,12 @@
     type FormulaSide,
   } from '../../workspace/geometry-formula';
   import type { InputPort } from '../../workspace/signals';
-  import ExpressionNotation from './ExpressionNotation.svelte';
+  import GeometryFeatureLabels from './GeometryFeatureLabels.svelte';
+  import GeometryLegacyLabels from './GeometryLegacyLabels.svelte';
   import GeometryInputPorts from './GeometryInputPorts.svelte';
   import GeometryOutline from './GeometryOutline.svelte';
+  import { useGeometryHighlight } from './geometry-highlight.svelte';
+  import GeometryNotation from './GeometryNotation.svelte';
   import SvgScene from './SvgScene.svelte';
 
   let {
@@ -40,7 +42,7 @@
     presentation: GeometryPresentation;
     playing: boolean;
     mode: GeometryMode;
-    dimensionLabel: Snippet<[string]>;
+    dimensionLabel: Snippet<[string, string[]?]>;
     openFormula: (key: string, side: FormulaSide, trigger: HTMLButtonElement) => void;
     changeMode: (mode: GeometryMode) => void;
     onTrace: () => void;
@@ -54,6 +56,8 @@
     ),
   );
   const primaryFormula = $derived(primary && formulaRepresentation(geometry.state, primary, 'formula'));
+  const highlight = useGeometryHighlight();
+  let overflow = $state(0);
 </script>
 
 <div
@@ -64,7 +68,7 @@
   aria-label={geometry.definition.name + ' diagram'}
   data-schematic={diagram.schematic}
 >
-  <SvgScene scene={diagram.scene} decorative />
+  <SvgScene scene={diagram.scene} activeFeatures={highlight?.active} decorative />
   {#if !playing && diagram.outline}
     <GeometryOutline {diagram} {onPreview} {onFinish} />
   {/if}
@@ -79,41 +83,15 @@
       disabled={playing}
       onclick={(event) => openFormula(primary.definition.key, 'formula', event.currentTarget)}
     >
-      <ExpressionNotation expression={formulaEquation(primary, primaryFormula)} role="display" fit />
+      <GeometryNotation expression={formulaEquation(primary, primaryFormula)} role="display" fit />
     </button>
   {/if}
-  {#each diagram.labels as marker (marker.id)}
-    {@const field = geometry.definition.fields.find((entry) => entry.key === marker.key)}
-    {#if field}
-      <div
-        class="label-anchor"
-        style:left={(marker.x / diagram.scene.width) * 100 + '%'}
-        style:top={(marker.y / diagram.scene.height) * 100 + '%'}
-      >
-        {@render dimensionLabel(marker.key)}
-      </div>
-    {:else}
-      {@const output = geometry.outputs.find((candidate) => candidate.definition.key === marker.key)}
-      {#if output}
-        <div
-          class="label-anchor"
-          style:left={(marker.x / diagram.scene.width) * 100 + '%'}
-          style:top={(marker.y / diagram.scene.height) * 100 + '%'}
-        >
-          <button
-            type="button"
-            class="derived-label"
-            aria-label={output.definition.label + ' formula'}
-            disabled={playing}
-            onclick={(event) => openFormula(output.definition.key, 'formula', event.currentTarget)}
-          >
-            <ExpressionNotation expression={parse(output.definition.symbol)} role="symbol" />
-          </button>
-        </div>
-      {/if}
-    {/if}
-  {/each}
-  <GeometryInputPorts {geometry} {connected} />
+  {#if geometry.triangle}
+    <GeometryFeatureLabels {diagram} {dimensionLabel} bind:overflow />
+  {:else}
+    <GeometryLegacyLabels {diagram} {geometry} {playing} {dimensionLabel} {openFormula} />
+  {/if}
+  <GeometryInputPorts {geometry} {connected} {presentation} />
   {#if diagram.schematic}<span class="schematic">Schematic</span>{/if}
   <div class="diagram-tools">
     {#if geometry.definition.dimension === 3}
@@ -140,3 +118,4 @@
     {/if}
   </div>
 </div>
+{#if overflow}<div class="annotation-space" style:height={overflow + 'px'}></div>{/if}

@@ -54,7 +54,9 @@ export class StudioPresentation {
         return {
           ...visual,
           mathSelection,
-          timeline: visual.geometry ? !!frame : (visual.timeline ?? false),
+          timeline: visual.geometry
+            ? !!frame || !!visual.geometryTransition
+            : (visual.timeline ?? false),
           committedTrace,
           playingBranches: branches,
           legacyInteractive: visual.timeline && !this.studio.playback.playing,

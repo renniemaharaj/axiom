@@ -140,9 +140,10 @@ describe('geometry signals and workspace state', () => {
 
   it('restores shape snapshots through branch forks, playback, browsing and persistence', () => {
     const start = geometryItem('triangle', 'triangle', origin);
+    const configured = recordGeometry(start, 'original', { kind: 'base-unit', unit: 'cm' }, 'unit');
     const derived = recordGeometry(
-      start,
-      'original',
+      configured,
+      'unit',
       { kind: 'derive', illustration: 'triangle-pair' },
       'derive',
     );

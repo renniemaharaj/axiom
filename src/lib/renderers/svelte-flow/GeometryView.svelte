@@ -1,22 +1,27 @@
 <script lang="ts">
-  import { getContext, tick } from 'svelte';
-  import { useUpdateNodeInternals } from '@xyflow/svelte';
-  import { geometryVisible, type GeometryPresentation } from '../../engine/geometry/presentation';
+  import { getContext } from 'svelte';
+  import { geometryPresentation, type GeometryPresentation } from '../../engine/geometry/presentation';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
-  import { geometryDiagram, type GeometryMode } from '../../engine/geometry/visualization';
+  import { geometryAnimation, type GeometryTransition } from '../../engine/geometry/geometry-animation';
+  import { type GeometryMode } from '../../engine/geometry/visualization';
   import { defaultVisualScale, minimumVisualScale } from '../../engine/geometry/visual-scale';
   import type { FormulaSide } from '../../workspace/geometry-formula';
-  import { geometryInput, type InputPort } from '../../workspace/signals';
+  import type { InputPort } from '../../workspace/signals';
   import GeometryDrawing from './GeometryDrawing.svelte';
   import GeometryOutputRows from './GeometryOutputRows.svelte';
-  import GeometryDimension from './GeometryDimension.svelte';
+  import GeometrySurveyFeature from './GeometrySurveyFeature.svelte';
+  import GeometryTileDimension from './GeometryTileDimension.svelte';
+  import { observeGeometryHandles, visibleGeometryPorts } from './geometry-handles.svelte';
   import GeometryDetails from './GeometryDetails.svelte';
+  import TriangleTileDetails from './TriangleTileDetails.svelte';
+  import { provideGeometryHighlight } from './geometry-highlight.svelte';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
   import './geometry.css';
 
   const {
     id,
     geometry,
+    transition,
     inputs,
     outputs,
     playing,
@@ -26,6 +31,7 @@
   }: {
     id: string;
     geometry: GeometryProjection;
+    transition?: GeometryTransition | undefined;
     inputs: InputPort[];
     outputs: string[];
     playing: boolean;
@@ -35,49 +41,38 @@
   } = $props();
 
   const interaction = getContext<MathInteraction>(mathInteraction);
-  const updateInternals = useUpdateNodeInternals();
   let body = $state<HTMLDivElement>();
+  let tileWidth = $state(320);
   let diagramWidth = $state(320);
   let diagramHeight = $state(212);
   let mode = $state<GeometryMode>('shape');
   let traversal = $state(-1);
   let section = $state(0.5);
   let scalePreview = $state<number>();
-
-  const defaults: GeometryPresentation = {};
-  const presentation = $derived(settings ?? defaults);
+  const presentation = $derived(geometryPresentation(geometry, settings));
+  const highlight = provideGeometryHighlight(() => geometry);
   const connected = $derived(new Map(inputs.map((port) => [port.handle, port])));
   const diagram = $derived(
-    geometryDiagram(geometry, mode, traversal, mode === 'volume' ? section : undefined, presentation, {
-      width: Math.max(1, diagramWidth),
-      height: Math.max(1, diagramHeight),
-      visualScale: scalePreview ?? visualScale,
+    geometryAnimation(geometry, transition, {
+      mode,
+      traversal,
+      section: mode === 'volume' ? section : undefined,
+      settings: presentation,
+      viewport: {
+        width: Math.max(1, diagramWidth),
+        height: Math.max(1, diagramHeight),
+        visualScale: scalePreview ?? visualScale,
+      },
     }),
   );
-  const extraLabels = $derived(
-    geometryVisible(presentation, 'labels')
-      ? geometry.definition.fields.filter(
-          (field) => !diagram.labels.some((label) => label.key === field.key),
-        )
-      : [],
+  const portKeys = $derived(
+    visibleGeometryPorts(geometry, connected, presentation).map(({ key }) => key),
   );
-  const selectedEdge = $derived(diagram.edgeKey && geometry.dimensions.get(diagram.edgeKey));
-
-  $effect(() => {
-    if (!body) return;
-    const observer = new ResizeObserver(() => updateInternals(id));
-    observer.observe(body);
-    return () => observer.disconnect();
-  });
-
-  $effect(() => {
-    diagramHeight;
-    diagramWidth;
-    inputs;
-    outputs;
-    settings;
-    void tick().then(() => updateInternals(id));
-  });
+  observeGeometryHandles(
+    () => id,
+    () => body,
+    () => [diagramHeight, diagramWidth, tileWidth, outputs, portKeys],
+  );
 
   function openFormula(key: string, side: FormulaSide, trigger: HTMLButtonElement) {
     if (!playing) interaction.openGeometryFormula(id, key, side, trigger);
@@ -94,22 +89,35 @@
   }
 </script>
 
-{#snippet dimensionLabel(key: string)}
-  {@const field = geometry.definition.fields.find((dimension) => dimension.key === key)}
-  {#if field}
-    <GeometryDimension
-      {field}
+{#snippet dimensionLabel(key: string, aliases: string[] = [])}
+  {@const survey = geometry.triangle?.surveyMeasurements.find((reading) => reading.key === key)}
+  {#if survey}
+    <GeometrySurveyFeature reading={survey} {presentation} lengthUnit={geometry.measurementBase} />
+  {:else}
+    <GeometryTileDimension
+      {id}
+      {key}
+      {aliases}
       {geometry}
-      connected={connected.has(geometryInput(key))}
-      disabled={playing}
+      {presentation}
       active={dimensionKey === key}
-      onSelect={(trigger: HTMLButtonElement, edit: boolean) =>
-        interaction.selectGeometryDimension(id, key, trigger, edit)}
+      disabled={playing}
     />
   {/if}
 {/snippet}
 
-<div class="geometry-tile nodrag nopan nowheel" bind:this={body}>
+<div
+  class="geometry-tile nodrag nopan nowheel"
+  class:triangle={!!geometry.triangle}
+  bind:this={body}
+  bind:clientWidth={tileWidth}
+  role="group"
+  aria-label={geometry.definition.name + ' measurements and drawing'}
+  onpointerover={highlight.pointer}
+  onpointerout={highlight.pointer}
+  onfocusin={highlight.focus}
+  onfocusout={highlight.focus}
+>
   <GeometryDrawing
     bind:diagramWidth
     bind:diagramHeight
@@ -126,14 +134,8 @@
     onPreview={(value: number) => (scalePreview = value)}
     onFinish={finishResize}
   />
-  {#if extraLabels.length}
-    <div class="dimension-dock" aria-label="Additional dimensions">
-      {#each extraLabels as field (field.key)}
-        {@render dimensionLabel(field.key)}
-      {/each}
-    </div>
-  {/if}
-  <GeometryDetails {geometry} {mode} {selectedEdge} {presentation} bind:section />
+  {#if geometry.triangle}<TriangleTileDetails {id} {geometry} {presentation} {playing} />{/if}
+  <GeometryDetails {geometry} {mode} {diagram} {presentation} {dimensionLabel} bind:section />
 
-  <GeometryOutputRows {geometry} {presentation} {outputs} {playing} width={diagramWidth} {openFormula} />
+  <GeometryOutputRows {geometry} {presentation} {outputs} {playing} width={tileWidth} {openFormula} />
 </div>

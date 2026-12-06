@@ -1,4 +1,5 @@
-import { operation, type Expr } from '../mathematics/expression';
+import { isAngleUnit } from '../mathematics/trigonometry';
+import { operation, parse, type Expr } from '../mathematics/expression';
 import { copyTree, rationalTree } from '../mathematics/structure';
 import { one } from '../mathematics/rational';
 import { required } from '../../invariant';
@@ -16,6 +17,10 @@ export function convertMeasurement(
 ): Measurement {
   const from = required(findUnit(measurement.unit), 'Unregistered source unit');
   const to = required(findUnit(destination), 'Unregistered destination unit');
+  if (isAngleUnit(from.id) && isAngleUnit(to.id) && from.id !== to.id) {
+    const factor = parse(to.id === 'rad' ? 'π/180' : '180/π', allocate());
+    return { unit: destination, magnitude: operation(allocate(), '·', measurement.magnitude, factor) };
+  }
   const factor = conversionFactor(from, to);
 
   return {

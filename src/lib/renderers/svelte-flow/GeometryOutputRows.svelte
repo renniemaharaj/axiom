@@ -1,9 +1,11 @@
 <script lang="ts">
+  import GeometryDimensionOutput from './GeometryDimensionOutput.svelte';
   import NodeOutputRow from './NodeOutputRow.svelte';
   import NodeConnector from './NodeConnector.svelte';
   import { Position } from '@xyflow/svelte';
   import { evaluationLabel } from '../../engine/mathematics/evaluation';
   import { format, parse } from '../../engine/mathematics/expression';
+  import { relationshipNames, triangleRelationships } from '../../engine/geometry/triangle-model';
   import { unitFor } from '../../engine/measurement/units';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
   import {
@@ -18,7 +20,7 @@
     formulaRepresentation,
     type FormulaSide,
   } from '../../workspace/geometry-formula';
-  import ExpressionNotation from './ExpressionNotation.svelte';
+  import GeometryNotation from './GeometryNotation.svelte';
 
   const {
     geometry,
@@ -40,7 +42,7 @@
   const visibleOutputs = $derived(geometry.outputs.filter((output) => isShown(output.definition.key)));
   const visibleDimensions = $derived(geometry.definition.fields.filter((field) => isShown(field.key)));
   const count = $derived(visibleOutputs.length + visibleDimensions.length);
-  const paired = $derived(count > 1 && width >= 537);
+  const paired = $derived(count > 1 && width >= (geometry.triangle ? 440 : 537));
 
   function isShown(key: string) {
     return enabled.has(key) || outputs.includes(geometryOutput(key));
@@ -58,7 +60,7 @@
       aria-label={'Connect ' + label}
       title={'Connect ' + label}
     />
-    <ExpressionNotation expression={parse(symbol)} role="compact" />
+    <GeometryNotation expression={parse(symbol)} role="compact" />
   </div>
 {/snippet}
 
@@ -66,6 +68,7 @@
   <div class="measurements" class:paired aria-label="Geometry measurements">
     {#each visibleOutputs as output, index (output.definition.key)}
       {@const definition = output.definition}
+      {@const relationship = triangleRelationships.find((key) => key === output.relationship)}
       {@const formula = formulaRepresentation(geometry.state, output, 'formula')}
       {@const authored = formulaRepresentation(geometry.state, output, 'result')}
       {@const display = geometry.state.representations?.['result:' + definition.key]?.expression}
@@ -73,6 +76,7 @@
         authored && authored === display ? authored : geometryDisplayValue(output, presentation)}
       {@const unit = output.measurement?.unit ?? unitFor(geometry.state.baseUnit, definition.dimension)}
       <NodeOutputRow output={definition.key} state={output.status}>
+        {#if geometry.triangle}<span class="output-heading">{definition.label}</span>{/if}
         {#if formula && geometryVisible(presentation, 'formulas')}
           <button
             type="button"
@@ -82,7 +86,13 @@
             disabled={playing}
             onclick={(event) => openFormula(definition.key, 'formula', event.currentTarget)}
           >
-            <ExpressionNotation expression={formulaEquation(output, formula)} role="result" fit />
+            <GeometryNotation expression={formulaEquation(output, formula)} role="result" fit />
+            {#if geometry.triangle && output.substitution && result && format(output.substitution) !== format(result)}
+              <span class="formula-substitution"
+                ><span>=</span>
+                <GeometryNotation expression={output.substitution} role="detail" fit />
+              </span>
+            {/if}
           </button>
         {/if}
         {#if geometryVisible(presentation, 'results')}
@@ -92,7 +102,9 @@
               class="math-expression result"
               aria-label={definition.label + ' result'}
               disabled={playing}
-              title="Open mathematical operations"
+              title={relationship
+                ? relationshipNames[relationship] + ' · ' + (output.dependencies ?? []).join(', ')
+                : 'Open mathematical operations'}
               onclick={(event) => openFormula(definition.key, 'result', event.currentTarget)}
             >
               <span
@@ -101,8 +113,10 @@
                   ? evaluationLabel(output.result)
                   : format(result)}
               >
-                {#if output.result.state === 'resolved' && !output.result.exact}<span>≈</span>{/if}
-                <ExpressionNotation expression={result} role="result" fit />
+                {#if output.result.state === 'resolved' && !output.result.exact && !output.expressionExact}<span
+                    >≈</span
+                  >{/if}
+                <GeometryNotation expression={result} role="result" fit />
                 {#if unit !== '1'}<span class="math-unit">{unit}</span>{/if}
               </span>
             </button>
@@ -116,14 +130,7 @@
       </NodeOutputRow>
     {/each}
     {#each visibleDimensions as field, index (field.key)}
-      {@const reading = geometry.dimensions.get(field.key)}
-      {@const value = reading && geometryDisplayValue(reading, presentation)}
-      <NodeOutputRow class="dimension-output" output={field.key}>
-        <span>{field.label}</span>
-        {#if value && geometryVisible(presentation, 'results')}
-          <ExpressionNotation expression={value} role="detail" fit />
-          <small class="math-unit">{reading?.measurement?.unit}</small>
-        {/if}
+      <GeometryDimensionOutput {field} {geometry} {presentation}>
         {#snippet connector()}
           {@render outputPort(
             field.key,
@@ -132,7 +139,7 @@
             index + visibleOutputs.length,
           )}
         {/snippet}
-      </NodeOutputRow>
+      </GeometryDimensionOutput>
     {/each}
   </div>
 {/if}

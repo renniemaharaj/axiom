@@ -26,8 +26,13 @@ export class StudioGeometry {
     const entry = geometry.state.dimensions[target.key];
     if (!field || !entry) return;
     const suffix =
-      entry.text && entry.unit !== '1' && entry.unit !== geometry.state.baseUnit ? ' ' + entry.unit : '';
-    return { field, source: entry.text + suffix };
+      entry.text &&
+      entry.unit !== '1' &&
+      (geometry.state.automaticUnits || entry.unit !== geometry.state.baseUnit)
+        ? ' ' + entry.unit
+        : '';
+    const reading = geometry.dimensions.get(target.key);
+    return { field, source: entry.text + suffix, reading };
   });
   dimensionSource = $derived.by(() => this.dimensionPanel?.source ?? '');
   dimensionIdentity = $derived.by(
@@ -57,8 +62,8 @@ export class StudioGeometry {
     });
     this.studio.selection.setFocus([item.id]);
     this.studio.layout.centerRequest = {
-      x: item.position.x + 175,
-      y: item.position.y + 150,
+      x: item.position.x + (shape === 'triangle' ? 370 : 175),
+      y: item.position.y + (shape === 'triangle' ? 220 : 150),
       request: Date.now(),
     };
     this.studio.layout.showGeometry = false;
@@ -139,6 +144,14 @@ export class StudioGeometry {
         text: this.dimensionDraft,
       }) ?? '';
     if (!this.dimensionError) this.dimensionDraft = this.dimensionSource;
+  };
+
+  resetDimension = (): void => {
+    const target = this.dimensionTarget;
+    if (!target) return;
+    this.dimensionError =
+      this.applyGeometry(target.id, { kind: 'dimension-source', key: target.key, text: '' }) ?? '';
+    if (!this.dimensionError) this.dimensionInput?.focus();
   };
 
   cancelDimensionEdit = (): void => {

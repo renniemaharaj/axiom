@@ -3,23 +3,28 @@
   import { Position } from '@xyflow/svelte';
   import { parse } from '../../engine/mathematics/expression';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
+  import type { GeometryPresentation } from '../../engine/geometry/presentation';
   import { geometryInput, type InputPort } from '../../workspace/signals';
   import ExpressionNotation from './ExpressionNotation.svelte';
+  import { visibleGeometryPorts } from './geometry-handles.svelte';
 
   const {
     geometry,
     connected,
+    presentation,
   }: {
     geometry: GeometryProjection;
     connected: Map<string, InputPort>;
+    presentation: GeometryPresentation;
   } = $props();
+  const fields = $derived(visibleGeometryPorts(geometry, connected, presentation));
 </script>
 
-{#each geometry.definition.fields as field, index (field.key)}
+{#each fields as field, index (field.key)}
   {@const port = connected.get(geometryInput(field.key))}
   <div
     class="dimension-port"
-    style:top={((index + 1) / (geometry.definition.fields.length + 1)) * 100 + '%'}
+    style:top={((index + 1) / (fields.length + 1)) * 100 + '%'}
     data-state={port?.state}
   >
     <NodeConnector

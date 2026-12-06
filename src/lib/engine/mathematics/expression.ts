@@ -1,3 +1,4 @@
+import { isTrig, trigFunctions } from './trigonometry';
 import { Rational } from './rational';
 
 export type Expr =
@@ -85,6 +86,14 @@ export function decimalScale(count: Rational): Rational {
 }
 
 const builtins: [string, Operator][] = [
+  ...trigFunctions.map((name): [string, Operator] => [
+    name,
+    { glyph: name, form: 'prefix', precedence: 8 },
+  ]),
+  ['angle', { glyph: 'angle', form: 'prefix', precedence: 8 }],
+  ['°', { glyph: '°', form: 'postfix', precedence: 7 }],
+  ['rad', { glyph: ' rad', form: 'postfix', precedence: 7 }],
+
   ['∨', { glyph: '∨', precedence: 0, form: 'infix' }],
   ['=', { glyph: '=', precedence: 1, form: 'infix' }],
   ...['<', '>', '<=', '>=', '≤', '≥'].map((token): [string, Operator] => [
@@ -218,11 +227,12 @@ export function parse(source: string, namespace = `expression-${++nextNamespace}
 
   for (let rest = source.trimStart(); rest;) {
     const token =
-      rest.match(/^(?:\d+(?:\.\d*)?|\.\d+|sqrt\b|abs\b|pi\b|[\p{L}](?:_[\p{L}\d]+)?|[()√])/u)?.[0] ??
-      symbolTokens.find((candidate) => rest.startsWith(candidate));
+      rest.match(
+        /^(?:\d+(?:\.\d*)?|\.\d+|sqrt\b|abs\b|angle\b|(?:arc)?(?:sin|cos|tan)\b|(?:rad|deg)\b|pi\b|[\p{L}](?:_[\p{L}\d]+)?|[()√])/u,
+      )?.[0] ?? symbolTokens.find((candidate) => rest.startsWith(candidate));
 
     if (!token) throw new Error(`Unexpected character “${rest[0]}”`);
-    tokens.push(token);
+    tokens.push(token === 'deg' ? '°' : token);
     rest = rest.slice(token.length).trimStart();
   }
 
@@ -252,6 +262,10 @@ export function parse(source: string, namespace = `expression-${++nextNamespace}
         token === 'abs' ? 'abs' : 'sqrt',
         radicand.kind === 'operation' && radicand.op === 'group' ? radicand.args[0] : radicand,
       );
+    } else if (isTrig(token) || token === 'angle') {
+      if (tokens[cursor++] !== '(') throw new Error('Use parentheses around a trigonometric argument');
+      left = make(token, read());
+      if (tokens[cursor++] !== ')') throw new Error('Expected a closing parenthesis');
     } else if (prefix?.form === 'prefix') {
       left = make(token, read(prefix.precedence));
     } else if (isNumber(token)) {
@@ -281,7 +295,8 @@ export function parse(source: string, namespace = `expression-${++nextNamespace}
     while (cursor < tokens.length) {
       const next = tokens[cursor];
       if (!next) break;
-      const implied = next === '(' || next === '√' || /^\p{L}/u.test(next) || isNumber(next);
+      const implied =
+        next !== 'rad' && (next === '(' || next === '√' || /^\p{L}/u.test(next) || isNumber(next));
       const op = implied ? '·' : next;
       const definition = operator(op);
       if (!definition || definition.precedence < minimum || definition.form === 'prefix') break;
@@ -377,7 +392,7 @@ export function format(expression: Expr, parent = 0): string {
   if (expression.kind !== 'operation') return expression.value;
   const { op, args } = expression;
   if (op === 'group') return `(${format(args[0])})`;
-  if (op === 'sqrt' || op === 'abs') return `${op}(${format(args[0])})`;
+  if (op === 'sqrt' || op === 'abs' || op === 'angle' || isTrig(op)) return `${op}(${format(args[0])})`;
   if (op === 'mixed') return `${format(args[0])} ${format(binaryOperands(expression)[1])}`;
 
   const definition = requireOperator(op);
@@ -387,7 +402,7 @@ export function format(expression: Expr, parent = 0): string {
   if (definition.form === 'prefix') {
     result = `${op === 'neg' ? '-' : op}${format(args[0], precedence)}`;
   } else if (definition.form === 'postfix') {
-    result = `${format(args[0], precedence)}${op}`;
+    result = `${format(args[0], precedence)}${op === 'rad' ? ' rad' : op}`;
   } else {
     const left = format(args[0], precedence + (op === '^' ? 1 : 0));
     const right = format(binaryOperands(expression)[1], precedence + (op === '^' ? 0 : 1));
@@ -395,7 +410,7 @@ export function format(expression: Expr, parent = 0): string {
       op === '·' &&
       /[\p{L})]$/u.test(left) &&
       /^[\p{L}(]/u.test(right) &&
-      !/^(?:pi|sqrt)$/.test(left + right) &&
+      !/^(?:pi|sqrt|abs|angle|rad|deg|(?:arc)?(?:sin|cos|tan))\b/.test(left + right) &&
       !left.includes('_');
     const separator = implied || isCoefficientProduct(expression) ? '' : op === '·' ? '*' : op;
     result = `${left}${separator}${right}`;

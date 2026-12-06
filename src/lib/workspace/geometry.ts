@@ -1,3 +1,4 @@
+import { triangleSides } from '../engine/geometry/triangle-model';
 import { required } from '../invariant';
 import {
   editGeometry,
@@ -35,10 +36,13 @@ export function geometryItem(shape: ShapeId, id: string, position: Point): Expre
 }
 
 const operationLabels = {
+  triangle: 'Change triangle constraint',
+  'triangle-clear': 'Clear explicit triangle measurements',
   dimension: 'Change dimension',
   'dimension-source': 'Change dimension',
   'rename-dimension': 'Rename dimension symbol',
   'base-unit': 'Change default measurement unit',
+  'automatic-units': 'Use automatic measurement units',
   unit: 'Set dimension unit',
   'output-unit': 'Convert measurement',
   assignment: 'Substitute variable',
@@ -63,11 +67,56 @@ export function recordGeometry(
   if (edit.kind === 'dimension-source' && current?.linked.has(edit.key)) {
     throw new Error('Disconnect the input before editing this dimension.');
   }
-  const next = editGeometry(state, edit);
+  if (edit.kind === 'triangle' && edit.settings.base && current?.linked.has('h')) {
+    throw new Error('Disconnect the altitude input before changing the base.');
+  }
+  let editable = state;
+  if (
+    state.shape === 'triangle' &&
+    state.starterSides === undefined &&
+    edit.kind === 'triangle' &&
+    edit.settings.classification
+  ) {
+    const original = history.steps[0]?.geometry;
+    const sample = newGeometry('triangle');
+    const starterSides = triangleSides.filter((side) => {
+      const entry = original?.dimensions[side];
+      if (
+        !entry ||
+        entry.text !== sample.dimensions[side]?.text ||
+        (entry.unit !== '1' && entry.unit !== original?.baseUnit)
+      )
+        return false;
+      let step = previous;
+      while (step.parent) {
+        const parent = stepAt(history, step.parent);
+        if (
+          JSON.stringify(step.geometry?.dimensions[side]) !==
+          JSON.stringify(parent.geometry?.dimensions[side])
+        )
+          return false;
+        step = parent;
+      }
+      return true;
+    });
+    editable = { ...state, starterSides };
+  }
+  const change =
+    edit.kind === 'triangle' && Object.hasOwn(edit.settings, 'solution')
+      ? {
+          ...edit,
+          settings: {
+            ...edit.settings,
+            solutionBasis:
+              edit.settings.solution === undefined ? undefined : current?.triangle?.solutionBasis,
+          },
+        }
+      : edit;
+  const next = editGeometry(editable, change);
   if (JSON.stringify(state) === JSON.stringify(next)) return item;
   const before = required(previous.expressions[0], 'The shape has no formula snapshot.');
   const projection = projectGeometry(next, current?.linked, current?.bindingScope);
-  if (edit.kind === 'dimension-source') {
+  if (edit.kind === 'dimension-source' && next.shape !== 'triangle') {
     const reading = projection.dimensions.get(edit.key);
     if (reading?.status === 'invalid' && 'reason' in reading.result)
       throw new Error(reading.result.reason);
@@ -75,9 +124,13 @@ export function recordGeometry(
   const output =
     projection.outputs.find((candidate) => candidate.definition.key === outputKey) ??
     projection.outputs[0];
-  const illustrated = edit.kind === 'derive' ? projection.derivation.at(-1) : undefined;
+  const illustrated =
+    edit.kind === 'derive' || (edit.kind === 'triangle' && edit.settings.explore)
+      ? projection.derivation.at(-1)
+      : undefined;
   const after = illustrated ?? output?.measurement?.magnitude ?? output?.formula ?? before;
-  const label = edit.kind === 'pose' ? edit.label : operationLabels[edit.kind];
+  const label =
+    edit.kind === 'pose' || edit.kind === 'triangle' ? edit.label : operationLabels[edit.kind];
   return recordGeometrySnapshot(item, previous, {
     geometry: next,
     after,

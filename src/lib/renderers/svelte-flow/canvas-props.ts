@@ -18,6 +18,7 @@ export interface CanvasProps {
   onGeometryEdit: MathInteraction['geometryEdit'];
   onOpenGeometryFormula: MathInteraction['openGeometryFormula'];
   onGeometryInspect: MathInteraction['geometryInspect'];
+  onOpenTriangleRelationship: MathInteraction['openTriangleRelationship'];
   onSelectGeometryDimension: MathInteraction['selectGeometryDimension'];
   onEdit: (id: string) => void;
   onFocus: (ids: string[]) => void;

@@ -12,6 +12,8 @@
     activeTarget,
     onSymbol,
     onNavigate,
+    featureKeys,
+    activeFeatures = [],
     decorative = false,
     fit = false,
   }: {
@@ -23,6 +25,8 @@
     activeTarget?: string | undefined;
     onSymbol?: ((id: string, event: MouseEvent | KeyboardEvent) => void) | undefined;
     onNavigate?: (event: KeyboardEvent, id: string) => void;
+    featureKeys?: ReadonlyMap<string, readonly string[]> | undefined;
+    activeFeatures?: readonly string[] | undefined;
     decorative?: boolean;
     fit?: boolean;
   } = $props();
@@ -53,6 +57,8 @@
   aria-label={onSymbol ? 'Interactive mathematical notation' : 'Spatial representation'}
 >
   {#each scene.elements as element (element.id)}
+    {@const features = element.features ?? (element.owner ? featureKeys?.get(element.owner) : undefined)}
+    {@const featured = features?.some((feature) => activeFeatures.includes(feature))}
     {#if element.owner && onSymbol}
       <g
         class="nodrag symbol"
@@ -63,11 +69,13 @@
         data-shift-count={element.kind === 'pending-shift' ? element.count : undefined}
         data-rank={targets[element.owner]}
         data-quality={targetQualities[element.owner]}
-        style:color={`var(--scene-${element.tone})`}
+        style:color={featured ? 'var(--accent-ink)' : `var(--scene-${element.tone})`}
         opacity={element.opacity ?? 1}
         role="button"
         tabindex="0"
         data-symbol={element.owner}
+        data-geometry-feature={features?.join(' ')}
+        data-feature-active={featured || undefined}
         aria-label={(element.kind === 'text'
           ? `Select ${element.text}`
           : `Select ${element.label ?? 'mathematical operator'}`) +
@@ -81,7 +89,9 @@
     {:else}
       <g
         data-scene-id={element.id}
-        style:color={`var(--scene-${element.tone})`}
+        data-geometry-feature={features?.join(' ')}
+        data-feature-active={featured || undefined}
+        style:color={featured ? 'var(--accent-ink)' : `var(--scene-${element.tone})`}
         opacity={element.opacity ?? 1}
       >
         {#if element.label && element.kind === 'text' && !element.owner && element.label !== element.text}<title

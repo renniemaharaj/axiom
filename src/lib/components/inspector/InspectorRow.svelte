@@ -23,7 +23,7 @@
   .property-row {
     display: grid;
     min-height: var(--row-compact);
-    grid-template-columns: minmax(0, 1fr) minmax(0, 63%);
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, 57%);
     align-items: center;
     gap: var(--space-8);
     color: var(--muted);
@@ -36,7 +36,7 @@
   }
 
   .property-row label {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .stacked {

@@ -29,14 +29,14 @@ export function graphSampler(
   const values = new Map(resolved.values);
 
   for (const name of names) {
-    if (scope.blocked.has(name) || !values.has(name)) {
+    if (scope.blocked.has(name) || (!values.has(name) && !scope.symbolic?.has(name))) {
       return { sample: (): number => NaN, missing: scope.blocked.get(name) ?? 'Missing ' + name };
     }
   }
 
   const blocked = new Map(scope.blocked);
   blocked.delete('x');
-  const sampleScope = { values, blocked };
+  const sampleScope = { ...scope, values, blocked };
 
   function sample(x: number): number {
     values.set('x', parameterQuantity(x));

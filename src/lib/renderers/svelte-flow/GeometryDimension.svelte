@@ -1,9 +1,17 @@
 <script lang="ts">
+  import { unitFor } from '../../engine/measurement/units';
   import { operation, parse, type Expr } from '../../engine/mathematics/expression';
   import type { DimensionField } from '../../engine/geometry/definitions';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
+  import { measurementProvenance, provenanceLabel } from '../../engine/geometry/measurement-provenance';
+  import type { GeometryPresentation } from '../../engine/geometry/presentation';
   import { geometryDisplayValue } from '../../engine/geometry/visualization';
-  import ExpressionNotation from './ExpressionNotation.svelte';
+  import { measurementRelationship } from '../../engine/geometry/triangle-summary';
+  import { useGeometryHighlight } from './geometry-highlight.svelte';
+  import './geometry-dimension.css';
+  import GeometryNotation from './GeometryNotation.svelte';
+  import GeometryRelationship from './GeometryRelationship.svelte';
+  import GeometryFeatureValue from './GeometryFeatureValue.svelte';
 
   const {
     field,
@@ -11,6 +19,9 @@
     connected,
     active,
     disabled,
+    showValue = true,
+    aliases = [],
+    presentation,
     onSelect,
   }: {
     field: DimensionField;
@@ -18,16 +29,51 @@
     connected: boolean;
     active: boolean;
     disabled: boolean;
+    showValue?: boolean;
+    aliases?: string[];
+    presentation?: GeometryPresentation | undefined;
     onSelect: (trigger: HTMLButtonElement, edit: boolean) => void;
   } = $props();
 
   const entry = $derived(geometry.state.dimensions[field.key]);
   const reading = $derived(geometry.dimensions.get(field.key));
   const symbol = $derived(geometry.state.symbols?.[field.key] ?? field.key);
+  const provenance = $derived(measurementProvenance(reading));
+  const features = $derived([field.key, ...aliases]);
+  const role = $derived(
+    geometry.triangle &&
+      showValue &&
+      (field.key === geometry.triangle.settings.base
+        ? 'Base'
+        : features.includes('h')
+          ? 'Height'
+          : undefined),
+  );
+  const highlight = useGeometryHighlight();
+
+  const proof = $derived(
+    geometry.triangle && showValue && reading
+      ? measurementRelationship(field.key, reading, geometry, presentation ?? {})
+      : undefined,
+  );
+  const full = $derived(
+    proof?.hasFormula &&
+      !aliases.length &&
+      (presentation?.annotationLevel ?? 'relationships') === 'relationships',
+  );
 
   const notation = $derived.by((): Expr => {
-    const linked = connected && reading && geometryDisplayValue(reading);
-    if (linked) return linked;
+    if (!showValue) return parse(symbol);
+    const resolved =
+      (connected || reading?.measurementState === 'derived') &&
+      reading &&
+      geometryDisplayValue(
+        reading,
+        field.dimension === 4 && reading.result.state === 'resolved' && !reading.result.exact
+          ? { format: 'decimal', precision: 5 }
+          : undefined,
+      );
+    if (resolved) return resolved;
     try {
       const value = parse(entry?.text || symbol);
       if (field.key !== 'h' || !entry?.text) return value;
@@ -41,63 +87,48 @@
 <button
   type="button"
   class="dimension-expression"
+  class:full-relationship={full}
+  class:with-feature-role={!!role}
   aria-pressed={active}
   aria-controls={active ? 'dimension-source' : undefined}
   disabled={disabled || connected}
   aria-label={connected ? field.label + ' (connected)' : 'Edit ' + field.label.toLowerCase()}
-  title={connected
-    ? field.label + ' · Connected to an input'
-    : reading?.status === 'invalid' && 'reason' in reading.result
-      ? reading.result.reason
-      : field.label + ' (' + symbol + ')'}
+  title={reading?.status === 'invalid' && 'reason' in reading.result
+    ? reading.result.reason
+    : field.label +
+      (geometry.triangle
+        ? ' · ' + provenanceLabel[provenance]
+        : connected
+          ? ' · Connected to an input'
+          : ' (' + symbol + ')')}
   data-state={reading?.status}
+  data-measurement={reading?.measurementState}
+  data-provenance={geometry.triangle ? provenance : undefined}
+  data-geometry-feature={features.join(' ')}
+  data-feature-active={features.some((key) => highlight?.active.includes(key)) || undefined}
   onclick={(event) => onSelect(event.currentTarget, event.detail === 2)}
 >
-  <ExpressionNotation expression={notation} role="detail" fit />
-  {#if connected || (entry?.unit !== geometry.state.baseUnit && entry?.unit !== '1')}
-    {@const unit = connected ? reading?.measurement?.unit : entry?.unit}
-    {#if unit && unit !== '1'}<small>{unit}</small>{/if}
+  {#if full && proof}
+    <GeometryRelationship math={proof} />
+  {:else if geometry.triangle}
+    <GeometryFeatureValue
+      {geometry}
+      keys={features}
+      value={proof?.value}
+      approximateAngle={!!proof?.approximate}
+      unit={proof?.unit}
+      role={role || undefined}
+    />
+  {:else}
+    <GeometryNotation expression={notation} role="detail" fit />
+  {/if}
+  {#if !geometry.triangle && showValue && (connected || field.dimension === 4 || (entry?.unit !== unitFor(geometry.state.baseUnit, field.dimension) && entry?.unit !== '1'))}
+    {@const unit =
+      connected || reading?.measurementState === 'derived'
+        ? reading?.measurement?.unit
+        : entry?.text
+          ? entry.unit
+          : undefined}
+    {#if unit && unit !== '1'}<small>{unit === 'deg' ? '°' : unit}</small>{/if}
   {/if}
 </button>
-
-<style>
-  .dimension-expression {
-    border: 1px solid var(--border-strong);
-    background: var(--panel);
-    color: var(--ink);
-    border-radius: var(--radius-lg);
-    padding: var(--space-1) var(--space-7);
-    min-height: 27px;
-    min-width: 27px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-3);
-    max-width: min(86px, 24cqi);
-    cursor: pointer;
-    box-shadow: 0 2px 5px color-mix(in srgb, var(--accent) 9%, transparent);
-  }
-
-  .dimension-expression :global(svg) {
-    min-width: 0;
-    max-height: 30px;
-  }
-
-  .dimension-expression:disabled {
-    cursor: default;
-  }
-
-  .dimension-expression:not(:disabled):is(:hover, :focus-visible, [aria-pressed='true']) {
-    border-color: var(--accent);
-    outline: 2px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  }
-
-  .dimension-expression[data-state='invalid'] {
-    border-color: var(--scene-negative);
-  }
-
-  small {
-    font-size: var(--text-micro);
-    color: var(--muted);
-  }
-</style>

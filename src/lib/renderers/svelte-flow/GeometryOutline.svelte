@@ -51,6 +51,7 @@
       tangent,
       { x: grip.x - center.x, y: grip.y - center.y },
       scale,
+      outline.referenceSpan,
     );
     const angle = Math.atan2(direction.y, direction.x);
     const cursors = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
@@ -99,6 +100,7 @@
       class="geometry-edge-hit nodrag nopan"
       role="presentation"
       data-edge={edge.id}
+      data-geometry-feature={edge.features?.join(' ')}
       d={edge.path}
       use:resizePointer={start}
       onpointermove={(event) => {

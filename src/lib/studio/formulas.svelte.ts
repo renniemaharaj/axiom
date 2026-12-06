@@ -1,3 +1,11 @@
+import { cosineRadicand } from '../engine/geometry/triangle-rules';
+import { parse } from '../engine/mathematics/expression';
+import { relationshipNames, triangleSides } from '../engine/geometry/triangle-model';
+import { triangleDerivation } from '../engine/geometry/triangle-steps';
+import { beginDerivation, legacyChange, recordStep, stepAt } from '../workspace/derivations';
+import { rewrite } from '../engine/transformations/transform';
+import type { AngleUnit } from '../engine/mathematics/trigonometry';
+import type { ExpressionItem } from '../workspace/project';
 import { tick } from 'svelte';
 import { findUnit, type UnitId } from '../engine/measurement/units';
 import { recordMeasurementConversion } from '../workspace/measurement';
@@ -111,6 +119,35 @@ export class StudioFormulas {
     return undefined;
   };
 
+  setAngleMode = (item: ExpressionItem, angleMode: AngleUnit): void => {
+    const history = item.derivation ?? beginDerivation(item.expressions);
+    const view = this.studio.selection.selections[item.id];
+    const previous = stepAt(history, view?.step);
+    const expression = previous.expressions[0];
+    if (!expression || (previous.angleMode ?? 'rad') === angleMode) return;
+    const label = angleMode === 'deg' ? 'Evaluate angles in degrees' : 'Evaluate angles in radians';
+    const change = legacyChange(
+      rewrite(expression, expression, label, { status: 'valid', reason: label }),
+      'angle-mode',
+      true,
+    );
+    const derivation = recordStep(
+      history,
+      previous.id,
+      this.studio.document.newId(),
+      [{ line: 0, change }],
+      view?.branch,
+      undefined,
+      undefined,
+      { angleMode },
+    );
+    this.studio.derivations.commitDomainStep(item, {
+      ...item,
+      derivation,
+      expressions: stepAt(derivation).expressions,
+    });
+  };
+
   convertExpressionUnit = (written: string): void => {
     const item = this.studio.selection.selectedMath;
     const unit = findUnit(written);
@@ -147,17 +184,7 @@ export class StudioFormulas {
         this.studio.objects.placement(),
         target,
       );
-      this.studio.document.commit({
-        ...this.studio.document.project,
-        items: [...this.studio.document.project.items, item],
-      });
-      this.studio.selection.setFocus([item.id]);
-      this.studio.layout.rightOpen = true;
-      this.studio.layout.centerRequest = {
-        x: item.position.x + 152,
-        y: item.position.y + 75,
-        request: Date.now(),
-      };
+      this.addCalculation(item);
     } catch (error) {
       this.studio.document.notify(
         error instanceof Error ? error.message : 'Cannot construct this calculation.',
@@ -165,4 +192,40 @@ export class StudioFormulas {
       );
     }
   };
+  openTriangleRelationship = (id: string): void => {
+    const triangle = this.studio.presentation.visuals.find((visual) => visual.item.id === id)?.geometry
+      ?.triangle;
+    if (!triangle?.settings.explore) return;
+    const expressions =
+      triangle.settings.explore === 'cosine'
+        ? triangleSides.flatMap((side) => [
+            parse(side + '^2=' + cosineRadicand(side)),
+            parse(side + '=sqrt(' + cosineRadicand(side) + ')'),
+          ])
+        : triangleDerivation(triangle);
+    if (!expressions.length) return;
+    const name = relationshipNames[triangle.settings.explore];
+    this.addCalculation({
+      id: this.studio.document.newId(),
+      kind: 'expression',
+      name,
+      position: this.studio.objects.placement(),
+      expressions,
+      derivation: beginDerivation(expressions),
+    });
+  };
+
+  private addCalculation(item: ExpressionItem): void {
+    this.studio.document.commit({
+      ...this.studio.document.project,
+      items: [...this.studio.document.project.items, item],
+    });
+    this.studio.selection.setFocus([item.id]);
+    this.studio.layout.rightOpen = true;
+    this.studio.layout.centerRequest = {
+      x: item.position.x + 152,
+      y: item.position.y + 75,
+      request: Date.now(),
+    };
+  }
 }

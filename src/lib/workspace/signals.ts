@@ -1,3 +1,6 @@
+import { triangleEquation } from '../engine/geometry/triangle-equations';
+import { isTriangleKey, type TriangleKey } from '../engine/geometry/triangle-model';
+import { isTrig } from '../engine/mathematics/trigonometry';
 import {
   assignment,
   convertQuantity,
@@ -64,6 +67,7 @@ export function isGeometryOutput(item: ExpressionItem, handle: string): boolean 
 }
 
 export function magnitudeTree(quantity: Quantity): Expr {
+  if (quantity.symbolicExact && !quantity.exact) return parse(quantity.symbolicExact);
   const tree = parse(String(quantity.value).replace(/e([+-]?\d+)$/, '·10^($1)'));
   return quantity.exact ? rationalTree(quantity.exact, freshIdentities(tree, 'measurement')) : tree;
 }
@@ -185,6 +189,14 @@ function definitionAt(state: DerivationStep) {
   return state.expressions[0] && assignment(state.expressions[0]);
 }
 
+function namedGeometryOutput(state: DerivationStep, handle?: string) {
+  if (!state.geometry || !handle?.startsWith(geometryOutputPrefix)) return;
+  const shape = shapes.get(state.geometry.shape);
+  const output = shape?.outputs.find((entry) => geometryOutput(entry.key) === handle);
+  const field = shape?.fields.find((entry) => geometryOutput(entry.key) === handle);
+  return output?.symbol ?? field?.key;
+}
+
 function inputStatus(link: Link, state: ConnectionState, detail: string): InputPort {
   return { id: link.id, handle: inputHandle(link), state, detail };
 }
@@ -201,6 +213,30 @@ interface OutgoingSignal {
 interface GeometrySignal {
   projection: GeometryProjection;
   inputs: InputPort[];
+}
+
+function combineParameterReadings(first: GeometryReading, second: GeometryReading, field: string) {
+  if (first.status === 'invalid') return first;
+  if (second.status === 'invalid') return second;
+
+  if (first.result.state === 'resolved' && second.result.state === 'resolved') {
+    const physicalUnit = [first.result.unit, second.result.unit].find((unit) => unit && unit !== '1');
+    const withUnit = (quantity: Quantity) =>
+      quantity.unit && quantity.unit !== '1' ? quantity : { ...quantity, unit: physicalUnit ?? '1' };
+    if (sameQuantity(withUnit(first.result), withUnit(second.result))) {
+      return first.measurement?.unit === '1' && physicalUnit ? second : first;
+    }
+    return unavailable('invalid', 'Conflicting connections for ' + field + '.');
+  }
+
+  if (
+    first.measurement &&
+    second.measurement &&
+    first.measurement.unit === second.measurement.unit &&
+    format(first.measurement.magnitude) === format(second.measurement.magnitude)
+  )
+    return first;
+  return unavailable('unresolved', 'Waiting for matching measurements for ' + field + '.');
 }
 
 interface WorkspaceSignals {
@@ -245,7 +281,10 @@ export function workspaceSignals(
     visiting.add(key);
     const conditions = state.conditions[0] ?? [];
     const { scope } = resolveInputs(item, new Set(requiredVariables(expression, conditions)));
-    const result = measuredValue(evaluateStructure(expression, scope, conditions).result, state.unit);
+    const result = measuredValue(
+      evaluateStructure(expression, { ...scope, angleMode: state.angleMode }, conditions).result,
+      state.unit,
+    );
     visiting.delete(key);
     bindings.set(key, result);
     return result;
@@ -282,11 +321,8 @@ export function workspaceSignals(
       for (const link of measurementLinks) {
         if (handled.has(link.id)) continue;
         const source = expressions.get(link.source);
-        const state = source && getState(source, link.sourceHandle, link.followView).geometry;
-        const shape = state && shapes.get(state.shape);
-        const output = shape?.outputs.find((entry) => geometryOutput(entry.key) === link.sourceHandle);
-        const field = shape?.fields.find((entry) => geometryOutput(entry.key) === link.sourceHandle);
-        const name = output?.symbol ?? field?.key;
+        const state = source && getState(source, link.sourceHandle, link.followView);
+        const name = state && namedGeometryOutput(state, link.sourceHandle);
         if (!source || !name || !required.has(name)) continue;
         handled.add(link.id);
 
@@ -438,15 +474,36 @@ export function workspaceSignals(
     try {
       const readings = new Map<string, GeometryReading>();
       const incomingLinks = incoming.get(item.id) ?? [];
-      const direct = incomingLinks.filter((link) => link.targetHandle?.startsWith(geometryInputPrefix));
-      for (const link of direct) {
-        if (!link.targetHandle) continue;
-        const source = outgoing(link);
-        const field = link.targetHandle.slice(geometryInputPrefix.length);
-        readings.set(
-          field,
-          source?.reading ?? unavailable('unresolved', 'Waiting for a compatible source measurement.'),
-        );
+      const direct = incomingLinks.flatMap((link) => {
+        if (link.targetHandle?.startsWith(geometryInputPrefix)) {
+          return [{ link, field: link.targetHandle.slice(geometryInputPrefix.length) }];
+        }
+        if (state.geometry?.shape !== 'triangle' || link.sourceHandle?.startsWith(componentPrefix)) {
+          return [];
+        }
+
+        const source = expressions.get(link.source);
+        if (!source) return [];
+        const step = getState(source, link.sourceHandle, link.followView);
+        if (step.geometry) {
+          const name = namedGeometryOutput(step, link.sourceHandle);
+          return name && isTriangleKey(name) ? [{ link, field: name }] : [];
+        }
+        const expression = step.expressions[0];
+        const equation = expression && triangleEquation(expression, state.geometry.symbols);
+        if (!equation) return [];
+        return [{ link, field: equation.key }];
+      });
+      for (const { link, field } of direct) {
+        const target =
+          state.geometry.shape === 'triangle' && isTriangleKey(field)
+            ? { key: field, symbols: state.geometry.symbols }
+            : undefined;
+        const reading =
+          outgoing(link, target)?.reading ??
+          unavailable('unresolved', 'Waiting for a compatible source measurement.');
+        const previous = readings.get(field);
+        readings.set(field, previous ? combineParameterReadings(previous, reading, field) : reading);
       }
       const initial = projectGeometry(state.geometry, readings);
       const context = resolveInputs(item, new Set(initial.variables));
@@ -458,15 +515,17 @@ export function workspaceSignals(
           ? projectGeometry(state.geometry, readings, context.scope)
           : initial;
       const inputs = [
-        ...context.inputs,
-        ...direct.map((link) => {
-          const reading =
-            link.targetHandle &&
-            projection.dimensions.get(link.targetHandle.slice(geometryInputPrefix.length));
+        ...context.inputs.filter((input) => !direct.some(({ link }) => link.id === input.id)),
+        ...direct.map(({ link, field }) => {
+          const reading = projection.dimensions.get(field);
           if (!reading) return inputStatus(link, 'incompatible', 'Dimension unavailable.');
           return inputStatus(
             link,
-            reading.status === 'valid' ? 'active' : 'unresolved',
+            reading.measurementState === 'conflicting'
+              ? 'conflicting'
+              : reading.status === 'valid'
+                ? 'active'
+                : 'unresolved',
             'reason' in reading.result ? reading.result.reason : 'Connected measurement',
           );
         }),
@@ -494,8 +553,9 @@ export function workspaceSignals(
       context = resolveInputs(item, new Set(names));
       scopes.set(key, context);
     }
+    const scope = { ...context.scope, angleMode: state.angleMode };
     const trees = state.expressions.map((line, index) => {
-      const tree = evaluateStructure(line, context.scope, state.conditions[index]);
+      const tree = evaluateStructure(line, scope, state.conditions[index]);
       return { ...tree, result: measuredValue(tree.result, state.unit) };
     });
     const result = invalid.has(item.id)
@@ -533,6 +593,7 @@ export function workspaceSignals(
 
     const signal = {
       ...context,
+      scope,
       result,
       binding: definition && { name: definition.name, result },
       trees,
@@ -560,7 +621,10 @@ export function workspaceSignals(
     ];
   }
 
-  function outgoing(link: Link): OutgoingSignal | undefined {
+  function outgoing(
+    link: Link,
+    triangleTarget?: { key: TriangleKey; symbols?: Record<string, string> | undefined },
+  ): OutgoingSignal | undefined {
     const source = expressions.get(link.source);
     if (!source) return;
     const state = getState(source, link.sourceHandle, link.followView);
@@ -575,7 +639,9 @@ export function workspaceSignals(
         : projection.outputs[0]?.definition.key;
       const reading =
         projection.outputs.find((entry) => entry.definition.key === key) ??
-        (key && projection.dimensions.get(key));
+        (projection.triangle?.outputsBlocked
+          ? unavailable('invalid', 'Resolve conflicting or impossible triangle constraints.')
+          : key && projection.dimensions.get(key));
       if (!reading || !reading.measurement || reading.status === 'invalid') {
         const missing = reading || unavailable('unresolved', 'Measurement unavailable.');
         return { reading: missing, result: missing.result, trees: [], structural: false };
@@ -608,8 +674,17 @@ export function workspaceSignals(
     const component = link.sourceHandle?.startsWith(componentPrefix)
       ? signal.components.get(link.sourceHandle)
       : undefined;
-    const written = component?.expression ?? state.expressions[0];
-    const result = component?.result ?? signal.result;
+    const equations =
+      triangleTarget && !link.sourceHandle?.startsWith(componentPrefix)
+        ? state.expressions.map((expression) => triangleEquation(expression, triangleTarget.symbols))
+        : [];
+    const equationIndex = equations.findIndex((equation) => equation?.key === triangleTarget?.key);
+    const equation = equations[equationIndex];
+    const written = equation?.formula ?? component?.expression ?? state.expressions[0];
+    const conditions = state.conditions[equation ? equationIndex : 0] ?? [];
+    const result = equation
+      ? measuredValue(evaluateStructure(equation.magnitude, signal.scope, conditions).result, state.unit)
+      : (component?.result ?? signal.result);
     let reading: GeometryReading | undefined;
     if (result.state === 'undefined' || invalid.has(source.id)) {
       reading = unavailable(
@@ -621,10 +696,22 @@ export function workspaceSignals(
       result.state !== 'truth' &&
       (!link.sourceHandle?.startsWith(componentPrefix) || component)
     ) {
-      const expression = assignment(written)?.body ?? written;
-      const scoped = scopedMagnitude(expression, state.conditions[0] ?? [], signal.scope);
+      const expression = equation?.magnitude ?? assignment(written)?.body ?? written;
+      const scoped = scopedMagnitude(expression, conditions, signal.scope);
       const measured = result.state === 'resolved' && result.unit && result.unit !== '1' && !state.unit;
-      const magnitude = measured ? magnitudeTree(result) : scoped.expression;
+      const modeSensitive =
+        state.angleMode === 'deg' &&
+        walk(written).some(
+          (node) => node.kind === 'operation' && (isTrig(node.op) || node.op === 'angle'),
+        );
+      const usesMeasuredBinding = requiredVariables(expression, conditions).some((name) => {
+        const unit = signal.scope.values.get(name)?.unit;
+        return (unit && unit !== '1') || signal.scope.symbolic?.has(name);
+      });
+      const magnitude =
+        result.state === 'resolved' && (measured || modeSensitive || usesMeasuredBinding)
+          ? magnitudeTree(result)
+          : scoped.expression;
       reading = {
         status: result.state === 'resolved' ? 'valid' : 'unresolved',
         result,
@@ -632,7 +719,9 @@ export function workspaceSignals(
           magnitude,
           unit: (result.state === 'resolved' && result.unit) || state.unit || '1',
         },
-        conditions: scoped.conditions,
+        conditions: magnitude === scoped.expression ? scoped.conditions : [],
+        equation: equation?.formula,
+        angleMode: state.angleMode,
       };
     }
     if (link.sourceHandle === structureOutput) {

@@ -1,8 +1,9 @@
+import { isAngleUnit } from '../mathematics/trigonometry';
 import { one, Rational } from '../mathematics/rational';
 
-export type Dimension = 0 | 1 | 2 | 3;
+export type Dimension = 0 | 1 | 2 | 3 | 4;
 export type LengthUnit = 'mm' | 'cm' | 'm' | 'km' | 'in' | 'ft' | 'yd' | 'mi';
-export type UnitId = '1' | LengthUnit | `${LengthUnit}²` | `${LengthUnit}³` | 'mL' | 'L';
+export type UnitId = 'deg' | 'rad' | '1' | LengthUnit | `${LengthUnit}²` | `${LengthUnit}³` | 'mL' | 'L';
 
 export interface Unit {
   id: UnitId;
@@ -24,6 +25,8 @@ const lengths: [LengthUnit, string][] = [
 ];
 
 export const units: readonly Unit[] = [
+  { id: 'deg', dimension: 4, scale: one, label: 'Degrees' },
+  { id: 'rad', dimension: 4, scale: one, label: 'Radians' },
   { id: '1', dimension: 0, scale: one, label: 'Unitless' },
   ...lengths.flatMap(([base, written]): Unit[] => {
     const scale = Rational.decimal(written);
@@ -53,11 +56,13 @@ export function unitFor(base: LengthUnit, dimension: Dimension): UnitId {
       return `${base}²`;
     case 3:
       return `${base}³`;
+    case 4:
+      return 'deg';
   }
 }
 
 export function conversionFactor(from: Unit, to: Unit): Rational {
-  if (from.dimension !== to.dimension) {
+  if (from.dimension !== to.dimension || (isAngleUnit(from.id) && from.id !== to.id)) {
     throw new RangeError('Incompatible measurement dimensions');
   }
   return from.scale.divide(to.scale);
@@ -80,6 +85,18 @@ export function binaryUnits(
     return { left: first.id, right: first.id, result: first.id };
   }
 
+  if (isAngleUnit(first.id) || isAngleUnit(second.id)) {
+    if (operator === 'divide' && isAngleUnit(first.id) && isAngleUnit(second.id)) {
+      return { left: first.id, right: first.id, result: '1' };
+    }
+    if (isAngleUnit(first.id) && !second.dimension) {
+      return { left: first.id, right: second.id, result: first.id };
+    }
+    if (operator === 'multiply' && !first.dimension && isAngleUnit(second.id)) {
+      return { left: first.id, right: second.id, result: second.id };
+    }
+    throw new RangeError('Incompatible measurement dimensions');
+  }
   if (!second.dimension) return { left: first.id, right: second.id, result: first.id };
   if (!first.dimension && operator === 'multiply') {
     return { left: first.id, right: second.id, result: second.id };

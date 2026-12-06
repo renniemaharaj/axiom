@@ -24,6 +24,7 @@ export interface MathInteraction {
   ) => void;
   selectGeometryDimension: (id: string, key: string, trigger: HTMLButtonElement, edit: boolean) => void;
   geometryInspect: (id: string) => void;
+  openTriangleRelationship: (id: string) => void;
   resize: (id: string, width: number, height: number, position: Point) => void;
   resizeGeometry: (id: string, scale: number) => void;
 }

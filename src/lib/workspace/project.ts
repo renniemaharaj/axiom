@@ -1,3 +1,4 @@
+import type { GeometryTransition } from '../engine/geometry/geometry-animation';
 import { tileNotationSize } from '../engine/layout/notation-typography';
 import type { GeometryPresentation } from '../engine/geometry/presentation';
 import type { GeometryProjection } from '../engine/geometry/geometry';
@@ -133,6 +134,7 @@ export interface VisualItem {
   item: WorkspaceItem;
   scene: Scene;
   geometry?: GeometryProjection;
+  geometryTransition?: GeometryTransition | undefined;
   geometryLinks?: string[];
   signal?: import('./signals').ExpressionSignal;
   inputs?: import('./signals').InputPort[];
@@ -287,8 +289,16 @@ function spatialProjection(
   const domain = useAnchor && !followsWritten ? anchor.conditions : conditions;
   const conditionKey = domain.slice().sort().join('|');
   const bindings = JSON.stringify([
-    [...scope.values].map(([name, value]) => [name, value.exact?.toString() ?? value.value]),
+    scope.angleMode ?? 'rad',
+    [...scope.values].map(([name, value]) => [name, value.exact?.toString() ?? value.value, value.unit]),
+    [...(scope.symbolic ?? [])].map(([name, value]) => [
+      name,
+      format(value.magnitude),
+      value.unit,
+      value.conditions,
+    ]),
     [...scope.blocked],
+    [...(scope.invalid ?? [])],
   ]);
   return {
     expression: followsWritten ? current : projected,
@@ -464,6 +474,63 @@ export function workspaceScene(
     return snapshot;
   }
 
+  function geometryDriver(item: ExpressionItem) {
+    if (!playback.size && !displayed.size) return;
+    const own = sourceFrame(item);
+    if (own?.from && own.progress > 0 && own.progress < 1) return { frame: own, progress: own.progress };
+
+    const queue = [item.id];
+    const visited = new Set(queue);
+    let frame: PlaybackFrame | undefined;
+    let nextEnd = Infinity;
+    let previousEnd = -Infinity;
+    for (const id of queue) {
+      for (const link of signals.incoming.get(id) ?? []) {
+        const source = items.get(link.source);
+        if (source?.kind !== 'expression') continue;
+        const candidate = sourceFrame(source, link.sourceHandle, link.followView);
+        if (candidate) {
+          const end = (candidate.step ?? candidate.nextStep)?.end;
+          previousEnd = Math.max(previousEnd, candidate.previousEnd ?? -Infinity);
+          if (end !== undefined && end < nextEnd) {
+            nextEnd = end;
+            frame = candidate;
+          } else if (!frame && candidate.navigation) {
+            frame = candidate;
+          }
+        }
+        if (visited.has(source.id)) continue;
+        visited.add(source.id);
+        queue.push(source.id);
+      }
+    }
+    if (!frame?.from || frame.progress <= 0 || frame.progress >= 1) return;
+
+    // An earlier upstream commit becomes the starting shape for the next one.
+    const start = frame.step && Math.max(frame.step.start, previousEnd);
+    const progress =
+      start !== undefined && start < nextEnd
+        ? Math.max(0, (time - start) / (nextEnd - start))
+        : frame.progress;
+    return { frame, progress };
+  }
+
+  function geometryTransition(item: ExpressionItem): GeometryTransition | undefined {
+    const driver = geometryDriver(item);
+    if (!driver || driver.progress <= 0) return;
+    const { frame, progress } = driver;
+    const to = endingSnapshot(frame).geometry(item)?.projection;
+    if (!to) return;
+
+    const rule = frame.step?.objectId === item.id && frame.step.state?.changes[0]?.change.rule;
+    return {
+      to,
+      progress,
+      easing: frame.step?.clips[0]?.easing ?? 'ease-in-out',
+      motion: rule === 'geometry-pose' ? 'pose' : rule === 'geometry-scale' ? 'scale' : undefined,
+    };
+  }
+
   return project.items.map((item) => {
     const incoming = signals.incoming.get(item.id) ?? [];
     const binding = incoming.find((link) => link.binding);
@@ -500,12 +567,14 @@ export function workspaceScene(
         return {
           item,
           geometry: geometry.projection,
+          geometryTransition: geometryTransition(item),
           geometryLinks: project.links.flatMap((link) =>
             link.source === item.id && link.sourceHandle?.startsWith(geometryOutputPrefix)
               ? [link.sourceHandle]
               : [],
           ),
           inputs: geometry.inputs,
+          timeline: showingTimeline,
           scene: { width: 280, height: 190, elements: [] },
         };
       }

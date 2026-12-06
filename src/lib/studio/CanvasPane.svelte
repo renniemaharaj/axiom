@@ -84,6 +84,7 @@
       onGeometryEdit={applyGeometry}
       onOpenGeometryFormula={openGeometryFormula}
       onGeometryInspect={inspectGeometry}
+      onOpenTriangleRelationship={studio.formulas.openTriangleRelationship}
       onSelectGeometryDimension={selectGeometryDimension}
       onFocus={setFocus}
       onSymbol={focusSymbol}

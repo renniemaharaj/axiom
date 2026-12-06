@@ -9,7 +9,7 @@
     connector,
   }: {
     output: string;
-    state?: string;
+    state?: string | undefined;
     class?: string;
     children: Snippet;
     connector: Snippet;

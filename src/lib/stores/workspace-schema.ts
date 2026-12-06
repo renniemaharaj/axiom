@@ -1,8 +1,15 @@
+import {
+  surveyModes,
+  triangleAngles,
+  triangleClasses,
+  triangleRelationships,
+  triangleSides,
+} from '../engine/geometry/triangle-model';
 import { maximumVisualScale, minimumVisualScale } from '../engine/geometry/visual-scale';
 import * as z from 'zod/mini';
 import { operator, type Expr } from '../engine/mathematics/expression';
 import { shapeIds, shapes } from '../engine/geometry/definitions';
-import { findUnit, type UnitId } from '../engine/measurement/units';
+import { findUnit, unitFor, type UnitId } from '../engine/measurement/units';
 import type { Project } from '../workspace/project';
 
 const symbolPattern = /^\p{L}(?:_[\p{L}\d]+)?$/u;
@@ -90,32 +97,80 @@ const unit = z.pipe(
   }),
 );
 const geometry = z
-  .object({
-    shape: z.enum(shapeIds),
-    baseUnit: z.enum(['mm', 'cm', 'm', 'km', 'in', 'ft', 'yd', 'mi']),
-    dimensions: z.record(text, z.object({ text, unit })),
-    symbols: z.optional(z.record(text, z.string().check(z.regex(symbolPattern)))),
-    representations: z.optional(z.record(text, z.object({ source: expression, expression }))),
-    assignments: z.record(z.string().check(z.regex(symbolPattern)), text),
-    outputUnits: z.record(text, unit),
-    parts: z
-      .array(
+  .pipe(
+    z.object({
+      shape: z.enum(shapeIds),
+      baseUnit: z.enum(['mm', 'cm', 'm', 'km', 'in', 'ft', 'yd', 'mi']),
+      automaticUnits: z.optional(z.boolean()),
+      dimensions: z.record(text, z.object({ text, unit })),
+      symbols: z.optional(z.record(text, z.string().check(z.regex(symbolPattern)))),
+      representations: z.optional(z.record(text, z.object({ source: expression, expression }))),
+      assignments: z.record(z.string().check(z.regex(symbolPattern)), text),
+      outputUnits: z.record(text, unit),
+      parts: z
+        .array(
+          z.object({
+            shape: z.enum(['square', 'rectangle']),
+            mode: z.enum(['add', 'subtract']),
+            x: text,
+            y: text,
+            width: text,
+            height: text,
+          }),
+        )
+        .check(z.maxLength(24)),
+      scales: z.array(text),
+      pose: z.object({ ...point.shape, angle: finite, reflected: z.boolean() }),
+      starterSides: z.optional(z.array(z.enum(triangleSides))),
+      altitudes: z.optional(
+        z.partial(
+          z.object({
+            a: z.object({ text, unit }),
+            b: z.object({ text, unit }),
+            c: z.object({ text, unit }),
+          }),
+        ),
+      ),
+      triangle: z.optional(
         z.object({
-          shape: z.enum(['square', 'rectangle']),
-          mode: z.enum(['add', 'subtract']),
-          x: text,
-          y: text,
-          width: text,
-          height: text,
+          base: z.enum(triangleSides),
+          classification: z.enum(triangleClasses),
+          rightAngle: z.enum(triangleAngles),
+          apex: z.enum(triangleAngles),
+          reference: z.enum(triangleAngles),
+          solution: z.optional(z.int().check(z.minimum(0))),
+          solutionBasis: z.optional(text),
+          areaFormula: z.optional(z.enum(['base-height', 'heron', 'trig-area'])),
+          explore: z.optional(z.enum(triangleRelationships)),
+          survey: z.optional(
+            z.object({
+              mode: z.enum(surveyModes),
+              observer: z.optional(z.enum(triangleAngles)),
+              against: z.optional(z.enum(triangleAngles)),
+              bearing: z.optional(text),
+              observed: z.optional(text),
+              clockwise: z.optional(z.boolean()),
+              verticalFoot: z.optional(z.boolean()),
+            }),
+          ),
         }),
-      )
-      .check(z.maxLength(24)),
-    scales: z.array(text),
-    pose: z.object({ ...point.shape, angle: finite, reflected: z.boolean() }),
-    illustration: z.optional(
-      z.enum(['triangle-pair', 'parallelogram-cut', 'trapezium-pair', 'decompose', 'layers', 'faces']),
-    ),
-  })
+      ),
+      illustration: z.optional(
+        z.enum(['triangle-pair', 'parallelogram-cut', 'trapezium-pair', 'decompose', 'layers', 'faces']),
+      ),
+    }),
+    z.transform((state) => {
+      if (state.shape !== 'triangle') return state;
+      const dimensions = { ...state.dimensions };
+      const definition = shapes.get('triangle');
+      for (const field of definition?.fields ?? []) {
+        if (!['a', 'b', 'c', 'h'].includes(field.key)) {
+          dimensions[field.key] ??= { text: '', unit: unitFor(state.baseUnit, field.dimension) };
+        }
+      }
+      return { ...state, dimensions };
+    }),
+  )
   .check(
     z.refine((state) => {
       const shape = shapes.get(state.shape);
@@ -124,8 +179,16 @@ const geometry = z
         Object.keys(state.dimensions).length === shape.fields.length &&
         shape.fields.every((field) => {
           const entry = state.dimensions[field.key];
-          return entry && findUnit(entry.unit)?.dimension === field.dimension;
+          return (
+            entry &&
+            (findUnit(entry.unit)?.dimension === field.dimension ||
+              (state.shape === 'triangle' && entry.unit === '1' && field.dimension !== 4))
+          );
         }) &&
+        Object.values(state.altitudes ?? {}).every(
+          (altitude) =>
+            !!altitude && (altitude.unit === '1' || findUnit(altitude.unit)?.dimension === 1),
+        ) &&
         (!state.illustration || !!shape.derivations?.includes(state.illustration)) &&
         (shape.id === 'composite' || !state.parts.length)
       );
@@ -145,12 +208,19 @@ const expressionItem = z.extend(item, {
   geometryView: z.optional(
     z.object({
       outputs: z.optional(names),
+      showAllInputs: z.optional(z.boolean()),
+      annotationLevel: z.optional(z.enum(['symbols', 'values', 'relationships'])),
+      angleUnit: z.optional(z.enum(['deg', 'rad'])),
       precision: z.optional(z.int().check(z.minimum(2), z.maximum(15))),
       format: z.optional(z.enum(['exact', 'decimal', 'scientific'])),
       visibility: z.optional(
         z.partial(
           z.object({
             labels: z.boolean(),
+            angles: z.boolean(),
+            vertices: z.boolean(),
+            values: z.boolean(),
+            roles: z.boolean(),
             overlay: z.boolean(),
             formulas: z.boolean(),
             results: z.boolean(),
@@ -161,6 +231,11 @@ const expressionItem = z.extend(item, {
             height: z.boolean(),
             construction: z.boolean(),
             indicators: z.boolean(),
+            dimensionLines: z.boolean(),
+            sides: z.boolean(),
+            given: z.boolean(),
+            derived: z.boolean(),
+            reference: z.boolean(),
           }),
         ),
       ),
@@ -178,6 +253,7 @@ const expressionItem = z.extend(item, {
             lineEdit: z.optional(z.literal(true)),
             expressions: snapshot,
             geometry: z.optional(geometry),
+            angleMode: z.optional(z.enum(['rad', 'deg'])),
             unit: z.optional(unit),
             conditions: z.array(names),
             changes: z.array(z.object({ line: z.int(), change: mathematicalChange })),

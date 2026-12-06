@@ -64,6 +64,8 @@ export interface PlaybackFrame {
   state: DerivationStep;
   from?: DerivationStep | undefined;
   step?: PlaybackStep;
+  nextStep?: PlaybackStep | undefined;
+  previousEnd?: number | undefined;
   progress: number;
   navigation?: boolean;
 }
@@ -78,6 +80,7 @@ export function samplePlaybackRun(run: PlaybackRun, time: number, reducedMotion 
       state: step.state,
       from: run.steps[index - 1]?.state ?? run.beginning,
       step,
+      previousEnd: run.steps[index - 1]?.end,
       progress: reducedMotion ? 0 : (time - step.start) / (step.end - step.start),
     };
   }
@@ -94,7 +97,13 @@ export function samplePlaybackRun(run: PlaybackRun, time: number, reducedMotion 
   }
 
   const last = run.steps.findLast((step) => step.end <= time);
-  return { branch, state: last?.state ?? run.beginning, progress: 1 };
+  return {
+    branch,
+    state: last?.state ?? run.beginning,
+    nextStep: run.steps.find((step) => step.start > time),
+    previousEnd: last?.end,
+    progress: 1,
+  };
 }
 
 export function samplePlayback(

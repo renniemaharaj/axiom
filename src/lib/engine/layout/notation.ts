@@ -1,5 +1,12 @@
+import { isTrig } from '../mathematics/trigonometry';
 import { notationScale } from './notation-typography';
-import { binaryOperands, isCoefficientProduct, operator, type Expr } from '../mathematics/expression';
+import {
+  binaryOperands,
+  isCoefficientProduct,
+  operator,
+  ungroup,
+  type Expr,
+} from '../mathematics/expression';
 import { mathGlyphs } from './mathGlyphs';
 import type { Point, Primitive, Scene } from '../scene/model';
 
@@ -177,6 +184,11 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
     return minimum > 6 ? group(box) : box;
   }
 
+  if (isTrig(op) || op === 'angle') {
+    const argument = group(measure(args[0], size, 0, true));
+    return horizontal([glyph('', op), argument], size * 0.07);
+  }
+
   if (op === 'abs') {
     const body = measure(args[0], size, 0, true);
     const height = Math.max(size, body.height);
@@ -300,12 +312,17 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
   const first = measure(args[0], size, priority);
   const second = args[1] ? measure(binaryOperands(expression)[1], size, priority + 1) : undefined;
   const coefficient = isCoefficientProduct(expression);
-  const mark = glyph('', definition?.glyph || (op === '·' || op === 'mixed' ? '' : op));
+  const numericAdjacency =
+    op === '·' && args[1] && ungroup(args[0]).kind === 'number' && ungroup(args[1]).kind === 'number';
+  const mark = glyph(
+    '',
+    numericAdjacency ? '×' : definition?.glyph || (op === '·' || op === 'mixed' ? '' : op),
+  );
   let box: Box;
 
   if (definition?.form === 'prefix') box = horizontal([mark, first], size * 0.06);
   else if (definition?.form === 'postfix') box = horizontal([first, mark], size * 0.03);
-  else if (second && (coefficient || op === '·' || op === 'mixed')) {
+  else if (second && !numericAdjacency && (coefficient || op === '·' || op === 'mixed')) {
     const gap = coefficient ? 0 : size * (op === 'mixed' ? 0.19 : 0.045);
     box = horizontal([first, second], gap);
     box.elements.unshift({

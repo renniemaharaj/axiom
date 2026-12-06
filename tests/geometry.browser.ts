@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { shapeIds, shapes } from '../src/lib/engine/geometry/definitions';
-import { geometryItem } from '../src/lib/workspace/geometry';
+import { geometryItem, recordGeometry } from '../src/lib/workspace/geometry';
 import { format, parse } from '../src/lib/engine/mathematics/expression';
 import { required } from '../src/lib/invariant';
 import type { ExpressionItem, Project } from '../src/lib/workspace/project';
@@ -214,7 +214,7 @@ test('replays a geometric derivation and keeps the measured shape unchanged when
   await inspector(page).getByText('Transformations', { exact: true }).click();
   await inspector(page).getByRole('button', { name: 'Derive area', exact: true }).click();
   await expect(triangle.getByText('A congruent copy', { exact: false })).toBeVisible();
-  await expect(triangle.getByLabel('6 cm²', { exact: true })).toBeVisible();
+  await expect(triangle.getByLabel('6', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Derive geometry formula', exact: true }).click();
   await expect(triangle.getByText('A congruent copy', { exact: false })).toBeVisible({ timeout: 6000 });
   const resize = page.getByRole('button', { name: 'Resize Triangle Tile', exact: true });
@@ -222,7 +222,7 @@ test('replays a geometric derivation and keeps the measured shape unchanged when
   await resize.press('ArrowRight');
   const saved = required((await savedWorkspace(page)).items[0], 'Missing triangle');
   expect(saved.dimensions?.width).toBeGreaterThan(350);
-  await expect(triangle.getByLabel('6 cm²', { exact: true })).toBeVisible();
+  await expect(triangle.getByLabel('6', { exact: true })).toBeVisible();
 });
 
 test('edits a shared side in the Inspector and cancels incomplete or incompatible drafts', async ({
@@ -405,7 +405,8 @@ test('substitutes and expands a result on its owning geometry tile', async ({ pa
 });
 
 test('opens formula controls in the left sidebar without resizing the tile', async ({ page }) => {
-  await open(page, [geometryItem('triangle', 'triangle', { x: 0, y: 0 })]);
+  const item = geometryItem('triangle', 'triangle', { x: 0, y: 0 });
+  await open(page, [{ ...item, geometryView: { visibility: { overlay: true } } }]);
   const triangle = page.getByTestId('object-triangle');
   const overlay = triangle.getByRole('button', { name: 'Formula overlay for Area', exact: true });
   const operations = formulaOperations(page);
@@ -430,7 +431,7 @@ test('opens formula controls in the left sidebar without resizing the tile', asy
   await page.getByRole('button', { name: 'Collapse workspace panel', exact: true }).click();
   await overlay.click();
   await expect(operations).toBeVisible();
-  await expect(triangle.getByLabel('6 cm²', { exact: true })).toBeVisible();
+  await expect(triangle.getByLabel('6', { exact: true })).toBeVisible();
 });
 
 test('types into the shared Inspector editor from a focused dimension label', async ({ page }) => {
@@ -574,4 +575,374 @@ test('explains unavailable measurement actions without removing the formula prev
   await expect(substitute).toBeDisabled();
   await substitute.hover();
   await expect(panel.getByRole('tooltip')).toContainText('Requires Length, Width.');
+});
+
+test('edits a derived altitude through the shared editor and restores it through history', async ({
+  page,
+}) => {
+  await open(page, [geometryItem('triangle', 'triangle', { x: 0, y: 0 })]);
+  const triangle = page.getByTestId('object-triangle');
+  await expect(triangle.locator('[data-scene-id="dimension-a-line"]')).toHaveAttribute(
+    'data-geometry-feature',
+    'a h',
+  );
+  await inspector(page).getByText('Edit parameters', { exact: true }).click();
+  const height = inspector(page).getByRole('button', { name: 'Edit perpendicular height parameter' });
+  await height.focus();
+  await height.press('Enter');
+  const source = inspector(page).getByRole('textbox', { name: 'Perpendicular height', exact: true });
+  await expect(source).toBeFocused();
+  await source.fill('6');
+  await source.press('Enter');
+  const given = triangle.getByRole('button', { name: 'Edit perpendicular height' });
+  await expect(given).toHaveAttribute('data-measurement', 'conflicting');
+  await expect(output(triangle, 'area')).toHaveAttribute('data-state', 'valid');
+  await expect(output(triangle, 'perimeter')).toHaveAttribute('data-state', 'valid');
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(given).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(given).toHaveAttribute('data-measurement', 'conflicting');
+  await given.click();
+  await inspector(page).getByRole('button', { name: 'Derive automatically' }).click();
+  await expect(given).toHaveCount(0);
+  await expect(source).toBeFocused();
+
+  await inspector(page).getByLabel('Explore relationship', { exact: true }).selectOption('altitude');
+  await expect(triangle.getByText('Pythagoras for altitude', { exact: true })).toBeVisible();
+  await triangle.getByText('Pythagoras for altitude', { exact: true }).click();
+  const explore = triangle.getByRole('button', {
+    name: 'Open explored relationship in expression tile',
+  });
+  await explore.focus();
+  await explore.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Expression', exact: true })).toHaveValue(/h\^2/);
+});
+
+test('selects and persists an SSA alternative without renaming side connectors', async ({ page }) => {
+  await open(page, [geometryItem('triangle', 'triangle', { x: 0, y: 0 })]);
+  const triangle = page.getByTestId('object-triangle');
+  await triangle.getByText('Triangle', { exact: true }).click();
+  await inspector(page).getByRole('button', { name: 'Clear explicit measurements' }).click();
+  await editDimension(page, triangle, 'Side a', '7');
+  await editDimension(page, triangle, 'Base', '10');
+  await editDimension(page, triangle, 'Angle A', '30°');
+
+  const diagram = triangle.locator('.diagram');
+  const choices = inspector(page).getByLabel('Triangle solution', { exact: true });
+  await expect(diagram).toHaveAttribute('data-schematic', 'true');
+  await expect(choices.locator('option')).toHaveCount(3);
+  await choices.focus();
+  await choices.press('End');
+  await expect(diagram).toHaveAttribute('data-schematic', 'false');
+
+  await inspector(page).getByLabel('Selected base', { exact: true }).selectOption('a');
+  await inspector(page).getByLabel('Show all parameter connectors', { exact: true }).check();
+  await expect(triangle.locator('[data-handleid="input:geometry:b"]')).toHaveCount(1);
+  await expect(triangle.locator('[data-handleid="input:geometry:a"]')).toHaveCount(1);
+  await page.reload();
+  const saved = required((await savedWorkspace(page)).items[0], 'Missing saved triangle');
+  if (saved.kind !== 'expression') throw new Error('Expected a triangle tile');
+  expect(saved.derivation?.steps.at(-1)?.geometry?.triangle?.base).toBe('a');
+});
+
+test('plots a shared trigonometric expression and follows its angle mode', async ({ page }) => {
+  const expression: ExpressionItem = {
+    id: 'sine',
+    name: 'Sine',
+    kind: 'expression',
+    position: { x: 0, y: 0 },
+    expressions: [parse('y=sin(x)')],
+  };
+  await open(page, [
+    expression,
+    {
+      id: 'graph',
+      name: 'Graph',
+      kind: 'spatial',
+      position: { x: 410, y: 0 },
+      spec: { kind: 'graph', expressionId: expression.id, parameters: { xMin: -2, xMax: 6, marker: 2 } },
+    },
+  ]);
+  const graph = page.getByTestId('object-graph');
+  const curve = graph.locator('[data-scene-id="curve"] path');
+  await expect(curve).toBeVisible();
+  const radians = await curve.getAttribute('d');
+  await page.getByTestId('object-sine').getByText('Sine', { exact: true }).click();
+  await inspector(page).getByLabel('Angle mode', { exact: true }).selectOption('deg');
+  await expect(curve).not.toHaveAttribute('d', radians ?? '');
+  const saved = required((await savedWorkspace(page)).items[0], 'Missing saved expression');
+  if (saved.kind !== 'expression') throw new Error('Expected expression');
+  expect(saved.derivation?.steps.at(-1)?.angleMode).toBe('deg');
+});
+
+test('updates classification live and shows all three cosine-rule variants', async ({ page }) => {
+  await open(page, [geometryItem('triangle', 'triangle', { x: 0, y: 0 })]);
+  const tile = page.getByTestId('object-triangle');
+  await tile.getByText('Triangle', { exact: true }).click();
+  const shape = tile.locator('.diagram path.filled').first();
+  const original = await shape.getAttribute('d');
+  await inspector(page).getByLabel('Classification', { exact: true }).selectOption('obtuse');
+  await expect(shape).not.toHaveAttribute('d', original ?? '');
+  await expect(tile.locator('.diagram')).toHaveAttribute('data-schematic', 'true');
+  await inspector(page).getByLabel('Classification', { exact: true }).selectOption('right');
+  await expect(tile.locator('[data-scene-id="triangle-angle-C"]')).toBeVisible();
+  const relationship = inspector(page).getByLabel('Explore relationship', { exact: true });
+  const actions = inspector(page).getByRole('group', { name: 'Triangle actions' });
+  const openRelationship = actions.getByRole('button', { name: 'Open relationship in expression tile' });
+  const clearMeasurements = actions.getByRole('button', { name: 'Clear explicit measurements' });
+  await expect(openRelationship).toBeDisabled();
+  await expect(openRelationship).toHaveText('');
+  await expect(clearMeasurements).toHaveText('');
+  await relationship.selectOption('cosine');
+  await expect(tile.locator('.derivation svg')).toHaveCount(3);
+  await relationship.focus();
+  await page.keyboard.press('Tab');
+  await expect(openRelationship).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(clearMeasurements).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await openRelationship.press('Enter');
+  const expression = inspector(page).getByRole('textbox', { name: 'Expression', exact: true });
+  await expect(expression).toHaveValue(/c\^2=a\^2\+b\^2-2abcos\(C°\)/);
+  await expect(expression).toHaveValue(/a=sqrt/);
+  await expect(expression).toHaveValue(/b=sqrt/);
+  await expect(expression).toHaveValue(/c=sqrt/);
+});
+
+test('uses named base and height from whole-structure wires on the general input', async ({ page }) => {
+  const triangle = recordGeometry(
+    geometryItem('triangle', 'triangle', { x: 430, y: 20 }),
+    'original',
+    { kind: 'triangle', settings: { classification: 'right' }, label: 'Set right angle' },
+    'right',
+  );
+  const measurements: ExpressionItem[] = ['b=3', 'h=4'].map((expression, index) => ({
+    id: 'measurement-' + index,
+    name: 'Measurement',
+    kind: 'expression',
+    position: { x: 0, y: index * 180 },
+    expressions: [parse(expression)],
+  }));
+  await open(page, [...measurements, triangle]);
+  const tile = page.getByTestId('object-triangle');
+  const generalInput = page.locator(
+    '.svelte-flow__node[data-id="triangle"] [data-state="available"][data-handleid]',
+  );
+  for (const measurement of measurements) {
+    await page
+      .locator(`.svelte-flow__node[data-id="${measurement.id}"]`)
+      .getByLabel('Connect whole structure')
+      .dragTo(generalInput);
+  }
+  const area = output(tile, 'area');
+  await expect(area.getByLabel('6', { exact: true })).toBeVisible();
+  await expect(output(tile, 'perimeter').getByLabel('12', { exact: true })).toBeVisible();
+  await expect(tile.getByText('Fully determined', { exact: true })).toBeVisible();
+  await expect(tile.locator('.dimension-port')).toHaveCount(0);
+  await expect(generalInput).toBeVisible();
+  const dimensions = tile.locator('.diagram');
+  const baseLine = dimensions.locator('[data-scene-id="dimension-b-line"]');
+  const baseSymbol = area
+    .getByRole('button', { name: 'Area formula', exact: true })
+    .locator('[data-geometry-feature="b"]');
+  await baseSymbol.hover();
+  await expect(baseLine).toHaveAttribute('data-feature-active', 'true');
+  const line = required(await baseLine.boundingBox(), 'Missing dimension line');
+  await page.mouse.move(line.x + line.width / 4, line.y + line.height / 2);
+  await expect(baseSymbol).toHaveAttribute('data-feature-active', 'true');
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(tile.locator('[data-handleid="input:geometry:b"]')).toHaveCount(0);
+  await expect(tile.locator('[data-handleid="input:geometry:h"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  const links = (await savedWorkspace(page)).links;
+  expect(links).toHaveLength(2);
+  await expect(area.getByLabel('6', { exact: true })).toBeVisible();
+
+  await tile.getByText('Triangle', { exact: true }).click();
+  const controls = inspector(page);
+  await controls.getByLabel('Dimension lines', { exact: true }).uncheck();
+  await expect(baseLine).toHaveCount(0);
+  await controls.getByLabel('Dimension lines', { exact: true }).check();
+  await expect(baseLine).toHaveCount(1);
+  const detail = controls.getByLabel('Annotation detail');
+  const hypotenuse = dimensions.locator('[data-annotation="c"]');
+  await expect(hypotenuse).toContainText('5');
+  await expect(hypotenuse.locator('.feature-equation')).toHaveCount(2);
+  await expect(area.locator('.formula-substitution')).toContainText('3');
+  await expect(output(tile, 'perimeter').locator('.formula-substitution')).toContainText('4');
+  await detail.selectOption('symbols');
+  await expect(hypotenuse).toHaveText('c');
+  await detail.selectOption('values');
+  await expect(hypotenuse).toHaveText(/c.*=.*5/);
+  await detail.selectOption('relationships');
+  await expect(hypotenuse.locator('.feature-equation')).toHaveCount(2);
+
+  async function checkAnnotations() {
+    await expect(dimensions.locator('.feature-label.positioned')).toHaveCount(6);
+    expect(
+      await dimensions.locator('.feature-label.positioned').evaluateAll((nodes) => {
+        const card = nodes[0]?.closest('article')?.getBoundingClientRect();
+        const boxes = nodes.map((node) => node.getBoundingClientRect());
+        return (
+          !!card &&
+          boxes.every(
+            (box, index) =>
+              box.left >= card.left &&
+              box.right <= card.right &&
+              box.top >= card.top &&
+              box.bottom <= card.bottom &&
+              boxes
+                .slice(0, index)
+                .every(
+                  (other) =>
+                    box.right <= other.left ||
+                    box.left >= other.right ||
+                    box.bottom <= other.top ||
+                    box.top >= other.bottom,
+                ),
+          )
+        );
+      }),
+    ).toBe(true);
+    await expect(dimensions.locator('[data-annotation="A"]')).toContainText('53.13');
+    await expect(dimensions.locator('[data-annotation="B"]')).toContainText('36.87');
+    await expect(dimensions.locator('[data-annotation="C"]')).toContainText('90');
+  }
+
+  await checkAnnotations();
+  await page.getByRole('button', { name: 'Use dark theme', exact: true }).click();
+  const resize = page.getByRole('button', { name: 'Resize from right of Triangle' });
+  for (let step = 0; step < 15; step++) await resize.press('ArrowLeft');
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await checkAnnotations();
+  for (let step = 0; step < 13; step++) await resize.press('ArrowLeft');
+  await checkAnnotations();
+  await expect(area.getByLabel('6', { exact: true })).toBeVisible();
+  expect((await savedWorkspace(page)).links).toEqual(links);
+
+  await page.reload();
+  await expect(area.getByLabel('6', { exact: true })).toBeVisible();
+  await expect(hypotenuse.locator('.feature-equation')).toHaveCount(2);
+});
+
+test('replays a surveyed incline and displays radians without changing the drawing', async ({
+  page,
+}) => {
+  const item = geometryItem('triangle', 'triangle', { x: 0, y: 0 });
+  const blank = recordGeometry(item, 'original', { kind: 'triangle-clear' }, 'clear');
+  const base = recordGeometry(
+    blank,
+    'clear',
+    { kind: 'dimension-source', key: 'b', text: '10' },
+    'base',
+  );
+  await open(page, [base]);
+  const tile = page.getByTestId('object-triangle');
+  const controls = inspector(page);
+  await controls.getByText('Direction and distances', { exact: true }).click();
+  await controls.getByLabel('Direction mode').selectOption('elevation');
+  await controls.getByLabel('Vertical foot at C').check();
+  const incline = controls.getByLabel('Measured incline');
+  await incline.fill('30°');
+  await incline.press('Tab');
+  const label = tile.locator('[data-annotation="survey-incline"]');
+  await expect(label.getByRole('group', { name: 'Angle of elevation' })).toContainText('30');
+  const triangle = tile.locator('[data-scene-id="geometry-face-0"] path');
+  const elevationPath = await triangle.getAttribute('d');
+  await controls.getByLabel('Angle display').selectOption('rad');
+  await expect(label).toContainText('π');
+  await expect(triangle).toHaveAttribute('d', elevationPath ?? '');
+  await controls.getByLabel('Direction mode').selectOption('depression');
+  await expect(label.getByRole('group', { name: 'Angle of depression' })).toContainText('π');
+  await expect(triangle).not.toHaveAttribute('d', elevationPath ?? '');
+  await page.reload();
+  await expect(label.getByRole('group', { name: 'Angle of depression' })).toContainText('π');
+});
+
+test('wires a cosine-rule equation to a missing side and recalculates its formula live', async ({
+  page,
+}) => {
+  const position = { x: 430, y: 20 };
+  let triangle = geometryItem('triangle', 'triangle', position);
+  for (const [key, text] of [
+    ['c', ''],
+    ['C', '90°'],
+  ] as const) {
+    triangle = recordGeometry(
+      triangle,
+      required(triangle.derivation, 'Missing history').head,
+      { kind: 'dimension-source', key, text },
+      'measure-' + key,
+    );
+  }
+  const equation: ExpressionItem = {
+    id: 'cosine',
+    name: 'Side equation',
+    kind: 'expression',
+    position: { x: 0, y: 0 },
+    expressions: [parse('c^2=a^2+b^2-2a*b*cos(C°)')],
+  };
+  await open(page, [equation, { ...triangle, geometryView: { showAllInputs: true } }]);
+  const tile = page.getByTestId('object-triangle');
+  await page
+    .locator('.svelte-flow__node[data-id="cosine"] [data-handleid="branch:main"]')
+    .dragTo(tile.locator('[data-handleid="input:geometry:c"]'));
+  const side = tile.getByRole('button', { name: 'Side c (connected)', exact: true });
+  await expect(side).toContainText('5');
+  await expect(side).toHaveAttribute('data-provenance', 'input');
+  await expect(side.locator('.feature-equation')).toHaveCount(2);
+  await editDimension(page, tile, 'Side a', '9');
+  await expect(side).toContainText('97');
+  await inspector(page).getByLabel('Show all parameter connectors', { exact: true }).uncheck();
+  await expect(tile.locator('[data-handleid="input:geometry:c"]')).toBeVisible();
+  expect((await savedWorkspace(page)).links[0]?.targetHandle).toBe('input:geometry:c');
+});
+
+test('morphs a geometry diagram as the timeline is scrubbed and honors reduced motion', async ({
+  page,
+}) => {
+  const rectangle = recordGeometry(
+    geometryItem('rectangle', 'rectangle', { x: 0, y: 0 }),
+    'original',
+    { kind: 'dimension-source', key: 'l', text: '12' },
+    'expand',
+  );
+  await open(page, [rectangle]);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const tile = page.getByTestId('object-rectangle');
+  const shape = tile.locator('[data-scene-id="geometry-face-0"] path');
+  const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
+  await scrubber.fill('0');
+  await expect(tile.getByLabel('15 cm²', { exact: true })).toBeVisible();
+  const first = required(await shape.getAttribute('d'), 'Missing initial shape');
+
+  await scrubber.fill('0.625');
+  await expect(shape).not.toHaveAttribute('d', first);
+  const middle = required(await shape.getAttribute('d'), 'Missing interpolated shape');
+  await expect(tile.getByLabel('15 cm²', { exact: true })).toBeVisible();
+
+  await scrubber.fill('1.25');
+  await expect(tile.getByLabel('36 cm²', { exact: true })).toBeVisible();
+  await expect(shape).not.toHaveAttribute('d', middle);
+  const last = required(await shape.getAttribute('d'), 'Missing final shape');
+  expect(last).not.toBe(first);
+  await scrubber.fill('0.625');
+  await expect(shape).toHaveAttribute('d', middle);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await scrubber.fill('0.75');
+  await expect(shape).toHaveAttribute('d', first);
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await scrubber.fill('0');
+  await page.getByRole('button', { name: 'Play timeline' }).click();
+  await expect
+    .poll(async () => {
+      const current = await shape.getAttribute('d');
+      return !!current && current !== first && current !== last;
+    })
+    .toBe(true);
+  await expect(shape).toHaveAttribute('d', last);
 });

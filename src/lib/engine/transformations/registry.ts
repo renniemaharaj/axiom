@@ -21,7 +21,9 @@ import {
   withinShiftScope,
   type ShiftDirection,
 } from '../mathematics/pending-shift';
-import { nonzeroCondition } from '../mathematics/constraints';
+import { isTrig } from '../mathematics/trigonometry';
+import { simplifiedMagnitude } from '../mathematics/exact-display';
+import { nonzeroCondition, predicateCondition } from '../mathematics/constraints';
 import { coefficients, monomialTree, symbolic } from '../mathematics/polynomial';
 import { quadraticDiscriminant, rationalQuadraticRoots } from '../mathematics/solve';
 import { one, Rational } from '../mathematics/rational';
@@ -1569,6 +1571,97 @@ function squareEquation(source: Expr) {
     ? { root, power, base: power.args[0], target, zero: !value.n }
     : undefined;
 }
+
+function trigonometricEquation(root: Expr) {
+  const equation = relation(root);
+  if (!equation || equation.op !== '=') return;
+  const [left, right] = binaryOperands(equation).map(ungroup);
+  if (left?.kind === 'operation' && right && isTrig(left.op) && !left.op.startsWith('arc')) {
+    return { equation, trig: left, ratio: right };
+  }
+  if (right?.kind === 'operation' && left && isTrig(right.op) && !right.op.startsWith('arc')) {
+    return { equation, trig: right, ratio: left };
+  }
+  return;
+}
+
+registerTransformation({
+  id: 'inverse-trigonometry',
+  name: 'Apply inverse trigonometric function',
+  icon: 'balance',
+  explanation: 'Rearrange the equation on the principal interval of the inverse function.',
+  available: ({ root, source }) => {
+    const match = trigonometricEquation(root);
+    return !!match && (source.id === match.equation.id || source.id === match.trig.id);
+  },
+  applies: (context) => {
+    const { equation, trig, ratio } = requireValue(
+      trigonometricEquation(context.root),
+      'Select an isolated trigonometric function.',
+    );
+    const supplied = ungroup(trig.args[0]);
+    const explicit =
+      supplied.kind === 'operation' && ['°', 'rad'].includes(supplied.op) ? supplied : undefined;
+    const unit = explicit?.op ?? 'angle';
+    const argument = explicit?.args[0] ?? supplied;
+    const upper = trig.op === 'cos' ? 'π' : 'π/2';
+    const lower = trig.op === 'cos' ? '0' : '-' + upper;
+    const strict = trig.op === 'tan';
+    const condition = (operator: string, bound: string) =>
+      predicateCondition(
+        operation(
+          context.id(),
+          operator,
+          copyTree(explicit ?? operation(context.id(), 'angle', argument), context.id),
+          parse('(' + bound + ') rad', context.id()),
+        ),
+      );
+    const inverse = operation(context.id(), 'arc' + trig.op, ratio);
+    const scalar = operation(
+      context.id(),
+      '/',
+      operation(context.id(), unit, inverse),
+      operation(context.id(), unit, parse('1', context.id())),
+    );
+    const replacement = operation(equation.id, '=', argument, scalar);
+    return {
+      after: replaceNodes(context.root, new Map([[equation.id, replacement]])),
+      proof: 'conditional',
+      conditions: [...condition(strict ? '>' : '>=', lower), ...condition(strict ? '<' : '<=', upper)],
+    };
+  },
+});
+
+registerTransformation({
+  id: 'exact-trigonometry',
+  name: 'Evaluate exact trigonometric value',
+  icon: 'combine',
+  explanation: 'Replace a special-angle value with its exact mathematical expression.',
+  available: ({ source }) => source.kind === 'operation' && isTrig(source.op),
+  applies: (context) => {
+    const original = requireOperation(context.source);
+    const simplified = simplifiedMagnitude(original, context.id);
+    if (
+      format(simplified) === format(original) ||
+      (simplified.kind === 'operation' && simplified.op === original.op)
+    ) {
+      throw new Error('This trigonometric value has no supported exact simplification.');
+    }
+    return replaced(context, simplified);
+  },
+});
+
+registerTransformation({
+  id: 'simplify-radical',
+  name: 'Simplify radical',
+  icon: 'combine',
+  explanation: 'Extract square factors from the radicand.',
+  available: ({ source }) => source.kind === 'operation' && source.op === 'sqrt',
+  applies: (context) => {
+    const simplified = simplifiedMagnitude(context.source, context.id);
+    return replaced(context, simplified);
+  },
+});
 
 registerTransformation({
   id: 'inverse-square',

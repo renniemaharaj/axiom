@@ -8,13 +8,28 @@ import {
   walk,
   type Expr,
 } from './expression';
-import { Rational } from './rational';
+import {
+  inverseSpecialAngle,
+  isAngleUnit,
+  isTrig,
+  specialTrig,
+  type AngleUnit,
+  type TrigFunction,
+} from './trigonometry';
+import { one, Rational } from './rational';
 import { conditionExpression, conditionKind } from './constraints';
 import { binaryUnits, conversionFactor, findUnit, unitFor, type UnitId } from '../measurement/units';
 import { required } from '../../invariant';
 
 export type Evaluation =
-  | { state: 'resolved'; value: number; exact?: Rational | undefined; unit?: UnitId | undefined }
+  | {
+      state: 'resolved';
+      value: number;
+      symbolicExact?: string | undefined;
+      piMultiple?: Rational | undefined;
+      exact?: Rational | undefined;
+      unit?: UnitId | undefined;
+    }
   | { state: 'truth'; value: boolean }
   | { state: 'unresolved' | 'undefined'; reason: string };
 
@@ -34,6 +49,8 @@ export interface SymbolicQuantity {
 }
 
 export interface EvaluationScope {
+  angleMode?: AngleUnit | undefined;
+  allowInverseRoundoff?: boolean | undefined;
   symbolic?: ReadonlyMap<string, SymbolicQuantity>;
   invalid?: ReadonlyMap<string, string>;
   values: ReadonlyMap<string, Quantity>;
@@ -96,6 +113,39 @@ export function requiredVariables(expression: Expr, conditions: readonly string[
   return [...names];
 }
 
+function piQuantity(coefficient: Rational): Quantity {
+  if (coefficient.n === 0n) return { state: 'resolved', value: 0, exact: coefficient };
+  const symbolicExact = coefficient.compare(one) === 0 ? 'π' : '(' + coefficient.toString() + ')*π';
+  return {
+    state: 'resolved',
+    value: coefficient.toNumber() * Math.PI,
+    piMultiple: coefficient,
+    symbolicExact,
+  };
+}
+
+function evaluatePiOperation(op: string, first?: Quantity, second?: Quantity): Evaluation | undefined {
+  const left = first?.piMultiple;
+  const right = second?.piMultiple;
+  if (!left && !right) return;
+  if (left && right) {
+    if (op === '+') return piQuantity(left.add(right));
+    if (op === '-') return piQuantity(left.subtract(right));
+    if (op === '/' || op === ':') {
+      const ratio = left.divide(right);
+      return quantity(ratio.toNumber(), ratio);
+    }
+  }
+  if (left) {
+    if (op === 'neg') return piQuantity(left.negate());
+    if (op === 'abs') return piQuantity(left.n < 0n ? left.negate() : left);
+    if (second?.exact && ['*', '·'].includes(op)) return piQuantity(left.multiply(second.exact));
+    if (second?.exact && ['/', ':'].includes(op)) return piQuantity(left.divide(second.exact));
+  }
+  if (right && first?.exact && ['*', '·'].includes(op)) return piQuantity(first.exact.multiply(right));
+  return;
+}
+
 function evaluateScalarOperation(op: string, args: Evaluation[]): Evaluation {
   const invalid = args.find((value) => value.state === 'undefined');
   if (invalid) return invalid;
@@ -132,6 +182,9 @@ function evaluateScalarOperation(op: string, args: Evaluation[]): Evaluation {
     return { state: 'truth', value };
   }
 
+  const pi = evaluatePiOperation(op, left, right);
+  if (pi && (pi.state !== 'resolved' || Number.isFinite(pi.value))) return pi;
+
   const definition = operator(op);
   const exact = args.map((arg) => arg.exact);
   try {
@@ -158,13 +211,112 @@ function evaluateScalarOperation(op: string, args: Evaluation[]): Evaluation {
 export function convertQuantity(value: Quantity, unit: UnitId): Evaluation {
   const from = required(findUnit(value.unit ?? '1'), 'Unregistered measurement unit');
   const to = required(findUnit(unit), 'Unregistered measurement unit');
+  if (isAngleUnit(from.id) && isAngleUnit(to.id)) {
+    if (from.id === to.id) return value;
+    const halfTurn = new Rational(180n);
+    if (to.id === 'deg' && value.piMultiple) {
+      const exact = value.piMultiple.multiply(halfTurn);
+      return { state: 'resolved', value: exact.toNumber(), exact, unit };
+    }
+    if (to.id === 'rad' && value.exact) {
+      return { ...piQuantity(value.exact.divide(halfTurn)), unit };
+    }
+    const number = value.value * (to.id === 'deg' ? 180 / Math.PI : Math.PI / 180);
+    const result = quantity(number);
+    return result.state === 'resolved' ? { ...result, unit } : result;
+  }
+  if (from.id === to.id) return value;
   const factor = conversionFactor(from, to);
   const exact = value.exact?.multiply(factor);
   const result = quantity(exact?.toNumber() ?? value.value * factor.toNumber(), exact);
   return result.state === 'resolved' ? { ...result, unit } : result;
 }
 
-function evaluateOperation(op: string, args: Evaluation[]): Evaluation {
+function trigonometricValue(
+  op: TrigFunction,
+  operand: Quantity,
+  mode: AngleUnit,
+  allowInverseRoundoff: boolean,
+): Evaluation {
+  const unit = operand.unit;
+  if (op === 'arcsin' || op === 'arccos' || op === 'arctan') {
+    if (unit && unit !== '1')
+      return { state: 'undefined', reason: 'Inverse trigonometry requires a unitless ratio' };
+    const approximateBoundary =
+      op !== 'arctan' &&
+      allowInverseRoundoff &&
+      !operand.exact &&
+      Math.abs(operand.value) > 1 &&
+      Math.abs(operand.value) <= 1 + 8 * Number.EPSILON;
+    const ratio = approximateBoundary ? Math.sign(operand.value) : operand.value;
+    if (
+      op !== 'arctan' &&
+      (operand.exact
+        ? operand.exact.n > operand.exact.d || operand.exact.n < -operand.exact.d
+        : Math.abs(ratio) > 1)
+    ) {
+      return { state: 'undefined', reason: op + ' requires a value from −1 to 1' };
+    }
+    const special = inverseSpecialAngle(op, ratio);
+    if (special !== undefined) {
+      if (mode === 'deg')
+        return { state: 'resolved', value: special, exact: new Rational(BigInt(special)), unit: mode };
+      return { ...piQuantity(new Rational(BigInt(special), 180n)), unit: mode };
+    }
+    const inverse = op === 'arcsin' ? Math.asin : op === 'arccos' ? Math.acos : Math.atan;
+    const radians = inverse(ratio);
+    return {
+      state: 'resolved',
+      value: mode === 'deg' ? (radians * 180) / Math.PI : radians,
+      unit: mode,
+    };
+  }
+
+  if (unit && unit !== '1' && !isAngleUnit(unit))
+    return { state: 'undefined', reason: 'Trigonometry requires an angle' };
+  const input = isAngleUnit(unit) ? unit : mode;
+  const rationalDegrees =
+    input === 'deg'
+      ? operand.exact
+      : (operand.piMultiple?.multiply(new Rational(180n)) ??
+        (operand.exact?.n === 0n ? operand.exact : undefined));
+  const exactDegrees =
+    rationalDegrees && new Rational(rationalDegrees.n % (360n * rationalDegrees.d), rationalDegrees.d);
+  const degrees = exactDegrees && exactDegrees.d === 1n ? Number(exactDegrees.n) : undefined;
+  const radians =
+    input === 'deg'
+      ? ((exactDegrees?.toNumber() ?? operand.value % 360) * Math.PI) / 180
+      : operand.value;
+  const undefinedTangent =
+    degrees === undefined ? Math.abs(Math.cos(radians)) <= Number.EPSILON : (degrees - 90) % 180 === 0;
+  if (op === 'tan' && undefinedTangent) {
+    return { state: 'undefined', reason: 'Tangent is undefined at this angle' };
+  }
+  const special = degrees === undefined ? undefined : specialTrig(op, degrees);
+  if (special) {
+    const result = evaluateValue(parse(special, 'trig-special'));
+    if (result.state === 'resolved') return { ...result, symbolicExact: special };
+  }
+  return quantity(Math[op](radians));
+}
+
+function evaluateOperation(
+  op: string,
+  args: Evaluation[],
+  mode: AngleUnit,
+  allowInverseRoundoff: boolean,
+): Evaluation {
+  const operand = args[0];
+  if (operand?.state === 'resolved') {
+    if (isTrig(op)) return trigonometricValue(op, operand, mode, allowInverseRoundoff);
+    if (op === '°' || op === 'rad' || op === 'angle') {
+      const unit = op === 'angle' ? mode : op === '°' ? 'deg' : 'rad';
+      if (isAngleUnit(operand.unit)) return convertQuantity(operand, unit);
+      if (!operand.unit || operand.unit === '1') return { ...operand, unit };
+      return { state: 'undefined', reason: 'Angle units require an angle or a unitless value' };
+    }
+  }
+
   if (
     !args.every((arg) => arg.state === 'resolved') ||
     !args.some((arg) => arg.unit && arg.unit !== '1')
@@ -193,7 +345,7 @@ function evaluateOperation(op: string, args: Evaluation[]): Evaluation {
     } catch {
       return incompatible;
     }
-  } else if (op === '^' || op === 'sqrt') {
+  } else if ((op === '^' || op === 'sqrt') && !isAngleUnit(first.id)) {
     const dimension = first.dimension * (op === 'sqrt' ? 0.5 : (right?.value ?? NaN));
     if (second.dimension || (dimension !== 0 && dimension !== 1 && dimension !== 2 && dimension !== 3)) {
       return incompatible;
@@ -222,7 +374,7 @@ function evaluateNode(
     const reason = scope.blocked.get(node.value);
     if (reason) return unresolved(reason);
     const constant = constants.get(node.value);
-    if (constant !== undefined) return quantity(constant);
+    if (constant !== undefined) return node.value === 'π' ? piQuantity(one) : quantity(constant);
     const value = scope.values.get(node.value);
     if (value) return value;
     const symbolic = scope.symbolic?.get(node.value);
@@ -240,7 +392,7 @@ function evaluateNode(
     return unresolved('Missing ' + node.value);
   }
   if (node.id === definitionId) return children[1] ?? unresolved('Missing assignment value');
-  return evaluateOperation(node.op, children);
+  return evaluateOperation(node.op, children, scope.angleMode ?? 'rad', !!scope.allowInverseRoundoff);
 }
 
 export function evaluateValue(expression: Expr, scope: EvaluationScope = emptyScope): Evaluation {
@@ -312,7 +464,8 @@ export function evaluateConditions(
 
 export function evaluationLabel(result: Evaluation): string {
   if (result.state === 'resolved') {
-    const magnitude = result.exact?.toString() ?? '≈ ' + Number(result.value.toPrecision(10));
+    const magnitude =
+      result.exact?.toString() ?? result.symbolicExact ?? '≈ ' + Number(result.value.toPrecision(10));
     return result.unit && result.unit !== '1' ? magnitude + ' ' + result.unit : magnitude;
   }
   if (result.state === 'truth') return result.value ? 'True' : 'False';

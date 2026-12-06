@@ -124,7 +124,10 @@ describe('geometry formulas', () => {
     const triangle = change(newGeometry('triangle'), { a: '5', b: '6', c: '5', h: '4' });
     expect(output(projectGeometry(triangle), 'area').result).toMatchObject({ value: 12 });
     expect(output(projectGeometry(triangle), 'perimeter').result).toMatchObject({ value: 16 });
-    expect(output(projectGeometry(change(triangle, { h: '3' })), 'area').status).toBe('invalid');
+    const conflicting = projectGeometry(change(triangle, { h: '3' }));
+    expect(conflicting.dimensions.get('h')?.measurementState).toBe('conflicting');
+    expect(output(conflicting, 'area').result).toMatchObject({ value: 12 });
+    expect(output(conflicting, 'perimeter').result).toMatchObject({ value: 16 });
   });
 
   it('accepts either rhombus area formula with matching results', () => {
@@ -137,7 +140,7 @@ describe('geometry formulas', () => {
 
   it('keeps area available with missing sides, and reports impossible or degenerate triangles', () => {
     const original = newGeometry('triangle');
-    const incomplete = projectGeometry(change(original, { a: '', c: '' }));
+    const incomplete = projectGeometry(change(original, { a: '', c: '', h: '3' }));
     expect(output(incomplete, 'area').result).toMatchObject({ value: 6 });
     expect(output(incomplete, 'perimeter').status).toBe('incomplete');
     for (const side of ['0', '-2', '7', '8']) {
@@ -250,7 +253,9 @@ describe('geometry invariants', () => {
       editGeometry(triangle, { kind: 'derive', illustration: 'triangle-pair' }),
     );
     expect(
-      geometryDiagram(shown, 'shape').scene.elements.filter((element) => element.kind === 'path'),
+      geometryDiagram(shown, 'shape').scene.elements.filter(
+        ({ id }) => id === 'geometry-face-0' || id === 'geometry-overlay-0',
+      ),
     ).toHaveLength(2);
     expect(geometryDiagram(projectGeometry(newGeometry('rectangle')), 'area').schematic).toBe(false);
     const net = projectGeometry(

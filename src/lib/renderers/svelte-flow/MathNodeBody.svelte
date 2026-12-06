@@ -30,6 +30,7 @@
     <GeometryView
       {id}
       geometry={data.geometry}
+      transition={data.geometryTransition}
       dimensionKey={data.dimensionKey}
       visualScale={data.item.kind === 'expression' ? data.item.geometryScale : undefined}
       inputs={data.inputs ?? []}

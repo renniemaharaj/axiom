@@ -1,11 +1,12 @@
 <script lang="ts">
   import InspectorRow from '../../components/inspector/InspectorRow.svelte';
   import InspectorSection from '../../components/inspector/InspectorSection.svelte';
+  import GeometryUnitOverrides from './GeometryUnitOverrides.svelte';
   import SelectFrame from '../../components/ui/SelectFrame.svelte';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
   import type { GeometryPresentation } from '../../engine/geometry/presentation';
   import type { GeometryEdit } from '../../engine/geometry/state';
-  import { findUnit, units, unitFor, type Dimension } from '../../engine/measurement/units';
+  import { findUnit, units, type Dimension } from '../../engine/measurement/units';
 
   const {
     geometry,
@@ -26,16 +27,12 @@
   const fields = $derived(geometry.definition.fields);
 
   function baseUnit(written: string) {
+    if (written === 'automatic') {
+      onEdit({ kind: 'automatic-units' });
+      return;
+    }
     const unit = findUnit(written);
     if (unit?.dimension === 1 && unit.base) onEdit({ kind: 'base-unit', unit: unit.base });
-  }
-
-  function measurementUnit(key: string, written: string, dimension: boolean) {
-    const unit = findUnit(written);
-    if (!unit) return;
-
-    if (dimension) onEdit({ kind: 'unit', key, unit: unit.id });
-    else onEdit({ kind: 'output-unit', key, unit: unit.id });
   }
 
   function format(written: string) {
@@ -52,10 +49,11 @@
         <select
           {id}
           aria-label="Default measurement unit"
-          value={geometry.state.baseUnit}
+          value={geometry.state.automaticUnits ? 'automatic' : geometry.state.baseUnit}
           disabled={playing}
           onchange={(event) => baseUnit(event.currentTarget.value)}
         >
+          {#if geometry.triangle}<option value="automatic">Automatic from inputs</option>{/if}
           {#each units.filter((unit) => unit.dimension === 1) as unit (unit.id)}
             <option value={unit.id}>{unit.label}</option>
           {/each}
@@ -99,32 +97,7 @@
       </SelectFrame>
     {/snippet}
   </InspectorRow>
-  <InspectorSection title="Unit overrides" expanded={false} nested>
-    {#each measurements.filter((entry) => entry.dimension > 0) as measurement (measurement.key)}
-      {@const dimension = fields.some((field) => field.key === measurement.key)}
-      <InspectorRow label={measurement.label}>
-        {#snippet children(id)}
-          <SelectFrame>
-            <select
-              {id}
-              aria-label={measurement.label + ' unit'}
-              value={dimension
-                ? geometry.state.dimensions[measurement.key]?.unit
-                : (geometry.state.outputUnits[measurement.key] ??
-                  unitFor(geometry.state.baseUnit, measurement.dimension))}
-              disabled={playing}
-              onchange={(event) =>
-                measurementUnit(measurement.key, event.currentTarget.value, dimension)}
-            >
-              {#each units.filter((unit) => unit.dimension === measurement.dimension) as unit (unit.id)}
-                <option value={unit.id}>{unit.label}</option>
-              {/each}
-            </select>
-          </SelectFrame>
-        {/snippet}
-      </InspectorRow>
-    {/each}
-  </InspectorSection>
+  <GeometryUnitOverrides {geometry} {measurements} {playing} {onEdit} />
   {#if fields.length}
     <InspectorSection title="Dimension symbols" expanded={false} nested>
       {#each fields as field (field.key)}

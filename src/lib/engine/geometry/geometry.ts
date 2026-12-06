@@ -1,3 +1,5 @@
+import type { AngleUnit } from '../mathematics/trigonometry';
+import { projectTriangle, type TriangleProjection, type MeasurementState } from './triangle-projection';
 import { required } from '../../invariant';
 import { predicateCondition, integerCondition, mergeConditions } from '../mathematics/constraints';
 import {
@@ -12,9 +14,10 @@ import {
 import { format, isRelation, parse, ungroup, type Expr } from '../mathematics/expression';
 import { copyTree } from '../mathematics/structure';
 import { convertMeasurement, type Measurement } from '../measurement/measurement';
-import { unitFor } from '../measurement/units';
+import { unitFor, type LengthUnit } from '../measurement/units';
 import { partitionComposite } from './composite';
 import { geometryTrees, shapes, type OutputDefinition, type ShapeDefinition } from './definitions';
+import { geometryMeasurementBase } from './geometry-units';
 import type { GeometryState } from './state';
 
 export type GeometryStatus = 'valid' | 'incomplete' | 'unresolved' | 'invalid';
@@ -24,6 +27,13 @@ export interface GeometryReading {
   result: Evaluation;
   measurement?: Measurement | undefined;
   conditions: string[];
+  measurementState?: MeasurementState | undefined;
+  dependencies?: string[] | undefined;
+  relationship?: string | undefined;
+  expressionExact?: boolean | undefined;
+  equation?: Expr | undefined;
+  substitution?: Expr | undefined;
+  angleMode?: AngleUnit | undefined;
 }
 
 export interface GeometryOutput extends GeometryReading {
@@ -41,6 +51,8 @@ export interface GeometryProjection {
   outputs: GeometryOutput[];
   variables: string[];
   derivation: Expr[];
+  measurementBase?: LengthUnit | undefined;
+  triangle?: TriangleProjection | undefined;
   composite?: ReturnType<typeof partitionComposite> | undefined;
 }
 
@@ -99,7 +111,20 @@ export function projectGeometry(
   linked: ReadonlyMap<string, GeometryReading> = new Map<string, GeometryReading>(),
   outerScope: EvaluationScope = emptyScope,
 ): GeometryProjection {
-  const definition = required(shapes.get(state.shape), 'Unregistered shape');
+  const registered = required(shapes.get(state.shape), 'Unregistered shape');
+  const measurementBase = geometryMeasurementBase(state, registered.fields, linked);
+  const base = state.triangle?.base;
+  const definition =
+    state.shape === 'triangle' && base && base !== 'b'
+      ? {
+          ...registered,
+          fields: registered.fields.map((field) => {
+            if (field.key === base) return { ...field, label: 'Base (' + base + ')' };
+            if (field.key === 'b') return { ...field, label: 'Side b' };
+            return field;
+          }),
+        }
+      : registered;
   const values = new Map(outerScope.values);
   for (const [name, written] of Object.entries(state.assignments)) {
     if (!written.trim() || values.has(name) || outerScope.blocked.has(name)) continue;
@@ -158,22 +183,35 @@ export function projectGeometry(
       return unavailable('incomplete', 'Enter ' + field.label.toLowerCase() + '.');
 
     try {
-      const unit = unitFor(state.baseUnit, field.dimension);
+      const unit = unitFor(measurementBase ?? state.baseUnit, field.dimension);
       let supplied: Measurement;
       if (connected?.measurement) {
         supplied = connected.measurement;
-        if (supplied.unit === '1' && field.dimension === 1) {
-          supplied = { ...supplied, unit: entry?.unit ?? unit };
+        if (supplied.unit === '1' && (field.dimension === 1 || state.shape === 'triangle')) {
+          supplied = { ...supplied, unit: entry?.unit !== '1' ? (entry?.unit ?? unit) : unit };
         }
       } else {
         const authored = required(entry, 'Missing dimension');
-        supplied = { magnitude: magnitude(authored.text), unit: authored.unit };
+        const expression = magnitude(authored.text);
+        const result = evaluateValue(expression, scope);
+        supplied = { magnitude: expression, unit: authored.unit === '1' ? unit : authored.unit };
+        if (
+          field.dimension === 4 &&
+          result.state === 'resolved' &&
+          (result.unit === 'deg' || result.unit === 'rad')
+        ) {
+          const unitScalar = parse(result.unit === 'rad' ? '1 rad' : '1°');
+          supplied = { magnitude: trees.node('/', expression, unitScalar), unit: result.unit };
+        }
       }
       variables(supplied.magnitude).forEach((name) => names.add(name));
       const normalized = convertMeasurement(supplied, unit, next);
       const current = evaluateValue(normalized.magnitude, scope);
       if (current.state === 'resolved' && (current.exact ? current.exact.n <= 0n : current.value <= 0)) {
         return unavailable('invalid', field.label + ' must be positive.');
+      }
+      if (field.dimension === 4 && current.state === 'resolved' && current.value >= 180) {
+        return unavailable('invalid', field.label + ' must be less than 180 degrees.');
       }
       if (
         field.key === 'n' &&
@@ -197,20 +235,30 @@ export function projectGeometry(
       );
       if (field.key === 'n')
         conditions = mergeConditions(conditions, integerCondition(normalized.magnitude));
-      if (field.dimension === 1) {
+      if (field.dimension === 1 || (state.shape === 'triangle' && field.dimension === 2)) {
         const invalidScale = scales.find((scale) => scale.status === 'invalid');
         if (invalidScale)
           return unavailable('invalid', 'Scale factors must be positive finite real values.');
         for (const scale of scales) conditions = mergeConditions(conditions, scale.conditions);
-        normalized.magnitude = scaled(normalized.magnitude, 1);
+        normalized.magnitude = scaled(normalized.magnitude, field.dimension);
       }
-      return reading(normalized, scope, conditions);
+      if (!measurementBase && field.dimension !== 4) normalized.unit = '1';
+      return {
+        ...reading(normalized, { ...scope, angleMode: connected?.angleMode }, conditions),
+        equation: connected?.equation,
+        angleMode: connected?.angleMode,
+      };
     } catch (error) {
       return unavailable('invalid', error instanceof Error ? error.message : 'Invalid dimension');
     }
   }
 
   for (const field of definition.fields) dimensions.set(field.key, readDimension(field));
+
+  const triangle =
+    state.shape === 'triangle'
+      ? projectTriangle(state, definition, dimensions, linked, scope, measurementBase)
+      : undefined;
 
   const read = (key: string) =>
     copyTree(required(dimensions.get(key)?.measurement, 'Missing geometry dimension').magnitude, next);
@@ -265,55 +313,58 @@ export function projectGeometry(
     return (recipe.formal ?? recipe.build)(symbol, trees);
   }
 
-  const outputs = definition.outputs
-    .filter((output) => output.recipes.length)
-    .map((output): GeometryOutput => {
-      const first = output.recipes[0];
-      const formula = first && formal(first);
-      const recipe = output.recipes.find((item) =>
-        item.needs.every((key) => {
-          const dimension = dimensions.get(key);
-          return dimension?.measurement && dimension.status !== 'invalid';
-        }),
-      );
-      if (!recipe) {
-        const blocked = output.recipes[0]?.needs.map((key) => dimensions.get(key));
-        const unavailableDimension =
-          blocked?.find((value) => value?.status === 'invalid') ??
-          blocked?.find((value) => value?.status === 'unresolved' && !value.measurement);
-        if (unavailableDimension) return { definition: output, formula, ...unavailableDimension };
-        const requiredLabels = output.recipes
-          .map((item) =>
-            item.needs
-              .map((key) => definition.fields.find((field) => field.key === key)?.label ?? key)
-              .join(', '),
-          )
-          .join(' or ');
-        return {
-          definition: output,
-          formula,
-          ...unavailable('incomplete', 'Requires ' + requiredLabels + '.'),
-        };
-      }
-
-      if (polygonIssue) return { definition: output, formula, ...unavailable('invalid', polygonIssue) };
-      let conditions = recipe.needs.reduce(
-        (previous, key) => mergeConditions(previous, dimensions.get(key)?.conditions ?? []),
-        new Array<string>(),
-      );
-      for (const guard of guards) {
-        if (guard.approximate || !guard.needs.some((key) => recipe.needs.includes(key))) continue;
-        if (
-          guard.result.state === 'undefined' ||
-          (guard.result.state === 'truth' && !guard.result.value)
-        ) {
-          return { definition: output, formula, ...unavailable('invalid', guard.message) };
+  const outputs =
+    triangle?.outputs ??
+    definition.outputs
+      .filter((output) => output.recipes.length)
+      .map((output): GeometryOutput => {
+        const first = output.recipes[0];
+        const formula = first && formal(first);
+        const recipe = output.recipes.find((item) =>
+          item.needs.every((key) => {
+            const dimension = dimensions.get(key);
+            return dimension?.measurement && dimension.status !== 'invalid';
+          }),
+        );
+        if (!recipe) {
+          const blocked = output.recipes[0]?.needs.map((key) => dimensions.get(key));
+          const unavailableDimension =
+            blocked?.find((value) => value?.status === 'invalid') ??
+            blocked?.find((value) => value?.status === 'unresolved' && !value.measurement);
+          if (unavailableDimension) return { definition: output, formula, ...unavailableDimension };
+          const requiredLabels = output.recipes
+            .map((item) =>
+              item.needs
+                .map((key) => definition.fields.find((field) => field.key === key)?.label ?? key)
+                .join(', '),
+            )
+            .join(' or ');
+          return {
+            definition: output,
+            formula,
+            ...unavailable('incomplete', 'Requires ' + requiredLabels + '.'),
+          };
         }
-        if (guard.result.state === 'unresolved' || variables(guard.expression).length)
-          conditions = mergeConditions(conditions, predicateCondition(guard.expression));
-      }
-      return calculated(output, recipe.build(read, trees), conditions, formal(recipe));
-    });
+
+        if (polygonIssue)
+          return { definition: output, formula, ...unavailable('invalid', polygonIssue) };
+        let conditions = recipe.needs.reduce(
+          (previous, key) => mergeConditions(previous, dimensions.get(key)?.conditions ?? []),
+          new Array<string>(),
+        );
+        for (const guard of guards) {
+          if (guard.approximate || !guard.needs.some((key) => recipe.needs.includes(key))) continue;
+          if (
+            guard.result.state === 'undefined' ||
+            (guard.result.state === 'truth' && !guard.result.value)
+          ) {
+            return { definition: output, formula, ...unavailable('invalid', guard.message) };
+          }
+          if (guard.result.state === 'unresolved' || variables(guard.expression).length)
+            conditions = mergeConditions(conditions, predicateCondition(guard.expression));
+        }
+        return calculated(output, recipe.build(read, trees), conditions, formal(recipe));
+      });
 
   let composite: GeometryProjection['composite'];
   if (state.shape === 'composite') {
@@ -434,11 +485,13 @@ export function projectGeometry(
     scope,
     linked,
     bindingScope: outerScope,
-    dimensions,
+    measurementBase,
+    dimensions: triangle?.dimensions ?? dimensions,
+    triangle: triangle?.triangle,
     outputs,
     variables: [...names].sort(),
     composite,
-    derivation,
+    derivation: [...derivation, ...(triangle?.derivation ?? [])],
   };
 }
 

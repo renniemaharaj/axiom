@@ -65,7 +65,7 @@ export interface DimensionField {
   key: string;
   label: string;
   initial: string;
-  dimension: 0 | 1;
+  dimension: Dimension;
 }
 
 export interface OutputDefinition {
@@ -86,7 +86,7 @@ export interface ShapeDefinition {
   derivations?: readonly DerivationKind[];
 }
 
-const field = (key: string, label: string, initial = '', dimension: 0 | 1 = 1): DimensionField => ({
+const field = (key: string, label: string, initial = '', dimension: Dimension = 1): DimensionField => ({
   key,
   label,
   initial,
@@ -124,12 +124,17 @@ const doubledSides = (a: string, b: string) =>
   recipe(a + ' ' + b, (d, t) => t.product(t.number(2), t.sum(d(a), d(b))));
 const triangleFields = [
   field('b', 'Base', '4'),
-  field('h', 'Perpendicular height', '3'),
+  field('h', 'Perpendicular height'),
   field('a', 'Side a', '3'),
   field('c', 'Side c', '5'),
+  field('A', 'Angle A', '', 4),
+  field('B', 'Angle B', '', 4),
+  field('C', 'Angle C', '', 4),
+  field('K', 'Area constraint', '', 2),
+  field('P', 'Perimeter constraint'),
 ];
 
-const triangleConstraints = [
+const triangularPrismConstraints = [
   ...[
     ['a', 'b', 'c'],
     ['a', 'c', 'b'],
@@ -282,8 +287,7 @@ const definitions: ShapeDefinition[] = [
     name: 'Triangle',
     dimension: 2,
     fields: triangleFields,
-    outputs: [area(triangleArea), perimeter(trianglePerimeter)],
-    constraints: triangleConstraints,
+    outputs: [output('area', 'Area', 'K', 2, triangleArea), perimeter(trianglePerimeter)],
     derivations: ['triangle-pair'],
   },
   {
@@ -468,7 +472,13 @@ const definitions: ShapeDefinition[] = [
     id: 'triangular-prism',
     name: 'Right triangular prism',
     dimension: 3,
-    fields: [...triangleFields, field('l', 'Prism length', '6')],
+    fields: [
+      field('b', 'Base', '4'),
+      field('h', 'Perpendicular height', '3'),
+      field('a', 'Side a', '3'),
+      field('c', 'Side c', '5'),
+      field('l', 'Prism length', '6'),
+    ],
     outputs: [
       surface(
         recipe('a b c h l', (d, t) =>
@@ -486,7 +496,7 @@ const definitions: ShapeDefinition[] = [
       face('face-b', 'Face on side b', 'F_b', 'b', 'l'),
       face('face-c', 'Face on side c', 'F_c', 'c', 'l'),
     ],
-    constraints: triangleConstraints,
+    constraints: triangularPrismConstraints,
     derivations: ['faces'],
   },
   pyramid(true),

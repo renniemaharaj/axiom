@@ -1,3 +1,8 @@
+import { triangleSchematic } from './triangle-schematic';
+import { drawSurvey, orientSurvey } from './triangle-survey-drawing';
+import type { MeasurementAnnotationLabel } from './dimension-annotations';
+import { triangleVertex } from './triangle-rules';
+import { triangleAnnotations } from './triangle-annotations';
 import type { Point, Primitive, Scene, Tone } from '../scene/model';
 import { evaluateValue } from '../mathematics/evaluation';
 import { parse, type Expr } from '../mathematics/expression';
@@ -23,6 +28,8 @@ interface ShapeDrawing {
   equal?: Edge[] | undefined;
   grid?: Edge[];
   overlay?: Point[][] | undefined;
+  triangleCorners?: { angle: 'A' | 'B' | 'C'; point: Point }[] | undefined;
+  coincidentHeight?: string | undefined;
 }
 
 const point = (x: number, y: number): Point => ({ x, y });
@@ -95,6 +102,8 @@ function planar(geometry: GeometryProjection, mode: GeometryMode, showGrid: bool
   let marker: Point | undefined;
   let parallel: Edge[] | undefined;
   let equal: Edge[] | undefined;
+  let triangleCorners: ShapeDrawing['triangleCorners'];
+  let coincidentHeight: string | undefined;
 
   if (shape === 'square' || shape === 'rectangle') {
     const width = dimension(shape === 'square' ? 's' : 'l', 4);
@@ -104,37 +113,86 @@ function planar(geometry: GeometryProjection, mode: GeometryMode, showGrid: bool
     marker = point(0, 0);
     if (shape === 'square') equal = perimeter(vertices);
     if (mode === 'shape') guides.push(edge(point(0, 0), point(width, height), 'diagonal'));
-  } else if (shape === 'triangle' || shape === 'parallelogram') {
+  } else if (geometry.triangle) {
+    const triangle = geometry.triangle;
+    const base = triangleVertex(triangle.settings.base);
+    const [left, right] = base.peers;
+    const width = triangle.facts.get(base.side)?.value ?? 4;
+    const first = triangle.facts.get(right.side)?.value;
+    const second = triangle.facts.get(left.side)?.value;
+    const example = triangleSchematic(triangle, width);
+    let offset =
+      !triangle.classificationConflict && first !== undefined && second !== undefined
+        ? width / 2 + ((first - second) / width) * ((first + second) / 2)
+        : example.x;
+    if (!triangle.classificationConflict) {
+      if (triangle.facts.get(left.angle)?.value === 90) offset = 0;
+      if (triangle.facts.get(right.angle)?.value === 90) offset = width;
+    }
+    const solvedArea = triangle.facts.get('K')?.value;
+    const height = triangle.classificationConflict
+      ? example.y
+      : (triangle.facts.get('h')?.value ??
+        (solvedArea !== undefined ? 2 * (solvedArea / width) : example.y));
+    const apex = point(offset, height);
+    const start = point(0, 0);
+    const end = point(width, 0);
+    guides.push(edge(point(offset, 0), apex, 'h'));
+    if (Math.abs(offset) <= width * 1e-8) coincidentHeight = right.side;
+    if (Math.abs(offset - width) <= width * 1e-8) coincidentHeight = left.side;
+    if (offset < 0 || offset > width) {
+      const endpoint = offset < 0 ? start : end;
+      guides.push(edge(endpoint, point(offset, 0), 'altitude-extension'));
+    }
+    vertices = [start, end, apex];
+    const sideKeys = [base.side, left.side, right.side];
+    keys = sideKeys;
+    triangleCorners = [
+      { angle: left.angle, point: start },
+      { angle: right.angle, point: end },
+      { angle: base.angle, point: apex },
+    ];
+    schematic =
+      triangle.classificationConflict ||
+      triangle.status === 'ambiguous' ||
+      triangle.status === 'partial' ||
+      triangle.status === 'underdetermined' ||
+      triangle.outputsBlocked ||
+      triangle.status === 'impossible' ||
+      first === undefined ||
+      second === undefined;
+    const values = sideKeys.map((key) => triangle.facts.get(key)?.value);
+    equal = perimeter(vertices, keys).filter((_, index) => {
+      const value = values[index];
+      return (
+        value !== undefined &&
+        values.some(
+          (other, peer) =>
+            peer !== index &&
+            other !== undefined &&
+            Math.abs(value - other) <= Math.max(value, other) * 1e-9,
+        )
+      );
+    });
+    if (illustration === 'triangle-pair') overlay = [mirror(vertices, edge(end, apex))];
+  } else if (shape === 'parallelogram') {
     const base = dimension('b', 4);
     const height = dimension('h', 3);
     const first = dimension('a', Math.hypot(base / 3, height));
-    const second = shape === 'triangle' ? dimension('c', Math.hypot((base * 2) / 3, height)) : first;
-    const offset =
-      shape === 'parallelogram'
-        ? Math.sqrt(Math.max(0, (first - height) * (first + height)))
-        : base / 2 + ((first / base - second / base) * (first + second)) / 2;
+    const offset = Math.sqrt(Math.max(0, (first - height) * (first + height)));
     const apex = point(offset, height);
     guides.push(edge(point(offset, 0), apex, 'h'));
     if (offset < 0 || offset > base)
       guides.push(edge(point(Math.min(0, offset), 0), point(Math.max(base, offset), 0)));
     marker = point(offset, 0);
-    if (shape === 'triangle') {
-      vertices = [point(0, 0), point(base, 0), apex];
-      keys = ['b', 'c', 'a'];
-      if (illustration === 'triangle-pair') overlay = [mirror(vertices, edge(point(base, 0), apex))];
-    } else {
-      vertices = [point(0, 0), point(base, 0), point(base + offset, height), apex];
-      keys = ['b', 'a', 'b', 'a'];
-      parallel = [edge(point(0, 0), point(base, 0)), edge(apex, point(base + offset, height))];
-      if (illustration === 'parallelogram-cut' && offset <= base) {
-        const destination = point(base + offset, 0);
-        overlay = [[point(base, 0), destination, point(base + offset, height)]];
-        vertices = [point(offset, 0), point(base, 0), point(base + offset, height), apex];
-        guides.push(
-          edge(point(offset, 0), point(offset + base, 0)),
-          edge(point(offset + base, 0), point(offset + base, height)),
-        );
-      }
+    vertices = [point(0, 0), point(base, 0), point(base + offset, height), apex];
+    keys = ['b', 'a', 'b', 'a'];
+    parallel = [edge(point(0, 0), point(base, 0)), edge(apex, point(base + offset, height))];
+    if (illustration === 'parallelogram-cut' && offset <= base) {
+      const destination = point(base + offset, 0);
+      overlay = [[point(base, 0), destination, apex]];
+      vertices = [point(offset, 0), point(base, 0), point(base + offset, height), apex];
+      guides.push(edge(point(offset, 0), destination), edge(destination, point(base + offset, height)));
     }
   } else if (shape === 'trapezium') {
     const lower = dimension('a', 8);
@@ -211,6 +269,8 @@ function planar(geometry: GeometryProjection, mode: GeometryMode, showGrid: bool
     rightAngle,
     parallel,
     equal,
+    triangleCorners,
+    coincidentHeight,
     grid: squares,
     overlay,
   };
@@ -427,11 +487,12 @@ export interface GeometryDiagram {
   edgeKey?: string | undefined;
   unitGrid?: boolean | undefined;
   schematic: boolean;
-  labels: { id: string; key: string; x: number; y: number }[];
+  measurementSpan?: number;
+  labels: MeasurementAnnotationLabel[];
   formulaAnchor?: Point | undefined;
   formulaWidth?: number | undefined;
   outline?: OutlineScale;
-  resizeEdges?: { id: string; path: string }[];
+  resizeEdges?: { id: string; path: string; features?: string[] | undefined }[];
 }
 
 export function geometryDiagram(
@@ -469,13 +530,15 @@ export function geometryDiagram(
 
   const { pose } = geometry.state;
   const radians = ((pose.angle % 360) * Math.PI) / 180;
-  const turn = (vertex: Point) => {
+  const orient = orientSurvey(geometry.triangle?.survey, drawing.triangleCorners);
+  const poseTurn = (vertex: Point) => {
     const x = pose.reflected ? -vertex.x : vertex.x;
     return point(
       x * Math.cos(radians) - vertex.y * Math.sin(radians),
       x * Math.sin(radians) + vertex.y * Math.cos(radians),
     );
   };
+  const turn = (vertex: Point) => poseTurn(orient(vertex));
   const turned = all.map(turn);
   const xs = turned.map((vertex) => vertex.x);
   const ys = turned.map((vertex) => vertex.y);
@@ -487,10 +550,16 @@ export function geometryDiagram(
   if (!Number.isFinite(span) || span <= 0) return { scene, schematic: true, labels, edgeCount: 0 };
   const normalizedSpan = point((right - left) / span, (top - bottom) / span);
   const fitTranslation = (offset: number) => (offset / span / (1 + Math.abs(offset / span))) * 24 || 0;
-  const center = point(width / 2 + fitTranslation(pose.x), height / 2 - fitTranslation(pose.y));
-  const outline = viewport && fitOutline(viewport, normalizedSpan, center);
+  const drawingOffset = geometry.triangle ? Math.max(0, width - 525) * 0.1 : 0;
+  const compact = geometry.triangle ? Math.max(0, Math.min(1, (430 - width) / 145)) : 0;
+  const center = point(
+    width / 2 - drawingOffset + compact * 17 + fitTranslation(pose.x),
+    height / 2 - compact * 30 - fitTranslation(pose.y),
+  );
+  const outline =
+    viewport && fitOutline({ ...viewport, proportional: !!geometry.triangle }, normalizedSpan, center);
   const scale = outline
-    ? outlineSpan(outline.scale)
+    ? outlineSpan(outline.scale, outline.referenceSpan)
     : Math.min(width - (settings ? 90 : 76), (height - 64) / Math.max(normalizedSpan.y, 0.25));
   const apply = (vertex: Point) => {
     const rotated = turn(vertex);
@@ -499,12 +568,19 @@ export function geometryDiagram(
       center.y - ((rotated.y - bottom) / span - normalizedSpan.y / 2) * scale,
     );
   };
-  let next = 0;
-  const line = (segment: Edge, tone: Tone, dashed = false, stroke = 1.2) => {
+  const line = (
+    id: string,
+    segment: Edge,
+    tone: Tone,
+    dashed = false,
+    stroke = 1.2,
+    features?: string[],
+  ) => {
     const from = apply(segment.from);
     const to = apply(segment.to);
     elements.push({
-      id: 'geometry-line-' + ++next,
+      id,
+      features,
       kind: 'line',
       tone,
       x: from.x,
@@ -516,37 +592,57 @@ export function geometryDiagram(
     });
   };
 
+  const triangleOrder = drawing.triangleCorners
+    ?.map(({ angle }, index) => ({ angle, index }))
+    .sort((first, second) => first.angle.localeCompare(second.angle));
+  const projectedFace = (face: Point[]) =>
+    (triangleOrder ? triangleOrder.flatMap(({ index }) => face[index] ?? []) : face).map(apply);
+
   if (visible('shading'))
     drawing.faces.forEach((face, index) => {
       elements.push({
-        id: 'geometry-face-' + ++next,
+        id: 'geometry-face-' + index,
         kind: 'path',
+        features: geometry.triangle ? ['K'] : undefined,
         tone: index % 2 ? 'region-alt' : 'region',
-        points: face.map(apply),
+        points: projectedFace(face),
         filled: true,
         opacity: mode === 'perimeter' ? 0.28 : mode === 'surface' ? 0.92 : 0.72,
       });
     });
-  for (const overlay of drawing.overlay ?? []) {
+  for (const [index, overlay] of (drawing.overlay ?? []).entries()) {
     elements.push({
-      id: 'geometry-overlay-' + ++next,
+      id: 'geometry-overlay-' + index,
       kind: 'path',
       tone: 'region-alt',
-      points: overlay.map(apply),
+      points: projectedFace(overlay),
       filled: true,
     });
-    perimeter(overlay).forEach((segment) => line(segment, 'guide'));
+    const boundary = triangleOrder
+      ? triangleOrder.flatMap(({ index }) => overlay[index] ?? [])
+      : overlay;
+    perimeter(boundary).forEach((segment, edge) =>
+      line('geometry-overlay-edge-' + index + '-' + edge, segment, 'guide'),
+    );
   }
   if (drawGrid || geometry.state.illustration === 'layers')
-    drawing.grid?.forEach((segment) => line(segment, 'guide'));
+    drawing.grid?.forEach((segment, index) => line('geometry-grid-' + index, segment, 'guide'));
   const resizeEdges: NonNullable<GeometryDiagram['resizeEdges']> = [];
   const seenEdges = new Set<string>();
   drawing.edges.forEach((segment, index) => {
+    const features = segment.key ? [segment.key] : undefined;
+    if (features && segment.key === drawing.coincidentHeight) features.push('h');
     line(
+      'geometry-edge-' + (geometry.triangle ? (segment.key ?? index) : index),
       segment,
       index === traversal ? 'accent' : mode === 'perimeter' ? 'ink' : 'accent',
       false,
-      index === traversal ? 4 : mode === 'perimeter' || settings?.visibility?.perimeter ? 2.8 : 1.7,
+      index === traversal
+        ? 4
+        : geometry.triangle || mode === 'perimeter' || settings?.visibility?.perimeter
+          ? 2.8
+          : 1.7,
+      features,
     );
     if (!outline) return;
     const start = apply(segment.from);
@@ -555,15 +651,25 @@ export function geometryDiagram(
     const key = [...points].sort().join(' ');
     if (points[0] === points[1] || seenEdges.has(key)) return;
     seenEdges.add(key);
-    resizeEdges.push({ id: String(index), path: 'M' + points[0] + 'L' + points[1] });
+    resizeEdges.push({ id: String(index), path: 'M' + points[0] + 'L' + points[1], features });
   });
   const guides = drawing.guides.filter((segment) => {
     if (segment.key === 'diagonal' || segment.key?.startsWith('d_'))
       return visible('diagonals') || !settings;
     if (segment.key === 'h') return visible('height');
+    if (segment.key === 'altitude-extension') return visible('height') && visible('construction');
     return visible('construction');
   });
-  guides.forEach((segment) => line(segment, 'guide', true));
+  guides.forEach((segment, index) => {
+    if (segment.key === 'h' && drawing.coincidentHeight) return;
+    const features =
+      segment.key === 'altitude-extension' && geometry.triangle
+        ? ['h', geometry.triangle.settings.base]
+        : segment.key
+          ? [segment.key]
+          : undefined;
+    line('geometry-guide-' + (segment.key ?? index), segment, 'guide', true, 1.3, features);
+  });
   if (
     settings &&
     geometryVisible(settings, 'diagonals') &&
@@ -573,19 +679,19 @@ export function geometryDiagram(
     const shape = drawing.faces[0];
     if (shape?.[0] && shape[2]) {
       const diagonal = edge(shape[0], shape[2], 'diagonal');
-      line(diagonal, 'guide', true);
+      line('geometry-guide-diagonal', diagonal, 'guide', true);
       guides.push(diagonal);
     }
   }
-  if (visible('indicators') && drawing.rightAngle) {
+  if (visible('indicators') && drawing.rightAngle && (!geometry.triangle || visible('height'))) {
     const { anchor, size } = drawing.rightAngle;
     const leg = Math.min((span / scale) * 8, size * 2);
     const corner = point(anchor.x + leg, anchor.y + leg);
-    line(edge(point(corner.x, anchor.y), corner), 'guide');
-    line(edge(corner, point(anchor.x, corner.y)), 'guide');
+    line('geometry-right-angle-0', edge(point(corner.x, anchor.y), corner), 'guide');
+    line('geometry-right-angle-1', edge(corner, point(anchor.x, corner.y)), 'guide');
   }
   const markers = visible('indicators') ? [...(drawing.equal ?? []), ...(drawing.parallel ?? [])] : [];
-  for (const segment of markers) {
+  for (const [index, segment] of markers.entries()) {
     const start = apply(segment.from);
     const end = apply(segment.to);
     const length = Math.hypot(end.x - start.x, end.y - start.y);
@@ -595,7 +701,7 @@ export function geometryDiagram(
     const dx = ((end.y - start.y) / length) * 3.5;
     const dy = ((start.x - end.x) / length) * 3.5;
     elements.push({
-      id: 'geometry-mark-' + ++next,
+      id: 'geometry-mark-' + (geometry.triangle ? (segment.key ?? index) : index),
       kind: 'line',
       tone: 'ink',
       x: x - dx,
@@ -620,9 +726,9 @@ export function geometryDiagram(
   const seen = new Set<string>();
   const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-  function place(segment: Edge, boundary: boolean) {
+  function place(segment: Edge, boundary: boolean, index: number) {
     const key = segment.key;
-    if (!key || (!repeated && seen.has(key))) return;
+    if (!key || key === 'altitude-extension' || (!repeated && seen.has(key))) return;
     const start = apply(segment.from);
     const end = apply(segment.to);
     const center = point((start.x + end.x) / 2, (start.y + end.y) / 2);
@@ -666,18 +772,58 @@ export function geometryDiagram(
     );
     if (location) {
       seen.add(key);
-      labels.push({ ...location, key, id: key + ':' + labels.length });
+      labels.push({ ...location, key, id: key + ':' + (repeated ? index : 'measurement') });
     }
   }
 
-  if (visible('labels')) {
-    drawing.edges.forEach((segment) => place(segment, true));
-    guides.forEach((segment) => place(segment, false));
+  if (visible('labels') && !geometry.triangle) {
+    drawing.edges.forEach((segment, index) => place(segment, true, index));
+    guides.forEach((segment, index) => place(segment, false, index));
   }
 
+  if (drawing.triangleCorners && geometry.triangle) {
+    const corners = drawing.triangleCorners.map(({ angle, point }) => ({ angle, point: apply(point) }));
+    const sides = drawing.edges.flatMap(({ from, to, key }) =>
+      key ? [{ from: apply(from), to: apply(to), key }] : [],
+    );
+    const altitude = guides.find(({ key }) => key === 'h');
+    const markedAngles = new Set(
+      corners
+        .filter(({ angle }) => {
+          const reading = geometry.dimensions.get(angle);
+          return reading?.measurement || reading?.status === 'invalid';
+        })
+        .map(({ angle }) => angle),
+    );
+    const annotations = triangleAnnotations(
+      corners,
+      sides,
+      altitude && { from: apply(altitude.from), to: apply(altitude.to) },
+      drawing.coincidentHeight,
+      geometry.dimensions.get('h')?.status === 'invalid',
+      geometry.triangle,
+      markedAngles,
+      settings,
+    );
+    elements.push(...annotations.elements);
+    labels.push(...annotations.labels);
+    if (visible('construction')) {
+      const north = poseTurn({ x: 0, y: 1 });
+      const surveying = drawSurvey(
+        geometry.triangle,
+        corners,
+        { x: north.x, y: -north.y },
+        width,
+        height,
+      );
+      elements.push(...surveying.elements);
+      if (visible('labels')) labels.push(...surveying.labels);
+    }
+  }
   return {
     scene,
     schematic: drawing.schematic,
+    measurementSpan: span,
     labels,
     edgeCount: drawing.edges.length,
     edgeKey: drawing.edges[traversal]?.key,
@@ -695,6 +841,10 @@ export function geometryDisplayValue(
   if (output.status === 'invalid') return;
   const result = output.result;
   if (result.state !== 'resolved') return output.measurement?.magnitude;
+  if ((!settings?.format || settings.format === 'exact') && !result.exact) {
+    if (result.symbolicExact) return parse(result.symbolicExact);
+    if (output.expressionExact) return output.measurement?.magnitude;
+  }
   const precision = settings?.precision ?? 8;
   let written = result.exact?.toString() ?? String(Number(result.value.toPrecision(precision)));
   if (settings?.format === 'scientific') written = result.value.toExponential(precision - 1);

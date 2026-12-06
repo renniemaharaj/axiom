@@ -1,0 +1,44 @@
+.dimension-expression {
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: var(--radius-lg);
+  padding: var(--space-1) var(--space-7);
+  min-height: 27px;
+  min-width: 27px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  max-width: min(86px, 24cqi);
+  cursor: pointer;
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.dimension-expression svg {
+  min-width: 0;
+  max-height: 30px;
+}
+
+.dimension-expression:disabled {
+  cursor: default;
+}
+
+.dimension-expression:not(:disabled):is(:hover, :focus-visible, [aria-pressed='true']) {
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.dimension-expression[data-state='invalid'] {
+  border-color: var(--scene-negative);
+}
+
+.dimension-expression[data-measurement='derived'] {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.dimension-expression small {
+  font-size: var(--text-micro);
+  color: var(--muted);
+}

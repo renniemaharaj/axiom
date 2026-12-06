@@ -7,12 +7,15 @@
     Shapes,
     ListTree,
     Ellipsis,
+    Check,
+    CircleAlert,
   } from 'lucide-svelte';
   import GeometryIcon from './GeometryIcon.svelte';
   import TileHeader from './TileHeader.svelte';
   import type { MathFlowNode } from './types';
   import { getContext } from 'svelte';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
+  import { triangleStatusLabels } from '../../engine/geometry/triangle-projection';
 
   const { id, data }: { id: string; data: MathFlowNode['data'] } = $props();
   const interaction = getContext<MathInteraction>(mathInteraction);
@@ -45,6 +48,17 @@
     >
   {/if}
   {#if data.geometry}
+    {#if data.geometry.triangle}
+      {@const status = data.geometry.triangle.status}
+      <span class="geometry-status" data-status={status}>
+        {#if status === 'determined'}<Check size={14} aria-hidden="true" />
+        {:else if status === 'contradictory' || status === 'impossible'}<CircleAlert
+            size={14}
+            aria-hidden="true"
+          />{/if}
+        {triangleStatusLabels[status]}
+      </span>
+    {/if}
     <button
       type="button"
       class="structure-toggle nodrag nopan"

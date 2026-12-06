@@ -1,9 +1,12 @@
 <script lang="ts">
-  import type { GeometryProjection, GeometryReading } from '../../engine/geometry/geometry';
+  import type { Snippet } from 'svelte';
+  import type { GeometryProjection } from '../../engine/geometry/geometry';
   import type { GeometryPresentation } from '../../engine/geometry/presentation';
+  import { geometryVisible } from '../../engine/geometry/presentation';
   import {
     geometryDisplayValue,
     illustrationText,
+    type GeometryDiagram,
     type GeometryMode,
   } from '../../engine/geometry/visualization';
   import ExpressionNotation from './ExpressionNotation.svelte';
@@ -11,18 +14,32 @@
   let {
     geometry,
     mode,
-    selectedEdge,
+    diagram,
     presentation,
+    dimensionLabel,
     section = $bindable(),
   }: {
     geometry: GeometryProjection;
     mode: GeometryMode;
-    selectedEdge: GeometryReading | undefined | '';
+    diagram: GeometryDiagram;
     presentation: GeometryPresentation;
+    dimensionLabel: Snippet<[string]>;
     section: number;
   } = $props();
+  const selectedEdge = $derived(diagram.edgeKey && geometry.dimensions.get(diagram.edgeKey));
+  const diagramKeys = $derived(new Set(diagram.labels.map(({ key }) => key)));
+  const extraLabels = $derived(
+    !geometry.triangle && geometryVisible(presentation, 'labels')
+      ? geometry.definition.fields.filter(({ key }) => !diagramKeys.has(key))
+      : [],
+  );
 </script>
 
+{#if extraLabels.length}
+  <div class="dimension-dock" aria-label="Additional dimensions">
+    {#each extraLabels as { key } (key)}{@render dimensionLabel(key)}{/each}
+  </div>
+{/if}
 {#if mode === 'volume'}
   <label class="cross-section"
     >Cross section
@@ -40,7 +57,9 @@
   <div class="derivation">
     <p>{illustrationText[geometry.state.illustration]}</p>
     {#each geometry.derivation as equation (equation.id)}
-      <ExpressionNotation expression={equation} role="detail" />
+      {#if !geometry.triangle?.settings.explore}
+        <ExpressionNotation expression={equation} role="detail" />
+      {/if}
     {/each}
   </div>
 {/if}

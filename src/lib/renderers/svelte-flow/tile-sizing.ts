@@ -28,8 +28,12 @@ export function tileMinimum(
 ): { width: number; height: number } {
   if (geometry) {
     const diagram = card?.querySelector<HTMLElement>('.diagram');
-    const height = diagram && card ? card.offsetHeight - diagram.offsetHeight + 154 : 154;
-    return { width: 252, height };
+    const triangle =
+      item.kind === 'expression' && item.derivation?.steps[0]?.geometry?.shape === 'triangle';
+    const drawingHeight = triangle ? 290 : 154;
+    const height =
+      diagram && card ? card.offsetHeight - diagram.offsetHeight + drawingHeight : drawingHeight;
+    return { width: triangle ? 290 : 252, height };
   }
   if (item.kind === 'expression') {
     const resultHeight = card?.querySelector<HTMLElement>('.signal-result')?.offsetHeight ?? 0;

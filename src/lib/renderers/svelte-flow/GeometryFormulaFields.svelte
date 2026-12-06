@@ -76,7 +76,11 @@
       if (known.trim()) onCalculation(known);
     }}
   >
-    <input aria-label="Known measurement" bind:value={known} placeholder={output.measurement.unit} />
+    <input
+      aria-label="Known measurement"
+      bind:value={known}
+      placeholder={output.measurement.unit === '1' ? 'Value' : output.measurement.unit}
+    />
     <Button tone="secondary" type="submit" disabled={!known.trim()}>Make equation</Button>
   </form>
 {/if}

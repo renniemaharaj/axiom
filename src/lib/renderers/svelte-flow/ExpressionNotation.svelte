@@ -12,6 +12,8 @@
     onSymbol,
     selected,
     fit = false,
+    featureKeys,
+    activeFeatures,
   }: {
     expression: Expr;
     role?: Role;
@@ -19,6 +21,8 @@
     onSymbol?: ((id: string, event: MouseEvent | KeyboardEvent) => void) | undefined;
     selected?: string | undefined;
     fit?: boolean;
+    featureKeys?: ReadonlyMap<string, readonly string[]> | undefined;
+    activeFeatures?: readonly string[] | undefined;
   } = $props();
 </script>
 
@@ -29,5 +33,7 @@
   {onSymbol}
   {selected}
   {fit}
+  {featureKeys}
+  {activeFeatures}
   decorative={!onSymbol}
 />

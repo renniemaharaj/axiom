@@ -1,3 +1,4 @@
+import type { AngleUnit } from '../engine/mathematics/trigonometry';
 import type { UnitId } from '../engine/measurement/units';
 import type { GeometryState } from '../engine/geometry/state';
 import { required } from '../invariant';
@@ -8,6 +9,7 @@ import type { MathematicalChange } from '../engine/transformations/registry';
 import type { Transformation } from '../engine/transformations/transform';
 
 interface StepMetadata {
+  angleMode?: AngleUnit | undefined;
   geometry?: GeometryState | undefined;
   unit?: UnitId | undefined;
 }
@@ -187,11 +189,14 @@ export function recordStep(
   const geometryChanged =
     metadata?.geometry !== undefined &&
     JSON.stringify(metadata.geometry) !== JSON.stringify(parent.geometry);
+  const angleModeChanged =
+    metadata?.angleMode !== undefined && metadata.angleMode !== (parent.angleMode ?? 'rad');
   const unitChanged = metadata?.unit !== undefined && metadata.unit !== parent.unit;
   if (
     !changes.length ||
     (!geometryChanged &&
       !unitChanged &&
+      !angleModeChanged &&
       !replacement &&
       changes.every(({ change }) => format(change.before) === format(change.after)))
   )
@@ -200,6 +205,7 @@ export function recordStep(
     (step) =>
       step.parent === base &&
       (!geometryChanged || JSON.stringify(step.geometry) === JSON.stringify(metadata?.geometry)) &&
+      (!angleModeChanged || step.angleMode === metadata?.angleMode) &&
       (!unitChanged || step.unit === metadata?.unit) &&
       step.changes.length === changes.length &&
       (!replacement ||
@@ -246,6 +252,7 @@ export function recordStep(
     parent: parent.id,
     geometry: metadata?.geometry ?? parent.geometry,
     unit: metadata?.unit ?? parent.unit,
+    angleMode: metadata?.angleMode ?? parent.angleMode,
     expressions,
     conditions,
     changes,

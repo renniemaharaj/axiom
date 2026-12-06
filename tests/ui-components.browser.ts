@@ -63,7 +63,8 @@ test('showcase exercises focus, unavailable actions, confirmation, and both them
   await expect(page.getByRole('textbox', { name: 'Example expression' })).toBeVisible();
   await page.keyboard.press('End');
   await expect(page.getByRole('tab', { name: 'Canvas tile' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText('Area of a rectangle')).toBeVisible();
+  await expect(page.getByText('Right triangle', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-annotation="c"]')).toBeVisible();
   await page.getByRole('button', { name: 'Use light theme' }).click();
   await expect(page.getByRole('main')).not.toHaveClass(/dark/);
 });

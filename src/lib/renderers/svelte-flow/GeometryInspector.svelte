@@ -1,9 +1,11 @@
 <script lang="ts">
   import InspectorChoice from '../../components/inspector/InspectorChoice.svelte';
+  import GeometryAnnotationSettings from './GeometryAnnotationSettings.svelte';
   import InspectorRow from '../../components/inspector/InspectorRow.svelte';
   import InspectorSection from '../../components/inspector/InspectorSection.svelte';
   import {
     defaultGeometryOutputs,
+    geometryPresentation,
     geometryVisible,
     geometryVisibility,
     type GeometryPresentation,
@@ -11,6 +13,8 @@
   } from '../../engine/geometry/presentation';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
   import type { GeometryEdit } from '../../engine/geometry/state';
+  import TriangleInspector from './TriangleInspector.svelte';
+  import TriangleSurveyInspector from './TriangleSurveyInspector.svelte';
   import GeometryMeasurements from './GeometryMeasurements.svelte';
   import GeometryRegions from './GeometryRegions.svelte';
   import GeometryTransformations from './GeometryTransformations.svelte';
@@ -20,20 +24,28 @@
     settings,
     playing,
     onEdit,
+    onOpenRelationship,
     onSettings,
   }: {
     geometry: GeometryProjection;
     settings?: GeometryPresentation | undefined;
     playing: boolean;
     onEdit: (edit: GeometryEdit) => string | undefined;
+    onOpenRelationship: () => void;
     onSettings: (settings: GeometryPresentation) => void;
   } = $props();
 
   let error = $state('');
 
   const shown = $derived(settings?.outputs ?? defaultGeometryOutputs(geometry));
-  const visibility = Object.entries(geometryVisibility).filter(
-    (entry): entry is [GeometryVisibilityKey, string] => Object.hasOwn(geometryVisibility, entry[0]),
+  const presentation = $derived(geometryPresentation(geometry, settings));
+  const visibility = $derived(
+    Object.entries(geometryVisibility).filter(
+      (entry): entry is [GeometryVisibilityKey, string] =>
+        !['given', 'derived', 'values', 'roles'].includes(entry[0]) &&
+        (!!geometry.triangle ||
+          !['angles', 'vertices', 'dimensionLines', 'sides', 'reference'].includes(entry[0])),
+    ),
   );
   const measurements = $derived([
     ...geometry.outputs.map(({ definition }) => definition),
@@ -57,8 +69,13 @@
   }
 </script>
 
+{#if geometry.triangle}
+  <TriangleInspector triangle={geometry.triangle} {playing} onEdit={edit} onOpen={onOpenRelationship} />
+  <TriangleSurveyInspector triangle={geometry.triangle} {playing} {onEdit} />
+{/if}
+
 <InspectorSection title="Outputs" expanded>
-  {#each measurements as measurement (measurement.key)}
+  {#each measurements.filter(({ key }) => !geometry.triangle || !['K', 'P'].includes(key)) as measurement (measurement.key)}
     <InspectorChoice
       label={measurement.label + ' (' + measurement.symbol + ')'}
       name={'Show ' + measurement.label + ' output'}
@@ -91,11 +108,14 @@
 {/if}
 
 <InspectorSection title="Visualization" expanded>
+  {#if geometry.triangle}
+    <GeometryAnnotationSettings {settings} {onSettings} />
+  {/if}
   {#each visibility as [key, label] (key)}
     <InspectorChoice
       {label}
       switchControl
-      checked={geometryVisible(settings, key)}
+      checked={geometryVisible(presentation, key)}
       onChange={(checked: boolean) => show(key, checked)}
     />
   {/each}

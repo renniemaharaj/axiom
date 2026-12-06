@@ -18,6 +18,7 @@ export type Tone =
 interface PrimitiveBase {
   id: string;
   owner?: string | undefined;
+  features?: readonly string[] | undefined;
   label?: string | undefined;
   tone: Tone;
   opacity?: number | undefined;

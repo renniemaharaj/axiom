@@ -1,6 +1,9 @@
 <script lang="ts">
   import type { InputChange } from '../components/ui/callbacks';
   import Input from '../components/ui/Input.svelte';
+  import ExpressionAngleMode from './ExpressionAngleMode.svelte';
+  import { walk } from '../engine/mathematics/expression';
+  import { isTrig, type AngleUnit } from '../engine/mathematics/trigonometry';
   import { findUnit, units } from '../engine/measurement/units';
   import { X } from 'lucide-svelte';
   import InspectorExpressionSource from '../components/inspector/InspectorExpressionSource.svelte';
@@ -104,5 +107,12 @@
     </div>
   {/if}
 </InspectorSection>
+{#if (selectedStep?.expressions ?? selected.expressions).some( (expression) => walk(expression).some((node) => node.kind === 'operation' && (isTrig(node.op) || node.op === 'angle')) )}
+  <ExpressionAngleMode
+    mode={selectedStep?.angleMode ?? 'rad'}
+    disabled={previewing}
+    onChange={(mode: AngleUnit) => studio.formulas.setAngleMode(selected, mode)}
+  />
+{/if}
 <VariableBindings />
 <TransformControls {selected} />
