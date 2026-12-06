@@ -1,5 +1,6 @@
 import {
   assignment,
+  convertQuantity,
   evaluateStructure,
   manualQuantity,
   requiredVariables,
@@ -9,8 +10,19 @@ import {
   type EvaluationScope,
   type Quantity,
   type StructureNode,
+  type SymbolicQuantity,
 } from '../engine/mathematics/evaluation';
-import { format, walk } from '../engine/mathematics/expression';
+import { format, parse, walk, type Expr } from '../engine/mathematics/expression';
+import { freshIdentities, rationalTree, substituteSymbols } from '../engine/mathematics/structure';
+import { mapConditions } from '../engine/mathematics/constraints';
+import {
+  projectGeometry,
+  unavailable,
+  type GeometryProjection,
+  type GeometryReading,
+} from '../engine/geometry/geometry';
+import { shapes } from '../engine/geometry/definitions';
+import { findUnit, type UnitId } from '../engine/measurement/units';
 import { sameProjection } from '../engine/mathematics/semantics';
 import { stepAt, type DerivationStep } from './derivations';
 import type { ExpressionItem, Link, Project } from './project';
@@ -22,6 +34,65 @@ export const vacantInput = (item: { vacantInput?: string | undefined }): string 
 export const inputHandle = (link: Link): string => link.targetHandle ?? 'input:' + link.id;
 export const isStructuralOutput = (handle?: string): boolean =>
   handle === structureOutput || !!handle?.startsWith(componentPrefix);
+
+export const geometryOutputPrefix = 'geometry:';
+const geometryInputPrefix = 'input:geometry:';
+export const geometryInput = (key: string): string => geometryInputPrefix + key;
+export const geometryOutput = (key: string): string => geometryOutputPrefix + key;
+
+export function geometryPortAvailable(
+  item: ExpressionItem,
+  handle: string,
+  links: readonly Link[],
+): boolean {
+  const state = item.derivation?.steps[0]?.geometry;
+  if (!state) return false;
+  return (
+    !!shapes.get(state.shape)?.fields.some((field) => geometryInput(field.key) === handle) &&
+    !links.some((link) => link.target === item.id && link.targetHandle === handle)
+  );
+}
+
+export function isGeometryOutput(item: ExpressionItem, handle: string): boolean {
+  const state = item.derivation?.steps[0]?.geometry;
+  const shape = state && shapes.get(state.shape);
+  return (
+    !!shape &&
+    (shape.outputs.some((output) => geometryOutput(output.key) === handle) ||
+      shape.fields.some((field) => geometryOutput(field.key) === handle))
+  );
+}
+
+export function magnitudeTree(quantity: Quantity): Expr {
+  const tree = parse(String(quantity.value).replace(/e([+-]?\d+)$/, '·10^($1)'));
+  return quantity.exact ? rationalTree(quantity.exact, freshIdentities(tree, 'measurement')) : tree;
+}
+
+export function scopedMagnitude(
+  expression: Expr,
+  conditions: string[],
+  scope: EvaluationScope,
+): {
+  expression: Expr;
+  conditions: string[];
+} {
+  const replacements = new Map(
+    [...scope.values].flatMap(([name, value]) =>
+      !value.unit || value.unit === '1' ? [[name, magnitudeTree(value)] as const] : [],
+    ),
+  );
+  const substitute = (tree: Expr) => substituteSymbols(tree, replacements);
+  return { expression: substitute(expression), conditions: mapConditions(conditions, substitute) };
+}
+
+function measuredValue(result: Evaluation, unit: UnitId | undefined): Evaluation {
+  if (!unit || result.state !== 'resolved') return result;
+  if (!result.unit || result.unit === '1') return { ...result, unit };
+  if (findUnit(result.unit)?.dimension !== findUnit(unit)?.dimension) {
+    return { state: 'undefined', reason: 'The result has incompatible measurement dimensions.' };
+  }
+  return convertQuantity(result, unit);
+}
 
 export type ConnectionState =
   'active' | 'unused' | 'unresolved' | 'incompatible' | 'conflicting' | 'available';
@@ -124,9 +195,16 @@ interface OutgoingSignal {
   structural: boolean;
   scope?: EvaluationScope;
   variables?: VariableBinding[];
+  reading?: GeometryReading;
+}
+
+interface GeometrySignal {
+  projection: GeometryProjection;
+  inputs: InputPort[];
 }
 
 interface WorkspaceSignals {
+  geometry: (item: ExpressionItem, state?: DerivationStep) => GeometrySignal | undefined;
   expression: (item: ExpressionItem, state?: DerivationStep) => ExpressionSignal;
   ports: (item: ExpressionItem, signal: ExpressionSignal) => ComponentPort[];
   outgoing: (link: Link) => OutgoingSignal | undefined;
@@ -150,6 +228,7 @@ export function workspaceSignals(
 
   const scopes = new Map<string, Pick<ExpressionSignal, 'scope' | 'variables' | 'inputs'>>();
   const bindings = new Map<string, Evaluation>();
+  const geometries = new Map<string, GeometrySignal>();
   const visiting = new Set<string>();
   const signals = new Map<string, ExpressionSignal>();
   const keyFor = (item: ExpressionItem, state: DerivationStep) => JSON.stringify([item.id, state.id]);
@@ -166,7 +245,7 @@ export function workspaceSignals(
     visiting.add(key);
     const conditions = state.conditions[0] ?? [];
     const { scope } = resolveInputs(item, new Set(requiredVariables(expression, conditions)));
-    const result = evaluateStructure(expression, scope, conditions).result;
+    const result = measuredValue(evaluateStructure(expression, scope, conditions).result, state.unit);
     visiting.delete(key);
     bindings.set(key, result);
     return result;
@@ -174,12 +253,70 @@ export function workspaceSignals(
 
   function resolveInputs(item: ExpressionItem, required: Set<string>) {
     const inputs = new Map<string, InputPort>();
-    const candidates = new Map<string, { link: Link; source: string; result: Evaluation }[]>();
+    const candidates = new Map<
+      string,
+      {
+        link: Link;
+        source: string;
+        result: Evaluation;
+        symbolic?: SymbolicQuantity;
+        measured?: boolean;
+      }[]
+    >();
+    const symbolic = new Map<string, SymbolicQuantity>();
+    const invalidVariables = new Map<string, string>();
     const values = new Map<string, Quantity>();
     const blocked = new Map<string, string>();
     const variables: VariableBinding[] = [];
 
-    for (const link of incoming.get(item.id) ?? []) {
+    const links = incoming.get(item.id) ?? [];
+    const measurementLinks = links.filter(
+      (link) =>
+        !link.targetHandle?.startsWith(geometryInputPrefix) &&
+        link.sourceHandle?.startsWith(geometryOutputPrefix),
+    );
+    const handled = new Set<string>();
+    let previousSize = -1;
+    while (previousSize !== required.size) {
+      previousSize = required.size;
+      for (const link of measurementLinks) {
+        if (handled.has(link.id)) continue;
+        const source = expressions.get(link.source);
+        const state = source && getState(source, link.sourceHandle, link.followView).geometry;
+        const shape = state && shapes.get(state.shape);
+        const output = shape?.outputs.find((entry) => geometryOutput(entry.key) === link.sourceHandle);
+        const field = shape?.fields.find((entry) => geometryOutput(entry.key) === link.sourceHandle);
+        const name = output?.symbol ?? field?.key;
+        if (!source || !name || !required.has(name)) continue;
+        handled.add(link.id);
+
+        const reading = outgoing(link)?.reading;
+        const result = reading?.result ?? unresolved('Measurement unavailable');
+        const named = candidates.get(name) ?? [];
+        const candidate = { link, source: source.name + ' · ' + name, result, measured: true };
+        if (reading?.status === 'unresolved' && reading.measurement) {
+          const expression = reading.measurement.magnitude;
+          requiredVariables(expression, reading.conditions).forEach((variable) =>
+            required.add(variable),
+          );
+          named.push({
+            ...candidate,
+            symbolic: { ...reading.measurement, conditions: reading.conditions },
+          });
+        } else {
+          named.push(candidate);
+        }
+        candidates.set(name, named);
+      }
+    }
+
+    for (const link of links) {
+      if (link.targetHandle?.startsWith(geometryInputPrefix)) continue;
+      if (link.sourceHandle?.startsWith(geometryOutputPrefix)) {
+        if (!handled.has(link.id))
+          inputs.set(link.id, inputStatus(link, 'unused', 'This measurement name is unused.'));
+        continue;
+      }
       const source = expressions.get(link.source);
       const head = source && getState(source, link.sourceHandle, link.followView);
       const definition =
@@ -211,6 +348,7 @@ export function workspaceSignals(
         link,
         source: source.name + ' · ' + format(line),
         result: namedResult(source, head),
+        measured: !!head.unit,
       });
       candidates.set(name, named);
     }
@@ -231,10 +369,14 @@ export function workspaceSignals(
         const detail = 'Conflicting bindings for ' + name;
         blocked.set(name, detail);
         binding = { name, sources, state: 'conflicting', detail };
+      } else if (unavailable?.symbolic && connected.length === 1) {
+        symbolic.set(name, unavailable.symbolic);
+        binding = { name, sources, state: 'unresolved', detail: format(unavailable.symbolic.magnitude) };
       } else if (unavailable) {
         const result = unavailable.result;
         const detail = 'reason' in result ? result.reason : 'Requires a numerical binding';
-        blocked.set(name, detail);
+        if (unavailable.measured && result.state === 'undefined') invalidVariables.set(name, detail);
+        else blocked.set(name, detail);
         binding = { name, sources, state: 'unresolved', detail };
       } else if (preferred) {
         const value = preferred;
@@ -245,7 +387,12 @@ export function workspaceSignals(
         const fallback = Object.hasOwn(item.manualBindings ?? {}, name)
           ? item.manualBindings?.[name]
           : undefined;
-        const value = fallback ? manualQuantity(fallback) : undefined;
+        let value: Quantity | undefined;
+        try {
+          value = fallback ? manualQuantity(fallback) : undefined;
+        } catch {
+          // Invalid draft assignments do not bind.
+        }
         if (value) values.set(name, value);
         binding = value
           ? { name, sources, value, state: 'manual' }
@@ -271,13 +418,65 @@ export function workspaceSignals(
     }
 
     return {
-      scope: { values, blocked },
+      scope: { values, blocked, symbolic, invalid: invalidVariables },
       variables,
       inputs: (incoming.get(item.id) ?? []).flatMap((link) => {
         const status = inputs.get(link.id);
         return status ? [status] : [];
       }),
     };
+  }
+
+  function geometry(item: ExpressionItem, state = getState(item)): GeometrySignal | undefined {
+    if (!state.geometry) return;
+    const key = 'geometry:' + keyFor(item, state);
+    const cached = geometries.get(key);
+    if (cached) return cached;
+    if (visiting.has(key)) return;
+
+    visiting.add(key);
+    try {
+      const readings = new Map<string, GeometryReading>();
+      const incomingLinks = incoming.get(item.id) ?? [];
+      const direct = incomingLinks.filter((link) => link.targetHandle?.startsWith(geometryInputPrefix));
+      for (const link of direct) {
+        if (!link.targetHandle) continue;
+        const source = outgoing(link);
+        const field = link.targetHandle.slice(geometryInputPrefix.length);
+        readings.set(
+          field,
+          source?.reading ?? unavailable('unresolved', 'Waiting for a compatible source measurement.'),
+        );
+      }
+      const initial = projectGeometry(state.geometry, readings);
+      const context = resolveInputs(item, new Set(initial.variables));
+      const projection =
+        context.scope.values.size ||
+        context.scope.blocked.size ||
+        context.scope.symbolic?.size ||
+        context.scope.invalid?.size
+          ? projectGeometry(state.geometry, readings, context.scope)
+          : initial;
+      const inputs = [
+        ...context.inputs,
+        ...direct.map((link) => {
+          const reading =
+            link.targetHandle &&
+            projection.dimensions.get(link.targetHandle.slice(geometryInputPrefix.length));
+          if (!reading) return inputStatus(link, 'incompatible', 'Dimension unavailable.');
+          return inputStatus(
+            link,
+            reading.status === 'valid' ? 'active' : 'unresolved',
+            'reason' in reading.result ? reading.result.reason : 'Connected measurement',
+          );
+        }),
+      ];
+      const signal = { projection, inputs };
+      geometries.set(key, signal);
+      return signal;
+    } finally {
+      visiting.delete(key);
+    }
   }
 
   function expression(item: ExpressionItem, state = getState(item)): ExpressionSignal {
@@ -295,9 +494,10 @@ export function workspaceSignals(
       context = resolveInputs(item, new Set(names));
       scopes.set(key, context);
     }
-    const trees = state.expressions.map((line, index) =>
-      evaluateStructure(line, context.scope, state.conditions[index]),
-    );
+    const trees = state.expressions.map((line, index) => {
+      const tree = evaluateStructure(line, context.scope, state.conditions[index]);
+      return { ...tree, result: measuredValue(tree.result, state.unit) };
+    });
     const result = invalid.has(item.id)
       ? unresolved('Invalid source expression')
       : (named ?? trees[0]?.result ?? unresolved('Missing expression'));
@@ -363,9 +563,85 @@ export function workspaceSignals(
   function outgoing(link: Link): OutgoingSignal | undefined {
     const source = expressions.get(link.source);
     if (!source) return;
-    const signal = expression(source, getState(source, link.sourceHandle, link.followView));
+    const state = getState(source, link.sourceHandle, link.followView);
+    if (state.geometry) {
+      const projection = geometry(source, state)?.projection;
+      if (!projection) {
+        const reading = unavailable('unresolved', 'Circular geometry dependency.');
+        return { reading, result: reading.result, trees: [], structural: false };
+      }
+      const key = link.sourceHandle?.startsWith(geometryOutputPrefix)
+        ? link.sourceHandle.slice(geometryOutputPrefix.length)
+        : projection.outputs[0]?.definition.key;
+      const reading =
+        projection.outputs.find((entry) => entry.definition.key === key) ??
+        (key && projection.dimensions.get(key));
+      if (!reading || !reading.measurement || reading.status === 'invalid') {
+        const missing = reading || unavailable('unresolved', 'Measurement unavailable.');
+        return { reading: missing, result: missing.result, trees: [], structural: false };
+      }
+      const scoped = scopedMagnitude(
+        reading.measurement.magnitude,
+        reading.conditions,
+        projection.scope,
+      );
+      const measurement = { ...reading.measurement, magnitude: scoped.expression };
+      return {
+        reading: { ...reading, measurement, conditions: scoped.conditions },
+        result: reading.result,
+        trees: [],
+        structural: false,
+      };
+    }
+    const key = 'outgoing:' + keyFor(source, state);
+    if (visiting.has(key)) {
+      const reading = unavailable('unresolved', 'Circular expression dependency.');
+      return { reading, result: reading.result, trees: [], structural: false };
+    }
+    visiting.add(key);
+    let signal: ExpressionSignal;
+    try {
+      signal = expression(source, state);
+    } finally {
+      visiting.delete(key);
+    }
+    const component = link.sourceHandle?.startsWith(componentPrefix)
+      ? signal.components.get(link.sourceHandle)
+      : undefined;
+    const written = component?.expression ?? state.expressions[0];
+    const result = component?.result ?? signal.result;
+    let reading: GeometryReading | undefined;
+    if (result.state === 'undefined' || invalid.has(source.id)) {
+      reading = unavailable(
+        'invalid',
+        'reason' in result ? result.reason : 'Invalid source expression.',
+      );
+    } else if (
+      written &&
+      result.state !== 'truth' &&
+      (!link.sourceHandle?.startsWith(componentPrefix) || component)
+    ) {
+      const expression = assignment(written)?.body ?? written;
+      const scoped = scopedMagnitude(expression, state.conditions[0] ?? [], signal.scope);
+      const measured = result.state === 'resolved' && result.unit && result.unit !== '1' && !state.unit;
+      const magnitude = measured ? magnitudeTree(result) : scoped.expression;
+      reading = {
+        status: result.state === 'resolved' ? 'valid' : 'unresolved',
+        result,
+        measurement: {
+          magnitude,
+          unit: (result.state === 'resolved' && result.unit) || state.unit || '1',
+        },
+        conditions: scoped.conditions,
+      };
+    }
     if (link.sourceHandle === structureOutput) {
-      return { ...signal, trees: invalid.has(source.id) ? [] : signal.trees, structural: true };
+      return {
+        ...signal,
+        trees: invalid.has(source.id) ? [] : signal.trees,
+        structural: true,
+        ...(reading && { reading }),
+      };
     }
     if (link.sourceHandle?.startsWith(componentPrefix)) {
       const node = signal.components.get(link.sourceHandle);
@@ -375,10 +651,11 @@ export function workspaceSignals(
         structural: true,
         scope: signal.scope,
         variables: signal.variables,
+        ...(reading && { reading }),
       };
     }
-    return { result: signal.result, trees: [], structural: false };
+    return { result: signal.result, trees: [], structural: false, ...(reading && { reading }) };
   }
 
-  return { expression, ports, outgoing, incoming };
+  return { expression, geometry, ports, outgoing, incoming };
 }

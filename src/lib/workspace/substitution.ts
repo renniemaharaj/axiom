@@ -30,7 +30,7 @@ export function previewCrossTileSubstitution(
   const targetStep = (target.derivation ?? beginDerivation(target.expressions)).steps.find(
     (step) => step.id === drop.targetStep,
   );
-  if (!sourceStep || !targetStep) return;
+  if (!sourceStep || !targetStep || sourceStep.unit || sourceStep.geometry) return;
   const root = sourceStep.expressions.find((line) =>
     walk(line).some((node) => node.id === drop.element),
   );

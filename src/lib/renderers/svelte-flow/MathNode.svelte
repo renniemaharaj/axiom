@@ -16,6 +16,7 @@
     Shapes,
     Link2,
     ListTree,
+    Ellipsis,
   } from 'lucide-svelte';
   import { symbolSelection, type MathFlowNode } from './types';
   import {
@@ -28,9 +29,16 @@
   import { layoutNotation } from '../../engine/layout/notation';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
   import { evaluationLabel } from '../../engine/mathematics/evaluation';
-  import { structureOutput, vacantInput, type ConnectionState } from '../../workspace/signals';
+  import {
+    geometryInput,
+    structureOutput,
+    vacantInput,
+    type ConnectionState,
+  } from '../../workspace/signals';
   import SignalRail from './SignalRail.svelte';
   import MathHint from './MathHint.svelte';
+  import GeometryIcon from './GeometryIcon.svelte';
+  import GeometryView from './GeometryView.svelte';
   import ExpressionWorkspace from './ExpressionWorkspace.svelte';
   import SvgScene from './SvgScene.svelte';
   import ArithmeticView from './ArithmeticView.svelte';
@@ -41,6 +49,7 @@
   const interaction = getContext<MathInteraction>(mathInteraction);
   const dimensions = $derived(data.item.dimensions);
   let resizePreview = $state<{ width: number; height: number }>();
+  let cardElement = $state<HTMLElement>();
   const cardWidth = $derived(resizePreview?.width ?? dimensions?.width);
   const originalLines = $derived(
     data.item.kind === 'expression'
@@ -48,6 +57,7 @@
       : undefined,
   );
   const defaultHeight = $derived.by(() => {
+    if (data.geometry) return undefined;
     if (!originalLines)
       return data.item.kind === 'spatial' && data.item.spec.kind === 'blocks' ? 230 : undefined;
     const measured = layoutNotation(originalLines, id === 'quadratic' ? 35 : 39);
@@ -69,7 +79,11 @@
   const expanded = $derived(data.item.kind === 'expression' && data.item.structureExpanded === true);
   const result = $derived(data.signal?.result);
   const resizeLabel = $derived(
-    expression ? 'Resize Expression Tile' : 'Resize ' + data.item.name + ' Tile',
+    data.geometry
+      ? 'Resize ' + data.item.name + ' Tile'
+      : expression
+        ? 'Resize Expression Tile'
+        : 'Resize ' + data.item.name + ' Tile',
   );
   const arithmeticConnections = $derived(data.arithmetic?.connections ?? []);
   const summary = $derived(
@@ -87,16 +101,21 @@
   );
 
   const inputs = $derived([
-    ...(data.inputs ?? []).map((port) => ({
-      handle: port.handle,
-      detail: port.detail,
-      state: port.state,
-      connectable: false,
-      occupied: true,
-    })),
+    ...(data.inputs ?? [])
+      .filter(
+        (port) =>
+          !data.geometry?.definition.fields.some((field) => geometryInput(field.key) === port.handle),
+      )
+      .map((port) => ({
+        handle: port.handle,
+        detail: port.detail,
+        state: port.state,
+        connectable: false,
+        occupied: true,
+      })),
     {
       handle: vacantInput(data.item),
-      detail: 'Connect a new signal',
+      detail: data.geometry ? 'Connect a variable assignment' : 'Connect a new signal',
       state: 'available' as const,
       connectable: true,
     },
@@ -177,9 +196,11 @@
 </script>
 
 <article
+  bind:this={cardElement}
   transition:fade|global={{ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 140 }}
   class="math-card"
-  class:expression
+  class:expression={expression && !data.geometry}
+  class:geometry={!!data.geometry}
   class:graph
   class:chosen={selected || data.focused}
   class:presenting={data.presenting}
@@ -191,10 +212,13 @@
   data-testid={`object-${id}`}
 >
   <div class="node-drag card-heading">
-    <span class="node-icon"><Icon size={16} strokeWidth={1.8} /></span>
+    <span class="node-icon">
+      {#if data.geometry}<GeometryIcon shape={data.geometry.state.shape} size={19} />
+      {:else}<Icon size={16} strokeWidth={1.8} />{/if}
+    </span>
     <span class="node-title">{data.item.name}</span>
     {#if data.item.group}<span class="node-group" title={data.item.group}>Grouped</span>{/if}
-    {#if expression}
+    {#if expression && !data.geometry}
       <button
         type="button"
         class="structure-toggle nodrag nopan"
@@ -204,11 +228,31 @@
         onclick={() => interaction.toggleStructure(id)}><ListTree size={15} /></button
       >
     {/if}
-    <GripHorizontal class="node-grip" size={17} />
+    {#if data.geometry}
+      <button
+        type="button"
+        class="structure-toggle nodrag nopan"
+        aria-label="Geometry inspector"
+        title="Geometry inspector"
+        onclick={() => interaction.geometryInspect(id)}><Ellipsis size={17} /></button
+      >
+    {:else}
+      <GripHorizontal class="node-grip" size={17} />
+    {/if}
   </div>
   <div class="node-body" class:playback-notation={expression && data.timeline}>
     {#if data.error}
       <p class="node-error">{data.error}</p>
+    {:else if data.geometry}
+      <GeometryView
+        {id}
+        geometry={data.geometry}
+        dimensionKey={data.dimensionKey}
+        inputs={data.inputs ?? []}
+        outputs={data.geometryLinks ?? []}
+        settings={data.item.kind === 'expression' ? data.item.geometryView : undefined}
+        playing={!!data.timeline}
+      />
     {:else if data.item.kind === 'expression' && !data.timeline}
       <ExpressionWorkspace
         item={data.item}
@@ -316,7 +360,9 @@
       event.stopPropagation();
       const dx = event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0;
       const dy = event.key === 'ArrowDown' ? 16 : event.key === 'ArrowUp' ? -16 : 0;
-      interaction.resize(id, (width ?? cardWidth ?? 318) + dx, (height ?? cardHeight ?? 140) + dy);
+      const currentWidth = cardElement?.offsetWidth ?? width ?? cardWidth ?? 318;
+      const currentHeight = cardElement?.offsetHeight ?? height ?? cardHeight ?? 140;
+      interaction.resize(id, currentWidth + dx, currentHeight + dy);
     }}
   />
 {/if}
@@ -332,15 +378,15 @@
   />
 {/if}
 {#if expression}
-  <Handle
-    type="source"
-    id={structureOutput}
-    position={Position.Right}
-    class="signal-port active collective-output"
-    style="top: 47px"
-    aria-label="Connect whole structure"
-    title="Connect whole structure"
-  />
+  {#if !data.geometry}<Handle
+      type="source"
+      id={structureOutput}
+      position={Position.Right}
+      class="signal-port active collective-output"
+      style="top: 47px"
+      aria-label="Connect whole structure"
+      title="Connect whole structure"
+    />{/if}
   {#if components.length}
     <SignalRail {id} side="right" ports={components} />
   {/if}

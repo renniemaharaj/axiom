@@ -1,4 +1,13 @@
-import { exact, format, isRelation, reverseRelation, ungroup, walk, type Expr } from './expression';
+import {
+  exact,
+  format,
+  isRelation,
+  parse,
+  reverseRelation,
+  ungroup,
+  walk,
+  type Expr,
+} from './expression';
 import { coefficients, compareSymbolic, symbolic, type Symbolic } from './polynomial';
 import { type Rational } from './rational';
 import { solveEquation } from './solve';
@@ -145,9 +154,24 @@ export function semanticLabel(expression: Expr, conditions: string[] = []): stri
   const value = semanticValue(expression);
   if (value.kind === 'exact') return value.value.toString();
   if (value.kind === 'solutions') {
-    if (value.set === 'all') return 'All real values';
+    if (value.set === 'all')
+      return conditions.length ? 'All values satisfying the recorded conditions' : 'All real values';
     if (value.set === 'none') return 'No real solutions';
-    return value.variable + ' = ' + value.values.join(', ');
+    const admissible = conditions.length
+      ? value.values.filter((written) => {
+          try {
+            const result = evaluateValue(parse(written));
+            if (result.state !== 'resolved') return true;
+            const scope = { ...emptyScope, values: new Map([[value.variable, result]]) };
+            return evaluateConditions(conditions, scope)?.state !== 'undefined';
+          } catch {
+            return true;
+          }
+        })
+      : value.values;
+    return admissible.length
+      ? value.variable + ' = ' + admissible.join(', ')
+      : 'No real solutions satisfying the recorded conditions';
   }
   if (value.kind === 'interval') return value.variable + ' ' + value.comparison + ' ' + value.boundary;
   if (value.kind === 'approximate') return '≈ ' + Number(value.value.toPrecision(10));

@@ -5,6 +5,7 @@ type MathNodeData = { [Field in keyof VisualItem]: VisualItem[Field] } & {
   focused: boolean;
   explanations: boolean;
   presenting: boolean;
+  dimensionKey?: string | undefined;
   symbol?: string | undefined;
   bindingName?: string | undefined;
 };

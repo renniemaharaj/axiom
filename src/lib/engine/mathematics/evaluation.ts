@@ -9,10 +9,12 @@ import {
   type Expr,
 } from './expression';
 import { Rational } from './rational';
-import { conditionExpression } from './constraints';
+import { conditionExpression, conditionKind } from './constraints';
+import { binaryUnits, conversionFactor, findUnit, unitFor, type UnitId } from '../measurement/units';
+import { required } from '../../invariant';
 
 export type Evaluation =
-  | { state: 'resolved'; value: number; exact?: Rational | undefined }
+  | { state: 'resolved'; value: number; exact?: Rational | undefined; unit?: UnitId | undefined }
   | { state: 'truth'; value: boolean }
   | { state: 'unresolved' | 'undefined'; reason: string };
 
@@ -25,7 +27,15 @@ export interface StructureNode {
   children: StructureNode[];
 }
 
+export interface SymbolicQuantity {
+  magnitude: Expr;
+  conditions: string[];
+  unit: UnitId;
+}
+
 export interface EvaluationScope {
+  symbolic?: ReadonlyMap<string, SymbolicQuantity>;
+  invalid?: ReadonlyMap<string, string>;
   values: ReadonlyMap<string, Quantity>;
   blocked: ReadonlyMap<string, string>;
 }
@@ -86,7 +96,7 @@ export function requiredVariables(expression: Expr, conditions: readonly string[
   return [...names];
 }
 
-function evaluateOperation(op: string, args: Evaluation[]): Evaluation {
+function evaluateScalarOperation(op: string, args: Evaluation[]): Evaluation {
   const invalid = args.find((value) => value.state === 'undefined');
   if (invalid) return invalid;
 
@@ -113,8 +123,8 @@ function evaluateOperation(op: string, args: Evaluation[]): Evaluation {
   if (isRelation(op)) {
     if (!left || !right) return unresolved('Requires two relation operands');
     const difference =
-      left.exact && right.exact ? left.exact.subtract(right.exact).n : left.value - right.value;
-    let value = difference === 0 || difference === 0n;
+      left.exact && right.exact ? left.exact.compare(right.exact) : left.value - right.value;
+    let value = difference === 0;
     if (op === '<') value = difference < 0;
     if (op === '>') value = difference > 0;
     if (op === '<=' || op === '≤') value = difference <= 0;
@@ -145,6 +155,60 @@ function evaluateOperation(op: string, args: Evaluation[]): Evaluation {
   );
 }
 
+export function convertQuantity(value: Quantity, unit: UnitId): Evaluation {
+  const from = required(findUnit(value.unit ?? '1'), 'Unregistered measurement unit');
+  const to = required(findUnit(unit), 'Unregistered measurement unit');
+  const factor = conversionFactor(from, to);
+  const exact = value.exact?.multiply(factor);
+  const result = quantity(exact?.toNumber() ?? value.value * factor.toNumber(), exact);
+  return result.state === 'resolved' ? { ...result, unit } : result;
+}
+
+function evaluateOperation(op: string, args: Evaluation[]): Evaluation {
+  if (
+    !args.every((arg) => arg.state === 'resolved') ||
+    !args.some((arg) => arg.unit && arg.unit !== '1')
+  ) {
+    return evaluateScalarOperation(op, args);
+  }
+
+  const [left, right] = args;
+  if (!left) return unresolved('Missing measured operand');
+  const first = required(findUnit(left.unit ?? '1'), 'Unregistered measurement unit');
+  const second = required(findUnit(right?.unit ?? '1'), 'Unregistered measurement unit');
+  const incompatible = { state: 'undefined', reason: 'Incompatible measurement dimensions' } as const;
+
+  if (op === 'group') return left;
+  const addition = op === '+' || op === '-' || isRelation(op);
+  const multiplication = op === '·' || op === '*';
+  const division = op === '/' || op === ':';
+  let operands: Evaluation[] = args;
+  let unit = first.id;
+  if (addition || multiplication || division) {
+    if (!right) return incompatible;
+    try {
+      const plan = binaryUnits(addition ? 'add' : multiplication ? 'multiply' : 'divide', first, second);
+      operands = [convertQuantity(left, plan.left), convertQuantity(right, plan.right)];
+      unit = plan.result;
+    } catch {
+      return incompatible;
+    }
+  } else if (op === '^' || op === 'sqrt') {
+    const dimension = first.dimension * (op === 'sqrt' ? 0.5 : (right?.value ?? NaN));
+    if (second.dimension || (dimension !== 0 && dimension !== 1 && dimension !== 2 && dimension !== 3)) {
+      return incompatible;
+    }
+    const base = first.base ?? 'm';
+    operands = [convertQuantity(left, unitFor(base, first.dimension)), ...args.slice(1)];
+    unit = unitFor(base, dimension);
+  } else if (op !== 'neg' && op !== 'abs' && op !== '%') {
+    return incompatible;
+  }
+
+  const result = evaluateScalarOperation(op, operands);
+  return result.state === 'resolved' && unit !== '1' ? { ...result, unit } : result;
+}
+
 function evaluateNode(
   node: Expr,
   scope: EvaluationScope,
@@ -153,11 +217,27 @@ function evaluateNode(
 ): Evaluation {
   if (node.kind === 'number') return quantity(Number(node.value), Rational.decimal(node.value));
   if (node.kind === 'symbol') {
+    const invalid = scope.invalid?.get(node.value);
+    if (invalid) return { state: 'undefined', reason: invalid };
     const reason = scope.blocked.get(node.value);
     if (reason) return unresolved(reason);
     const constant = constants.get(node.value);
     if (constant !== undefined) return quantity(constant);
-    return scope.values.get(node.value) ?? unresolved('Missing ' + node.value);
+    const value = scope.values.get(node.value);
+    if (value) return value;
+    const symbolic = scope.symbolic?.get(node.value);
+    if (symbolic) {
+      const blocked = new Map(scope.blocked);
+      blocked.set(node.value, 'Circular symbolic measurement dependency');
+      const result = evaluateStructure(
+        symbolic.magnitude,
+        { ...scope, blocked },
+        symbolic.conditions,
+      ).result;
+      if (result.state === 'resolved') return { ...result, unit: symbolic.unit };
+      return result;
+    }
+    return unresolved('Missing ' + node.value);
   }
   if (node.id === definitionId) return children[1] ?? unresolved('Missing assignment value');
   return evaluateOperation(node.op, children);
@@ -211,9 +291,17 @@ export function evaluateConditions(
     const guard = conditionExpression(condition, conditions);
     if (!guard) continue;
     const result = evaluateValue(guard, scope);
+    const kind = conditionKind(condition, conditions);
     if (
       result.state === 'undefined' ||
-      (result.state === 'resolved' && (result.exact ? result.exact.n === 0n : result.value === 0))
+      (kind === 'predicate' &&
+        (result.state === 'resolved' || (result.state === 'truth' && !result.value))) ||
+      (kind === 'integer' &&
+        result.state === 'resolved' &&
+        (result.exact ? result.exact.d !== 1n : !Number.isSafeInteger(result.value))) ||
+      (kind === 'nonzero' &&
+        result.state === 'resolved' &&
+        (result.exact ? result.exact.n === 0n : result.value === 0))
     ) {
       return { state: 'undefined', reason: 'Undefined under the recorded conditions' };
     }
@@ -224,13 +312,22 @@ export function evaluateConditions(
 
 export function evaluationLabel(result: Evaluation): string {
   if (result.state === 'resolved') {
-    return result.exact?.toString() ?? '≈ ' + Number(result.value.toPrecision(10));
+    const magnitude = result.exact?.toString() ?? '≈ ' + Number(result.value.toPrecision(10));
+    return result.unit && result.unit !== '1' ? magnitude + ' ' + result.unit : magnitude;
   }
   if (result.state === 'truth') return result.value ? 'True' : 'False';
   return result.reason;
 }
 
 export function sameQuantity(first: Quantity, second: Quantity): boolean {
+  const from = findUnit(second.unit ?? '1');
+  const to = findUnit(first.unit ?? '1');
+  if (!from || !to || from.dimension !== to.dimension) return false;
+  if (from.id !== to.id) {
+    const converted = convertQuantity(second, to.id);
+    return converted.state === 'resolved' && sameQuantity(first, converted);
+  }
+
   if (first.exact && second.exact)
     return first.exact.n === second.exact.n && first.exact.d === second.exact.d;
   const exact = first.exact ?? second.exact;

@@ -1,5 +1,5 @@
 import { branchOutput, mainBranch } from './derivations';
-import { componentPrefix, isStructuralOutput, vacantInput } from './signals';
+import { componentPrefix, geometryPortAvailable, isStructuralOutput, vacantInput } from './signals';
 import type { Link, Project, SpatialItem } from './project';
 
 interface ConnectionRequest {
@@ -58,6 +58,30 @@ export function connectWorkspace(
   const destination = project.items.find((item) => item.id === target);
   if (!origin || !destination) return project;
 
+  const geometryHandle = request.targetHandle;
+  if (
+    destination.kind === 'expression' &&
+    destination.derivation?.steps[0]?.geometry &&
+    geometryHandle &&
+    geometryHandle !== vacantInput(destination)
+  ) {
+    if (!geometryPortAvailable(destination, geometryHandle, project.links)) return project;
+    return {
+      ...project,
+      links: [
+        ...project.links,
+        {
+          id: allocate(),
+          source,
+          target,
+          sourceHandle: request.sourceHandle ?? undefined,
+          targetHandle: geometryHandle,
+          followView: request.sourceHandle === branchOutput(mainBranch) || undefined,
+        },
+      ],
+    };
+  }
+
   const sourceHandle = request.sourceHandle ?? undefined;
   const main = branchOutput(mainBranch);
   const followView = sourceHandle === main || undefined;
@@ -87,6 +111,7 @@ export function connectWorkspace(
   }
 
   if (origin.kind === 'expression' && destination.kind === 'spatial') {
+    if (origin.derivation?.steps[0]?.geometry) return project;
     if (sourceHandle?.startsWith(componentPrefix)) return project;
     const existing = project.links.find((link) => link.binding && link.target === target);
     const currentSource = existing?.source ?? destination.spec.expressionId;

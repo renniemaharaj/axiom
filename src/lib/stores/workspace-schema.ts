@@ -1,5 +1,7 @@
 import * as z from 'zod/mini';
 import { operator, type Expr } from '../engine/mathematics/expression';
+import { shapeIds, shapes } from '../engine/geometry/definitions';
+import { findUnit, type UnitId } from '../engine/measurement/units';
 import type { Project } from '../workspace/project';
 
 const symbolPattern = /^\p{L}(?:_[\p{L}\d]+)?$/u;
@@ -78,6 +80,57 @@ const item = z.object({
   vacantInput: z.optional(z.string().check(z.startsWith('input:'))),
 });
 
+const unit = z.pipe(
+  text,
+  z.transform((id): UnitId => {
+    const registered = findUnit(id);
+    if (!registered) throw new Error('The workspace contains an unregistered measurement unit.');
+    return registered.id;
+  }),
+);
+const geometry = z
+  .object({
+    shape: z.enum(shapeIds),
+    baseUnit: z.enum(['mm', 'cm', 'm', 'km', 'in', 'ft', 'yd', 'mi']),
+    dimensions: z.record(text, z.object({ text, unit })),
+    symbols: z.optional(z.record(text, z.string().check(z.regex(symbolPattern)))),
+    representations: z.optional(z.record(text, z.object({ source: expression, expression }))),
+    assignments: z.record(z.string().check(z.regex(symbolPattern)), text),
+    outputUnits: z.record(text, unit),
+    parts: z
+      .array(
+        z.object({
+          shape: z.enum(['square', 'rectangle']),
+          mode: z.enum(['add', 'subtract']),
+          x: text,
+          y: text,
+          width: text,
+          height: text,
+        }),
+      )
+      .check(z.maxLength(24)),
+    scales: z.array(text),
+    pose: z.object({ ...point.shape, angle: finite, reflected: z.boolean() }),
+    illustration: z.optional(
+      z.enum(['triangle-pair', 'parallelogram-cut', 'trapezium-pair', 'decompose', 'layers', 'faces']),
+    ),
+  })
+  .check(
+    z.refine((state) => {
+      const shape = shapes.get(state.shape);
+      return (
+        !!shape &&
+        Object.keys(state.dimensions).length === shape.fields.length &&
+        shape.fields.every((field) => {
+          const entry = state.dimensions[field.key];
+          return entry && findUnit(entry.unit)?.dimension === field.dimension;
+        }) &&
+        (!state.illustration || !!shape.derivations?.includes(state.illustration)) &&
+        (shape.id === 'composite' || !state.parts.length)
+      );
+    }),
+  );
+
 const expressionItem = z.extend(item, {
   kind: z.literal('expression'),
   expressions: snapshot,
@@ -85,6 +138,30 @@ const expressionItem = z.extend(item, {
   manualBindings: z.optional(z.record(z.string().check(z.regex(symbolPattern)), text)),
   structureExpanded: z.optional(z.boolean()),
   pendingEntry: z.optional(z.boolean()),
+  geometryView: z.optional(
+    z.object({
+      outputs: z.optional(names),
+      precision: z.optional(z.int().check(z.minimum(2), z.maximum(15))),
+      format: z.optional(z.enum(['exact', 'decimal', 'scientific'])),
+      visibility: z.optional(
+        z.partial(
+          z.object({
+            labels: z.boolean(),
+            overlay: z.boolean(),
+            formulas: z.boolean(),
+            results: z.boolean(),
+            shading: z.boolean(),
+            perimeter: z.boolean(),
+            grid: z.boolean(),
+            diagonals: z.boolean(),
+            height: z.boolean(),
+            construction: z.boolean(),
+            indicators: z.boolean(),
+          }),
+        ),
+      ),
+    }),
+  ),
   derivation: z.optional(
     z.object({
       head: text,
@@ -96,6 +173,8 @@ const expressionItem = z.extend(item, {
             group: z.optional(z.object({ id: text, label: text })),
             lineEdit: z.optional(z.literal(true)),
             expressions: snapshot,
+            geometry: z.optional(geometry),
+            unit: z.optional(unit),
             conditions: z.array(names),
             changes: z.array(z.object({ line: z.int(), change: mathematicalChange })),
           }),

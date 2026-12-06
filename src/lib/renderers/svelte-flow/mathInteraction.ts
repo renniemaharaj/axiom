@@ -1,3 +1,5 @@
+import type { FormulaSide } from '../../workspace/geometry-formula';
+import type { GeometryEdit } from '../../engine/geometry/state';
 import type { RuleRequest } from '../../engine/transformations/registry';
 
 import type { CrossTileDrop, CrossTilePreview } from '../../workspace/substitution';
@@ -12,6 +14,15 @@ export interface MathInteraction {
   rename: (id: string, branch: string, name: string) => void;
   pin: (id: string, branch: string, step: string) => void;
   toggleStructure: (id: string) => void;
+  geometryEdit: (id: string, edit: GeometryEdit, output?: string) => string | undefined;
+  openGeometryFormula: (
+    id: string,
+    output: string,
+    side: FormulaSide,
+    trigger: HTMLButtonElement,
+  ) => void;
+  selectGeometryDimension: (id: string, key: string, trigger: HTMLButtonElement, edit: boolean) => void;
+  geometryInspect: (id: string) => void;
   resize: (id: string, width: number, height: number) => void;
 }
 

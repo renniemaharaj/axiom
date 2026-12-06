@@ -1,3 +1,5 @@
+import type { UnitId } from '../engine/measurement/units';
+import type { GeometryState } from '../engine/geometry/state';
 import { required } from '../invariant';
 import { format, isRelation, ungroup, type Expr } from '../engine/mathematics/expression';
 import { mapConditions, mergeConditions } from '../engine/mathematics/constraints';
@@ -5,7 +7,12 @@ import { indexExpression, substituteSymbols } from '../engine/mathematics/struct
 import type { MathematicalChange } from '../engine/transformations/registry';
 import type { Transformation } from '../engine/transformations/transform';
 
-export interface DerivationStep {
+interface StepMetadata {
+  geometry?: GeometryState | undefined;
+  unit?: UnitId | undefined;
+}
+
+export interface DerivationStep extends StepMetadata {
   id: string;
   parent?: string | undefined;
   group?: { id: string; label: string } | undefined;
@@ -38,11 +45,16 @@ export interface Derivation {
   pins?: PinnedOutput[] | undefined;
 }
 
-export function beginDerivation(expressions: Expr[]): Derivation {
+export function beginDerivation(
+  expressions: Expr[],
+  metadata?: StepMetadata,
+  conditions = expressions.map((): string[] => []),
+): Derivation {
   const root: DerivationStep = {
     id: 'original',
     expressions,
-    conditions: expressions.map(() => []),
+    conditions,
+    ...metadata,
     changes: [],
   };
   return { head: root.id, steps: [root] };
@@ -150,6 +162,7 @@ export function recordStep(
   activeBranch?: string,
   group?: DerivationStep['group'],
   replacement?: Expr[],
+  metadata?: StepMetadata,
 ): Derivation {
   const parent = derivation.steps.find((step) => step.id === base);
   if (!parent || derivation.steps.some((step) => step.id === id))
@@ -171,14 +184,23 @@ export function recordStep(
     conditions[line] = updateConditions(conditions[line] ?? [], change);
   }
 
+  const geometryChanged =
+    metadata?.geometry !== undefined &&
+    JSON.stringify(metadata.geometry) !== JSON.stringify(parent.geometry);
+  const unitChanged = metadata?.unit !== undefined && metadata.unit !== parent.unit;
   if (
     !changes.length ||
-    (!replacement && changes.every(({ change }) => format(change.before) === format(change.after)))
+    (!geometryChanged &&
+      !unitChanged &&
+      !replacement &&
+      changes.every(({ change }) => format(change.before) === format(change.after)))
   )
     return derivation;
   const existing = derivation.steps.find(
     (step) =>
       step.parent === base &&
+      (!geometryChanged || JSON.stringify(step.geometry) === JSON.stringify(metadata?.geometry)) &&
+      (!unitChanged || step.unit === metadata?.unit) &&
       step.changes.length === changes.length &&
       (!replacement ||
         (step.expressions.length === replacement.length &&
@@ -222,6 +244,8 @@ export function recordStep(
   const entry: DerivationStep = {
     id,
     parent: parent.id,
+    geometry: metadata?.geometry ?? parent.geometry,
+    unit: metadata?.unit ?? parent.unit,
     expressions,
     conditions,
     changes,

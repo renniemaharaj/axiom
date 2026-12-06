@@ -63,6 +63,13 @@ summary:focus-visible {
   --scene-guide: #aaa0c9;
   --side-width: 220px;
   --inspector-width: 288px;
+  --pane-text-size: 13px;
+  --pane-title-size: 14px;
+  --pane-detail-size: 12px;
+  --pane-title-weight: 660;
+  --pane-heading-weight: 700;
+  --pane-action-weight: 600;
+  --pane-expression-font: ui-monospace, monospace;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -355,8 +362,23 @@ summary:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 
-.tools-section {
+.tools-section,
+.library-formula {
   overflow: auto;
+}
+
+.inspector,
+.library-formula {
+  font-size: var(--pane-text-size);
+}
+
+:is(.inspector, .library-formula) button:not(.icon-button) {
+  font-size: var(--pane-text-size);
+  font-weight: var(--pane-action-weight);
+}
+
+.library-formula {
+  padding: 12px;
 }
 
 .section-heading {
@@ -580,6 +602,15 @@ summary:focus-visible {
   min-height: 140px;
 }
 
+.math-card.geometry {
+  width: 350px;
+}
+
+.math-card.geometry .node-body {
+  display: block;
+  overflow: auto;
+}
+
 .math-card.graph {
   min-width: 353px;
 }
@@ -711,14 +742,14 @@ summary:focus-visible {
   display: block;
   width: 100%;
   border-radius: 3px;
-  font-weight: 660;
-  font-size: 14px;
+  font-weight: var(--pane-title-weight);
+  font-size: var(--pane-title-size);
   text-overflow: ellipsis;
 }
 
 .object-type {
   color: var(--faint);
-  font-size: 11px;
+  font-size: var(--pane-detail-size);
 }
 
 .inspector-section {
@@ -728,26 +759,27 @@ summary:focus-visible {
 
 .inspector-section .section-label {
   margin-left: 0;
+  font-size: var(--pane-detail-size);
 }
 
 .inspector-section h3 {
   margin-bottom: 12px;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--pane-text-size);
+  font-weight: var(--pane-heading-weight);
 }
 
 .field-title {
   display: block;
   margin-bottom: 6px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--pane-text-size);
   font-weight: 620;
 }
 
 .source-section > .field-title {
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--pane-text-size);
+  font-weight: var(--pane-heading-weight);
 }
 
 .expression-editor {
@@ -777,15 +809,19 @@ summary:focus-visible {
   min-height: 37px;
   resize: vertical;
   outline: none;
-  font-family: ui-monospace, monospace;
-  font-size: 13px;
-  line-height: 1.4;
+  font-family: var(--pane-expression-font);
+  font-size: var(--pane-text-size);
+  line-height: var(--leading);
+}
+
+.input-hint.dimension-source-error {
+  color: var(--scene-negative);
 }
 
 .input-hint {
   margin-top: 7px;
   color: var(--faint);
-  font-size: 11px;
+  font-size: var(--pane-detail-size);
 }
 
 .edit-button {
@@ -817,7 +853,7 @@ summary:focus-visible {
   border-radius: 5px;
   background: var(--bg);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--pane-text-size);
 }
 
 .select-wrap select {
@@ -836,7 +872,7 @@ summary:focus-visible {
 .animation-options {
   margin-top: 11px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--pane-detail-size);
 }
 
 .animation-options summary {
@@ -852,7 +888,7 @@ summary:focus-visible {
 
 .fields-grid label {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--pane-text-size);
 }
 
 .fields-grid label > * {
@@ -863,7 +899,7 @@ summary:focus-visible {
 .computed-result {
   @apply flex items-center gap-2;
   margin-top: 8px;
-  font-size: 12px;
+  font-size: var(--pane-text-size);
   color: var(--muted);
 }
 
@@ -2243,7 +2279,7 @@ summary:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--pane-text-size);
 }
 
 .binding-heading strong {

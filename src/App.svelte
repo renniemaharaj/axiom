@@ -1,4 +1,18 @@
 <script lang="ts">
+  import GeometryFormula from './lib/renderers/svelte-flow/GeometryFormula.svelte';
+  import GeometryIcon from './lib/renderers/svelte-flow/GeometryIcon.svelte';
+  import GeometryInspector from './lib/renderers/svelte-flow/GeometryInspector.svelte';
+  import type { GeometryPresentation } from './lib/engine/geometry/presentation';
+  import {
+    recordGeometryFormula,
+    type FormulaSide,
+    type GeometryFormulaAction,
+  } from './lib/workspace/geometry-formula';
+  import { shapes, type ShapeId } from './lib/engine/geometry/definitions';
+  import type { GeometryEdit } from './lib/engine/geometry/state';
+  import { findUnit, units, type UnitId } from './lib/engine/measurement/units';
+  import { recordMeasurementConversion } from './lib/workspace/measurement';
+  import { geometryCalculation, geometryItem, recordGeometry } from './lib/workspace/geometry';
   import { previewCrossTileSubstitution } from './lib/workspace/substitution';
   import { onDestroy, tick } from 'svelte';
   import {
@@ -35,6 +49,7 @@
     Undo2,
     X,
   } from 'lucide-svelte';
+  import ExpressionSource from './lib/components/ExpressionSource.svelte';
   import IconButton from './lib/components/IconButton.svelte';
   import Timeline from './lib/components/Timeline.svelte';
   import SvgScene from './lib/renderers/svelte-flow/SvgScene.svelte';
@@ -81,7 +96,7 @@
     type VisualItem,
     type WorkspaceItem,
   } from './lib/workspace/project';
-  import { expressionCharacter, keypadCharacter } from './lib/workspace/keyboard';
+  import { expressionCharacter } from './lib/workspace/keyboard';
   import {
     collectionIds,
     playbackPlan,
@@ -152,9 +167,21 @@
   let dark = $state(localStorage.getItem('axiom.theme') === 'dark');
   const compact = window.matchMedia('(max-width: 590px)').matches;
   let leftOpen = $state(!compact);
+  let dimensionTarget = $state.raw<{ id: string; key: string; trigger: HTMLButtonElement }>();
+  let dimensionInput = $state<HTMLTextAreaElement>();
+  let dimensionDraft = $state('');
+  let dimensionError = $state('');
+  let formulaTarget = $state.raw<{
+    id: string;
+    output: string;
+    side: FormulaSide;
+    trigger: HTMLButtonElement;
+  }>();
+  let formulaSidebar = $state<HTMLDivElement>();
   let rightOpen = $state(!compact);
   let timelineClosed = $state(false);
   let showShapes = $state(false);
+  let showGeometry = $state(false);
   let showFiles = $state(false);
   let time = $state(
     startup.project.previewTime ?? (startup.loaded ? playbackPlan(startup.project).duration : 1.5),
@@ -260,10 +287,11 @@
         item.derivation?.head === commitAnimation.step
           ? commitAnimation.trace
           : undefined;
-      if (!frame) {
+      if (!frame || visual.geometry) {
         return {
           ...visual,
           mathSelection,
+          timeline: visual.geometry ? !!frame : (visual.timeline ?? false),
           committedTrace,
           playingBranches: branches,
           legacyInteractive: visual.timeline && !playing,
@@ -337,6 +365,54 @@
       : (offered[0]?.id ?? 'Propose rewrite'),
   );
   const selectedVisual = $derived(visuals.find((visual) => visual.item.id === selected?.id));
+  const dimensionPanel = $derived.by(() => {
+    const target = dimensionTarget;
+    const geometry = selectedVisual?.geometry;
+    if (
+      !target ||
+      !geometry ||
+      selection.length !== 1 ||
+      selected?.id !== target.id ||
+      selectedVisual?.timeline ||
+      geometry.linked.has(target.key)
+    )
+      return;
+    const field = geometry.definition.fields.find((entry) => entry.key === target.key);
+    const entry = geometry.state.dimensions[target.key];
+    if (!field || !entry) return;
+    const suffix =
+      entry.text && entry.unit !== '1' && entry.unit !== geometry.state.baseUnit ? ' ' + entry.unit : '';
+    return { field, source: entry.text + suffix };
+  });
+  const dimensionSource = $derived(dimensionPanel?.source ?? '');
+  const dimensionIdentity = $derived(dimensionTarget && dimensionTarget.id + ':' + dimensionTarget.key);
+
+  $effect(() => {
+    if (dimensionTarget && !dimensionPanel) dimensionTarget = undefined;
+  });
+
+  $effect(() => {
+    dimensionIdentity;
+    selectedStep?.id;
+    dimensionDraft = dimensionSource;
+    dimensionError = '';
+  });
+  const formulaPanel = $derived.by(() => {
+    const target = formulaTarget;
+    const geometry = selectedVisual?.geometry;
+    if (!target || !geometry || selected?.id !== target.id || selectedVisual?.timeline) return;
+    const output = geometry.outputs.find((entry) => entry.definition.key === target.output);
+    return output ? { target, geometry, output } : undefined;
+  });
+
+  $effect(() => {
+    if (
+      formulaTarget &&
+      (!leftOpen || selection.length !== 1 || selection[0] !== formulaTarget.id || !formulaPanel)
+    ) {
+      formulaTarget = undefined;
+    }
+  });
   const selectedGlyph = $derived(
     symbol && selectedVisual?.scene.elements.find((element) => element.owner === symbol),
   );
@@ -601,6 +677,7 @@
     changes: DerivationStep['changes'],
     groupLabel?: string,
     replacement?: ExpressionItem['expressions'],
+    unit?: UnitId,
   ) {
     const derivation = item.derivation ?? beginDerivation(item.expressions);
     let next = derivation;
@@ -610,12 +687,12 @@
     const group = groupLabel ? { id, label: groupLabel } : undefined;
     if (group) {
       for (const entry of changes) {
-        next = recordStep(next, parent, newId(), [entry], branch, group);
+        next = recordStep(next, parent, newId(), [entry], branch, group, undefined, { unit });
         parent = next.head;
         branch = branchOf(next, parent).id;
       }
     } else {
-      next = recordStep(next, base, id, changes, branch, undefined, replacement);
+      next = recordStep(next, base, id, changes, branch, undefined, replacement, { unit });
     }
     if (next === derivation) return;
     const step = stepAt(next);
@@ -665,6 +742,14 @@
       if (!step?.expressions[line]) return 'This solution step is unavailable.';
       const expression = step.expressions[line];
       const trace = traceRule(expression, request);
+      const result = visuals.find((visual) => visual.item.id === item.id)?.signal?.result;
+      const unit =
+        !step.unit &&
+        line === 0 &&
+        result?.state === 'resolved' &&
+        trace.every((change) => change.proof !== 'modification' && change.proof !== 'unverified')
+          ? result.unit
+          : undefined;
       const label =
         trace.length > 1
           ? (actionsFor(expression, request.source).find((offer) => offer.id === request.rule)?.name ??
@@ -675,6 +760,8 @@
         base,
         trace.map((change) => ({ line, change })),
         label,
+        undefined,
+        unit,
       );
     } catch (error) {
       return error instanceof Error ? error.message : 'The transformation could not be applied.';
@@ -872,9 +959,227 @@
     sourceInput?.focus();
   }
 
+  function addGeometry(shape: ShapeId) {
+    const item = geometryItem(shape, newId(), placement());
+    commit({ ...project, items: [...project.items, item] });
+    setFocus([item.id]);
+    centerRequest = { x: item.position.x + 175, y: item.position.y + 150, request: Date.now() };
+    showGeometry = false;
+  }
+
+  function commitDomainStep(item: ExpressionItem, updated: ExpressionItem) {
+    if (updated === item || !updated.derivation) return;
+    const step = stepAt(updated.derivation);
+    views = {
+      ...views,
+      [item.id]: { tile: item.id, branch: branchOf(updated.derivation, step.id).id, step: step.id },
+    };
+    commit(
+      {
+        ...project,
+        items: project.items.map((entry) => (entry.id === item.id ? updated : entry)),
+        transitions: {
+          ...project.transitions,
+          [item.id]: {
+            ...project.transitions?.[item.id],
+            [step.id]: { duration: stepDuration, easing },
+          },
+        },
+      },
+      { goToEnd: true },
+    );
+  }
+
+  function applyGeometry(id: string, edit: GeometryEdit, output?: string): string | undefined {
+    const item = expressionItems.find((entry) => entry.id === id);
+    if (!item?.derivation) return;
+    const view = selections[id];
+    try {
+      commitDomainStep(
+        item,
+        recordGeometry(
+          item,
+          view?.step ?? item.derivation.head,
+          edit,
+          newId(),
+          view?.branch,
+          output,
+          visuals.find((entry) => entry.item.id === id)?.geometry,
+        ),
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Cannot change geometry.';
+      notify(message, 'error');
+      return message;
+    }
+    return undefined;
+  }
+
+  function selectGeometryDimension(id: string, key: string, trigger: HTMLButtonElement, edit: boolean) {
+    if (selection.length !== 1 || selection[0] !== id) setFocus([id]);
+    formulaTarget = undefined;
+    rightOpen = true;
+    const target = { id, key, trigger };
+    dimensionTarget = target;
+    if (edit) {
+      void focusDimensionEditor();
+    } else {
+      void tick().then(() => {
+        if (dimensionTarget === target) dimensionInput?.scrollIntoView({ block: 'nearest' });
+      });
+    }
+  }
+
+  async function focusDimensionEditor(firstKey?: string) {
+    const target = dimensionTarget;
+    rightOpen = true;
+    await tick();
+    if (!dimensionInput || !dimensionPanel || dimensionTarget !== target) return;
+
+    dimensionInput.focus();
+    if (firstKey === undefined) {
+      const end = dimensionInput.value.length;
+      dimensionInput.setSelectionRange(end, end);
+      return;
+    }
+
+    dimensionDraft = firstKey;
+    dimensionError = '';
+    await tick();
+    dimensionInput?.setSelectionRange(firstKey.length, firstKey.length);
+  }
+
+  function commitDimensionEdit() {
+    if (!dimensionTarget || !dimensionPanel || dimensionDraft === dimensionSource) return;
+    dimensionError =
+      applyGeometry(dimensionTarget.id, {
+        kind: 'dimension-source',
+        key: dimensionTarget.key,
+        text: dimensionDraft,
+      }) ?? '';
+    if (!dimensionError) dimensionDraft = dimensionSource;
+  }
+
+  function cancelDimensionEdit() {
+    dimensionDraft = dimensionSource;
+    dimensionError = '';
+    dimensionTarget?.trigger.focus();
+  }
+
+  function openGeometryFormula(
+    id: string,
+    output: string,
+    side: FormulaSide,
+    trigger: HTMLButtonElement,
+  ) {
+    if (formulaTarget?.id === id && formulaTarget.output === output && formulaTarget.side === side) {
+      closeGeometryFormula();
+      return;
+    }
+
+    if (selection.length !== 1 || selection[0] !== id) setFocus([id]);
+    leftOpen = true;
+    dimensionTarget = undefined;
+    formulaTarget = { id, output, side, trigger };
+    void tick().then(() => {
+      if (formulaTarget?.trigger === trigger)
+        formulaSidebar?.querySelector<HTMLButtonElement>('button')?.focus();
+    });
+  }
+
+  function closeGeometryFormula() {
+    const trigger = formulaTarget?.trigger;
+    formulaTarget = undefined;
+    trigger?.focus();
+  }
+
+  function applyGeometryFormula(
+    id: string,
+    output: string,
+    side: FormulaSide,
+    action: GeometryFormulaAction,
+  ): string | undefined {
+    const item = expressionItems.find((entry) => entry.id === id);
+    const geometry = visuals.find((entry) => entry.item.id === id)?.geometry;
+    if (!item?.derivation || !geometry) return 'Geometry is unavailable.';
+    const view = selections[id];
+    try {
+      commitDomainStep(
+        item,
+        recordGeometryFormula(
+          item,
+          geometry,
+          view?.step ?? item.derivation.head,
+          output,
+          side,
+          action,
+          newId(),
+          view?.branch,
+        ),
+      );
+    } catch (error) {
+      return error instanceof Error ? error.message : 'The transformation could not be verified.';
+    }
+    return undefined;
+  }
+
+  function inspectGeometry(id: string) {
+    setFocus([id]);
+    rightOpen = true;
+  }
+
+  function updateGeometryView(id: string, settings: GeometryPresentation) {
+    commit(
+      {
+        ...project,
+        items: project.items.map((item) =>
+          item.id === id && item.kind === 'expression' ? { ...item, geometryView: settings } : item,
+        ),
+      },
+      { preservePlayback: true },
+    );
+  }
+
+  function convertExpressionUnit(written: string) {
+    const item = selectedMath;
+    const unit = findUnit(written);
+    if (!item?.derivation || !unit) return;
+    const view = selections[item.id];
+    try {
+      commitDomainStep(
+        item,
+        recordMeasurementConversion(
+          item,
+          view?.step ?? item.derivation.head,
+          newId(),
+          unit.id,
+          view?.branch,
+        ),
+      );
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Cannot convert the measurement.', 'error');
+    }
+  }
+
+  function openGeometryCalculation(id: string, key: string, target?: { text: string; unit: UnitId }) {
+    const geometry = visuals.find((visual) => visual.item.id === id)?.geometry;
+    const output = geometry?.outputs.find((entry) => entry.definition.key === key);
+    if (!geometry || !output) return;
+    try {
+      const item = geometryCalculation(geometry, output, newId(), placement(), target);
+      commit({ ...project, items: [...project.items, item] });
+      setFocus([item.id]);
+      rightOpen = true;
+      centerRequest = { x: item.position.x + 152, y: item.position.y + 75, request: Date.now() };
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Cannot construct this calculation.', 'error');
+    }
+  }
+
   function addSpatial(tool: (typeof spatialTools)[number]) {
     const position = placement();
-    let expression = tool.sample || tool.kind === 'plane' ? selectedMath : undefined;
+    let expression =
+      (tool.sample || tool.kind === 'plane') && !selectedVisual?.geometry ? selectedMath : undefined;
     const id = newId();
     const added: WorkspaceItem[] = [];
     const parameters: Record<string, number> = tool.kind === 'rectangle' ? { b: 8, h: 6 } : {};
@@ -1212,6 +1517,8 @@
   }
 
   function openProject(next: Project) {
+    dimensionTarget = undefined;
+    formulaTarget = undefined;
     views = next.views ?? {};
     invalidDrafts = new Map<string, string>();
     commit(next, { goToEnd: true });
@@ -1249,7 +1556,7 @@
 
   async function editExpression(id: string, firstKey?: string) {
     const item = project.items.find((candidate) => candidate.id === id);
-    if (item?.kind !== 'expression') return;
+    if (item?.kind !== 'expression' || item.derivation?.steps[0]?.geometry) return;
 
     if (selection.length !== 1 || selection[0] !== id) setFocus([id]);
     rightOpen = true;
@@ -1269,30 +1576,25 @@
     sourceInput?.setSelectionRange(firstKey.length, firstKey.length);
   }
 
-  function expressionKeydown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
-    if (event.isComposing) return;
-
-    if (event.key === 'Enter' && (!event.shiftKey || event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      applyDraft();
-    } else if (event.key === 'Escape' && selectedMath) {
-      clearInvalidDraft(selectedMath.id);
-      draft = selectedExpressions?.map((line) => format(line)).join('\n') ?? sourceText(selectedMath);
-      dirty = false;
-      event.currentTarget.blur();
-    } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
-      const character = keypadCharacter(event.code);
-      if (character !== undefined && character !== event.key) {
-        event.preventDefault();
-        const editor = event.currentTarget;
-        editor.setRangeText(character, editor.selectionStart, editor.selectionEnd, 'end');
-        draft = editor.value;
-        dirty = true;
-      }
-    }
+  function cancelExpressionEdit() {
+    if (!selectedMath) return;
+    clearInvalidDraft(selectedMath.id);
+    draft = selectedExpressions?.map((line) => format(line)).join('\n') ?? sourceText(selectedMath);
+    dirty = false;
+    sourceInput?.blur();
   }
 
   function shortcut(event: KeyboardEvent) {
+    if (
+      event.key === 'Escape' &&
+      !event.defaultPrevented &&
+      event.target instanceof Node &&
+      formulaSidebar?.contains(event.target)
+    ) {
+      event.preventDefault();
+      closeGeometryFormula();
+      return;
+    }
     const modified = event.metaKey || event.ctrlKey;
     if (modified && event.key.toLowerCase() === 's') {
       event.preventDefault();
@@ -1317,9 +1619,18 @@
     if (!modified && !event.altKey && selection.length === 1 && selectedMath) {
       const character = expressionCharacter(event.key, event.code);
       if (event.key === 'F2' || character !== undefined) {
-        event.preventDefault();
-        void editExpression(selectedMath.id, character);
-        return;
+        if (selectedVisual?.geometry) {
+          const owner = target?.closest('.svelte-flow__node')?.getAttribute('data-id');
+          if (dimensionPanel && owner === dimensionTarget?.id) {
+            event.preventDefault();
+            void focusDimensionEditor(character);
+            return;
+          }
+        } else {
+          event.preventDefault();
+          void editExpression(selectedMath.id, character);
+          return;
+        }
       }
     }
 
@@ -1537,37 +1848,87 @@
             onclick={() => (leftOpen = false)}
           />
         </div>
-        <div class="library-section tools-section">
-          <p class="section-label">CREATE</p>
-          <button type="button" class="library-tool add-expression" onclick={addExpression}>
-            <FunctionSquare size={17} /> <span>Expression</span><Plus size={14} class="trailing-icon" />
-          </button>
-          {#each spatialTools.slice(0, 2) as tool (tool.kind)}
-            <button type="button" class="library-tool" onclick={() => addSpatial(tool)}>
-              <tool.icon size={17} /> <span>{tool.name}</span><Plus size={14} class="trailing-icon" />
+        {#if formulaPanel}
+          {@const panel = formulaPanel}
+          {@const { id, output: key, side } = panel.target}
+          {@const unit = panel.output.measurement?.unit}
+          <div class="library-section library-formula" bind:this={formulaSidebar}>
+            {#key id + ':' + key + ':' + side}
+              <GeometryFormula
+                geometry={panel.geometry}
+                output={panel.output}
+                {side}
+                onAction={(action: GeometryFormulaAction) => applyGeometryFormula(id, key, side, action)}
+                onCalculation={(text?: string) =>
+                  openGeometryCalculation(
+                    id,
+                    key,
+                    text !== undefined && unit ? { text, unit } : undefined,
+                  )}
+                onClose={closeGeometryFormula}
+              />
+            {/key}
+          </div>
+        {:else}
+          <div class="library-section tools-section">
+            <p class="section-label">CREATE</p>
+            <button type="button" class="library-tool add-expression" onclick={addExpression}>
+              <FunctionSquare size={17} /> <span>Expression</span><Plus
+                size={14}
+                class="trailing-icon"
+              />
             </button>
-          {/each}
-          <button
-            type="button"
-            class="library-tool more-tools"
-            aria-expanded={showShapes}
-            onclick={() => (showShapes = !showShapes)}
-          >
-            <Grid2X2 size={17} /> <span>More objects</span><ChevronDown
-              size={14}
-              class={showShapes ? 'rotated' : ''}
-            />
-          </button>
-          {#if showShapes}
-            <div class="spatial-menu">
-              {#each spatialTools.slice(2) as tool (tool.kind)}
-                <button type="button" class="library-tool" onclick={() => addSpatial(tool)}
-                  ><tool.icon size={16} /> <span>{tool.name}</span></button
-                >
-              {/each}
-            </div>
-          {/if}
-        </div>
+            <button
+              type="button"
+              class="library-tool"
+              aria-expanded={showGeometry}
+              onclick={() => (showGeometry = !showGeometry)}
+            >
+              <Square size={17} /> <span>Geometry</span><ChevronDown
+                size={14}
+                class={showGeometry ? 'rotated' : ''}
+              />
+            </button>
+            {#if showGeometry}
+              <div class="spatial-menu" aria-label="Geometry shapes">
+                {#each [...shapes.values()] as shape (shape.id)}
+                  <button
+                    type="button"
+                    class="library-tool"
+                    aria-label={'Create ' + shape.name}
+                    onclick={() => addGeometry(shape.id)}
+                    ><GeometryIcon shape={shape.id} size={16} /><span>{shape.name}</span></button
+                  >
+                {/each}
+              </div>
+            {/if}
+            {#each spatialTools.slice(0, 2) as tool (tool.kind)}
+              <button type="button" class="library-tool" onclick={() => addSpatial(tool)}>
+                <tool.icon size={17} /> <span>{tool.name}</span><Plus size={14} class="trailing-icon" />
+              </button>
+            {/each}
+            <button
+              type="button"
+              class="library-tool more-tools"
+              aria-expanded={showShapes}
+              onclick={() => (showShapes = !showShapes)}
+            >
+              <Grid2X2 size={17} /> <span>More objects</span><ChevronDown
+                size={14}
+                class={showShapes ? 'rotated' : ''}
+              />
+            </button>
+            {#if showShapes}
+              <div class="spatial-menu">
+                {#each spatialTools.slice(2) as tool (tool.kind)}
+                  <button type="button" class="library-tool" onclick={() => addSpatial(tool)}
+                    ><tool.icon size={16} /> <span>{tool.name}</span></button
+                  >
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/if}
         <div class="library-section objects-section">
           <div class="section-heading">
             <p class="section-label">OBJECTS</p>
@@ -1575,6 +1936,7 @@
           </div>
           {#each project.items as item (item.id)}
             {@const Icon = itemIcon(item)}
+            {@const shape = item.kind === 'expression' && item.derivation?.steps[0]?.geometry?.shape}
             <button
               type="button"
               class="object-row"
@@ -1582,7 +1944,8 @@
               aria-pressed={selection.includes(item.id)}
               onclick={(event) => choose(item, event.shiftKey || event.metaKey || event.ctrlKey)}
             >
-              <Icon size={17} strokeWidth={1.75} /> <span>{item.name}</span>
+              {#if shape}<GeometryIcon {shape} />{:else}<Icon size={17} strokeWidth={1.75} />{/if}
+              <span>{item.name}</span>
               {#if item.kind === 'spatial' && item.spec.expressionId}<Link2
                   size={13}
                   class="trailing-icon"
@@ -1645,6 +2008,7 @@
             {visuals}
             links={project.links}
             focused={selection}
+            dimensionSelection={dimensionPanel ? dimensionTarget : undefined}
             {symbol}
             {dark}
             {fitRequest}
@@ -1652,6 +2016,10 @@
             {playbackFocus}
             {presenting}
             onEdit={editExpression}
+            onGeometryEdit={applyGeometry}
+            onOpenGeometryFormula={openGeometryFormula}
+            onGeometryInspect={inspectGeometry}
+            onSelectGeometryDimension={selectGeometryDimension}
             onFocus={setFocus}
             onSymbol={focusSymbol}
             onMove={moveNodes}
@@ -1707,7 +2075,13 @@
             {:else if selected}
               {@const Icon = itemIcon(selected)}
               <div class="inspector-object">
-                <span class="inspector-object-icon"><Icon size={20} strokeWidth={1.65} /></span>
+                <span class="inspector-object-icon">
+                  {#if selectedVisual?.geometry}<GeometryIcon
+                      shape={selectedVisual.geometry.state.shape}
+                      size={22}
+                    />
+                  {:else}<Icon size={20} strokeWidth={1.65} />{/if}
+                </span>
                 <div>
                   <input
                     class="item-name"
@@ -1716,28 +2090,85 @@
                     onchange={(event) => renameItem(event.currentTarget.value)}
                   />
                   <div class="object-type">
-                    {selected.kind === 'expression'
-                      ? 'Mathematical expression'
-                      : 'Spatial representation'}
+                    {selectedVisual?.geometry
+                      ? 'Geometry · ' + selectedVisual.geometry.definition.dimension + 'D'
+                      : selected.kind === 'expression'
+                        ? 'Mathematical expression'
+                        : 'Spatial representation'}
                   </div>
                 </div>
               </div>
-              {#if selected.kind === 'expression'}
+              {#if selectedVisual?.geometry && selected.kind === 'expression'}
+                {#if dimensionPanel}
+                  <div class="inspector-section source-section">
+                    <label class="field-title" for="dimension-source">{dimensionPanel.field.label}</label
+                    >
+                    <div class="expression-editor">
+                      <Code2 size={15} />
+                      <ExpressionSource
+                        id="dimension-source"
+                        bind:element={dimensionInput}
+                        bind:value={dimensionDraft}
+                        invalid={!!dimensionError}
+                        onInput={() => (dimensionError = '')}
+                        onCommit={commitDimensionEdit}
+                        onCancel={cancelDimensionEdit}
+                      />
+                    </div>
+                    {#if dimensionError}
+                      <p class="input-hint dimension-source-error" role="alert">{dimensionError}</p>
+                    {:else}
+                      <p class="input-hint">Enter applies edits. Escape cancels.</p>
+                    {/if}
+                    {#if dimensionDraft !== dimensionSource}
+                      <button
+                        type="button"
+                        class="secondary-button edit-button"
+                        onclick={commitDimensionEdit}>Apply dimension</button
+                      >
+                    {/if}
+                  </div>
+                {/if}
+                {#key selected.id}
+                  <GeometryInspector
+                    geometry={selectedVisual.geometry}
+                    settings={selected.geometryView}
+                    playing={!!selectedVisual.timeline}
+                    onEdit={(edit: GeometryEdit) => applyGeometry(selected.id, edit)}
+                    onSettings={(settings: GeometryPresentation) =>
+                      updateGeometryView(selected.id, settings)}
+                  />
+                {/key}
+              {:else if selected.kind === 'expression'}
+                {#if selectedStep?.unit && selectedStep.unit !== '1'}
+                  <div class="inspector-section">
+                    <label class="field-title" for="expression-unit">Measurement unit</label>
+                    <select
+                      id="expression-unit"
+                      value={selectedStep.unit}
+                      onchange={(event) => convertExpressionUnit(event.currentTarget.value)}
+                    >
+                      {#each units.filter((unit) => unit.dimension === findUnit(selectedStep?.unit ?? '1')?.dimension) as unit (unit.id)}
+                        <option value={unit.id}>{unit.label}</option>
+                      {/each}
+                    </select>
+                  </div>
+                {/if}
                 <div class="inspector-section source-section">
                   <label class="field-title" for="expression-source"
                     >{previewing && time < duration ? 'Final expression' : 'Expression'}</label
                   >
                   <div class="expression-editor">
                     <Code2 size={15} />
-                    <textarea
+                    <ExpressionSource
                       id="expression-source"
-                      rows="2"
-                      spellcheck="false"
-                      bind:this={sourceInput}
+                      rows={2}
+                      bind:element={sourceInput}
                       bind:value={draft}
-                      oninput={() => (dirty = true)}
-                      onkeydown={expressionKeydown}
-                    ></textarea>
+                      onInput={() => (dirty = true)}
+                      onCommit={applyDraft}
+                      onCancel={cancelExpressionEdit}
+                    />
                   </div>
                   <p class="input-hint">Enter applies edits. Shift+Enter adds a line.</p>
                   {#if dirty}<button

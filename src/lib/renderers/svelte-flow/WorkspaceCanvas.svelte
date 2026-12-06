@@ -4,7 +4,12 @@
   import type { Point } from '../../engine/scene/model';
   import type { PlaybackFocus } from '../../workspace/timeline';
   import { branchColor, branchOutput, mainBranch, solutionBranches } from '../../workspace/derivations';
-  import { inputHandle, vacantInput, componentPrefix } from '../../workspace/signals';
+  import {
+    inputHandle,
+    vacantInput,
+    componentPrefix,
+    geometryPortAvailable,
+  } from '../../workspace/signals';
   import type { Link, VisualItem } from '../../workspace/project';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
   import MathNode from './MathNode.svelte';
@@ -15,6 +20,7 @@
     visuals,
     links,
     focused,
+    dimensionSelection,
     symbol,
     dark,
     fitRequest,
@@ -22,6 +28,10 @@
     playbackFocus,
     presenting,
     onEdit,
+    onGeometryEdit,
+    onOpenGeometryFormula,
+    onGeometryInspect,
+    onSelectGeometryDimension,
     onFocus,
     onSymbol,
     onMove,
@@ -41,12 +51,17 @@
     visuals: VisualItem[];
     links: Link[];
     focused: string[];
+    dimensionSelection?: { id: string; key: string } | undefined;
     symbol?: string | undefined;
     dark: boolean;
     fitRequest: number;
     centerRequest?: { x: number; y: number; request: number; preserveZoom?: boolean } | undefined;
     playbackFocus?: PlaybackFocus | undefined;
     presenting: string[];
+    onGeometryEdit: MathInteraction['geometryEdit'];
+    onOpenGeometryFormula: MathInteraction['openGeometryFormula'];
+    onGeometryInspect: MathInteraction['geometryInspect'];
+    onSelectGeometryDimension: MathInteraction['selectGeometryDimension'];
     onEdit: (id: string) => void;
     onFocus: (ids: string[]) => void;
     onSymbol: (id: string, symbol: string) => void;
@@ -79,6 +94,10 @@
     rename: (...args) => onRenameBranch(...args),
     pin: (...args) => onPinState(...args),
     toggleStructure: (...args) => onToggleStructure(...args),
+    geometryEdit: (...args) => onGeometryEdit(...args),
+    openGeometryFormula: (...args) => onOpenGeometryFormula(...args),
+    geometryInspect: (...args) => onGeometryInspect(...args),
+    selectGeometryDimension: (...args) => onSelectGeometryDimension(...args),
     resize: (...args) => onResizeMath(...args),
   });
   const nodeTypes = { math: MathNode };
@@ -106,6 +125,8 @@
           focused: selected,
           presenting: presenting.includes(item.id),
           symbol: selected ? symbol : undefined,
+          dimensionKey:
+            selected && dimensionSelection?.id === item.id ? dimensionSelection.key : undefined,
           bindingName:
             item.kind === 'spatial' && item.spec.expressionId
               ? names.get(item.spec.expressionId)
@@ -191,7 +212,12 @@
   multiSelectionKey={['Shift', 'Meta', 'Control']}
   zoomOnDoubleClick={false}
   onnodeclick={({ node, event }) => {
-    if (event instanceof MouseEvent && event.detail === 2 && node.data.item.kind === 'expression')
+    if (
+      event instanceof MouseEvent &&
+      event.detail === 2 &&
+      node.data.item.kind === 'expression' &&
+      !node.data.geometry
+    )
       onEdit(node.id);
   }}
   onselectionchange={({ nodes: selection }) => focusNodes(selection)}
@@ -203,7 +229,12 @@
     if (connection.source === connection.target) return false;
     const target = visuals.find((visual) => visual.item.id === connection.target)?.item;
     if (!target) return false;
-    if (target.kind === 'expression') return connection.targetHandle === vacantInput(target);
+    if (target.kind === 'expression') {
+      return (
+        connection.targetHandle === vacantInput(target) ||
+        (!!connection.targetHandle && geometryPortAvailable(target, connection.targetHandle, links))
+      );
+    }
     return target.spec.kind === 'blocks' || !connection.sourceHandle?.startsWith(componentPrefix);
   }}
   onconnect={onConnect}

@@ -28,6 +28,13 @@ export class Rational {
     return new Rational(this.n * other.d + other.n * this.d, this.d * other.d);
   }
 
+  compare(other: Rational): -1 | 0 | 1 {
+    const difference = this.n * other.d - other.n * this.d;
+    if (difference < 0n) return -1;
+    if (difference > 0n) return 1;
+    return 0;
+  }
+
   negate(): Rational {
     return new Rational(-this.n, this.d);
   }

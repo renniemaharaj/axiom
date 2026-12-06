@@ -1,6 +1,11 @@
 import { reserveExpressionIdentities, walk, type Expr } from '../engine/mathematics/expression';
 import { branchOutput, mainBranch, pinOutput, solutionBranches } from '../workspace/derivations';
-import { isStructuralOutput, vacantInput } from '../workspace/signals';
+import {
+  geometryPortAvailable,
+  isGeometryOutput,
+  isStructuralOutput,
+  vacantInput,
+} from '../workspace/signals';
 import { manualQuantity } from '../engine/mathematics/evaluation';
 import type { Link, Project } from '../workspace/project';
 import type { Derivation } from '../workspace/derivations';
@@ -16,9 +21,11 @@ function validDerivation(value: Derivation, expressions: Expr[]): boolean {
   const seen = new Map<string, Expr[]>();
   const parents = new Map<string, string>();
 
+  const originalShape = value.steps[0]?.geometry?.shape;
   for (const step of value.steps) {
     if (
       seen.has(step.id) ||
+      step.geometry?.shape !== originalShape ||
       !validSnapshot(step.expressions) ||
       step.conditions.length !== step.expressions.length
     )
@@ -220,6 +227,12 @@ export function deserialize(text: string): Project {
       if (targetHandles.has(key) || link.targetHandle === vacantInput(target)) {
         throw new Error('The workspace contains duplicate input connectors.');
       }
+      if (
+        link.targetHandle.startsWith('input:geometry:') &&
+        (target.kind !== 'expression' || !geometryPortAvailable(target, link.targetHandle, []))
+      ) {
+        throw new Error('The workspace contains an invalid geometry input connection.');
+      }
       targetHandles.add(key);
     }
 
@@ -232,6 +245,7 @@ export function deserialize(text: string): Project {
       item?.kind !== 'expression' ||
       (link.sourceHandle !== branchOutput(mainBranch) &&
         !isStructuralOutput(link.sourceHandle) &&
+        !isGeometryOutput(item, link.sourceHandle) &&
         !branches.some((branch) => branchOutput(branch.id) === link.sourceHandle) &&
         !pins.some((pin) => pinOutput(pin.id) === link.sourceHandle))
     ) {

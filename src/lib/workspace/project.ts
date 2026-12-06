@@ -1,3 +1,5 @@
+import type { GeometryPresentation } from '../engine/geometry/presentation';
+import type { GeometryProjection } from '../engine/geometry/geometry';
 import { required } from '../invariant';
 import { layoutNotation } from '../engine/layout/notation';
 import { format, parse, walk, type Expr } from '../engine/mathematics/expression';
@@ -39,6 +41,7 @@ import {
 } from '../engine/mathematics/evaluation';
 import {
   componentPrefix,
+  geometryOutputPrefix,
   inputHandle,
   isStructuralOutput,
   workspaceSignals,
@@ -65,6 +68,7 @@ export interface ExpressionItem extends Item {
   structureExpanded?: boolean | undefined;
   derivation?: Derivation | undefined;
   pendingEntry?: boolean | undefined;
+  geometryView?: GeometryPresentation | undefined;
 }
 
 export interface SpatialItem extends Item {
@@ -126,6 +130,8 @@ export function arithmeticConnectionLabel(connection: ArithmeticConnection): str
 export interface VisualItem {
   item: WorkspaceItem;
   scene: Scene;
+  geometry?: GeometryProjection;
+  geometryLinks?: string[];
   signal?: import('./signals').ExpressionSignal;
   inputs?: import('./signals').InputPort[];
   components?: import('./signals').ComponentPort[];
@@ -401,7 +407,9 @@ export function workspaceScene(
   const items = new Map(project.items.map((item) => [item.id, item]));
 
   function followsView(handle?: string, followView?: boolean) {
-    return followView || !handle || isStructuralOutput(handle);
+    return (
+      followView || !handle || isStructuralOutput(handle) || handle.startsWith(geometryOutputPrefix)
+    );
   }
 
   function sourceFrame(item: ExpressionItem, handle?: string, followView?: boolean) {
@@ -483,6 +491,23 @@ export function workspaceScene(
           ? bound.derivation?.steps.find((step) => step.id === bound.derivation?.head)?.changes.at(-1)
               ?.change.verdict
           : undefined;
+
+    if (item.kind === 'expression' && sourceState(item).geometry) {
+      const geometry = signals.geometry(item);
+      if (geometry) {
+        return {
+          item,
+          geometry: geometry.projection,
+          geometryLinks: project.links.flatMap((link) =>
+            link.source === item.id && link.sourceHandle?.startsWith(geometryOutputPrefix)
+              ? [link.sourceHandle]
+              : [],
+          ),
+          inputs: geometry.inputs,
+          scene: { width: 280, height: 190, elements: [] },
+        };
+      }
+    }
 
     const signal = item.kind === 'expression' ? signals.expression(item) : undefined;
     const metadata =
