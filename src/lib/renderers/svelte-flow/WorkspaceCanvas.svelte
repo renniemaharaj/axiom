@@ -46,6 +46,7 @@
     onPinState,
     explanations,
     onResizeMath,
+    onResizeGeometry,
     onToggleStructure,
   }: {
     visuals: VisualItem[];
@@ -78,6 +79,7 @@
     explanations: boolean;
     onToggleStructure: MathInteraction['toggleStructure'];
     onResizeMath: MathInteraction['resize'];
+    onResizeGeometry: MathInteraction['resizeGeometry'];
   } = $props();
 
   let nodes = $state.raw<MathFlowNode[]>([]);
@@ -99,6 +101,7 @@
     geometryInspect: (...args) => onGeometryInspect(...args),
     selectGeometryDimension: (...args) => onSelectGeometryDimension(...args),
     resize: (...args) => onResizeMath(...args),
+    resizeGeometry: (...args) => onResizeGeometry(...args),
   });
   const nodeTypes = { math: MathNode };
 
@@ -110,7 +113,6 @@
       const current = previous.get(item.id);
       const selected = focused.includes(item.id);
 
-      const dimensions = item.dimensions;
       const node: MathFlowNode = {
         ...current,
         id: item.id,
@@ -133,13 +135,6 @@
               : undefined,
         },
       };
-      if (dimensions) {
-        node.width = dimensions.width;
-        node.height = dimensions.height;
-      } else {
-        delete node.width;
-        delete node.height;
-      }
       return node;
     });
   });

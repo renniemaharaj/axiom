@@ -1,0 +1,295 @@
+.geometry-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 7px 12px 11px;
+  min-width: 0;
+  color: var(--ink);
+  container-type: inline-size;
+
+  flex: 1;
+  min-height: 100%;
+
+  .diagram {
+    position: relative;
+    flex: 1 0 154px;
+    min-height: 154px;
+    isolation: isolate;
+  }
+
+  .diagram > svg {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .formula-overlay,
+  .label-anchor {
+    position: absolute;
+    transform: translate(-50%, -50%);
+  }
+
+  .formula-overlay {
+    display: grid;
+    justify-items: center;
+    width: max-content;
+    max-width: min(55%, var(--formula-width, 100%));
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    padding: 4px;
+    border-radius: 5px;
+    cursor: pointer;
+    z-index: 1;
+  }
+
+  .formula-overlay:hover,
+  .formula-overlay:focus-visible {
+    background: color-mix(in srgb, var(--panel) 70%, transparent);
+  }
+
+  .label-anchor {
+    z-index: 3;
+  }
+
+  .derived-label {
+    padding: 1px 5px;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .dimension-port {
+    position: absolute;
+    left: 0;
+    transform: translateY(-50%);
+    padding-left: 6px;
+    color: var(--muted);
+    z-index: 4;
+  }
+
+  .dimension-port .geometry-input,
+  .output-symbol .geometry-output {
+    width: 11px;
+    height: 11px;
+    background: var(--panel);
+    border: 2px solid var(--accent);
+  }
+
+  .dimension-port .geometry-input {
+    left: -8px;
+  }
+
+  .dimension-port[data-state='active'] .geometry-input,
+  .output-symbol .geometry-output.connected {
+    background: var(--accent);
+  }
+
+  .dimension-port[data-state='unresolved'] .geometry-input {
+    border-color: var(--warning);
+  }
+
+  .schematic {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    color: var(--muted);
+    font-size: 9px;
+  }
+
+  .diagram-tools {
+    position: absolute;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    gap: 3px;
+    left: 1px;
+  }
+
+  .diagram-tools button {
+    display: grid;
+    place-items: center;
+    min-width: 22px;
+    min-height: 22px;
+    padding: 2px;
+    color: var(--muted);
+    border: 0;
+    background: transparent;
+    border-radius: 5px;
+  }
+
+  .diagram-tools button:hover,
+  .diagram-tools button[aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--surface);
+  }
+
+  .dimension-dock,
+  .cross-section {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .cross-section input {
+    width: 55%;
+  }
+
+  .derivation {
+    display: grid;
+    justify-items: start;
+    gap: 3px;
+    overflow: auto;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .derivation p {
+    margin: 0;
+  }
+
+  .measurements {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+
+  .measurements.paired {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .measure-output {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 33px;
+    padding: 3px 5px 3px 7px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  }
+
+  .reading,
+  .result-value {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+    font-size: 11px;
+  }
+
+  .reading {
+    flex: 1;
+  }
+
+  .math-expression {
+    display: flex;
+    align-items: center;
+    padding: 1px 3px;
+    max-width: 100%;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .math-expression:hover,
+  .math-expression:focus-visible {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .math-expression svg {
+    max-width: 100%;
+  }
+
+  .result {
+    border-inline-start: 1px solid var(--border-strong);
+    padding-inline-start: 6px;
+  }
+
+  .result-value {
+    flex-wrap: nowrap;
+  }
+
+  .feedback {
+    color: var(--muted);
+  }
+
+  [data-state='invalid'] .feedback {
+    color: var(--scene-negative);
+  }
+
+  .output-symbol {
+    position: relative;
+    flex: 0 0 28px;
+    padding-right: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: end;
+    color: var(--accent);
+  }
+
+  .output-symbol.left {
+    order: -1;
+    padding-right: 0;
+    padding-left: 10px;
+    justify-content: start;
+  }
+
+  .output-symbol:not(.left) .geometry-output {
+    right: -9px;
+  }
+
+  .output-symbol.left .geometry-output {
+    left: -11px;
+  }
+
+  .dimension-output {
+    font-size: 11px;
+  }
+
+  @container (max-width: 238px) {
+    .result {
+      border-inline-start: 0;
+      padding-inline-start: 3px;
+    }
+  }
+}
+.math-card.geometry:not(.sized) .diagram {
+  flex-basis: 212px;
+}
+
+.geometry-outline {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.geometry-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+  touch-action: none;
+}
+
+.geometry-edge-highlight {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.geometry-outline:has(.geometry-edge-hit:is(:hover, [data-resizing])) .geometry-edge-highlight {
+  opacity: 1;
+}

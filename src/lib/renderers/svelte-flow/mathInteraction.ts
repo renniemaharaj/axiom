@@ -1,3 +1,4 @@
+import type { Point } from '../../engine/scene/model';
 import type { FormulaSide } from '../../workspace/geometry-formula';
 import type { GeometryEdit } from '../../engine/geometry/state';
 import type { RuleRequest } from '../../engine/transformations/registry';
@@ -23,7 +24,8 @@ export interface MathInteraction {
   ) => void;
   selectGeometryDimension: (id: string, key: string, trigger: HTMLButtonElement, edit: boolean) => void;
   geometryInspect: (id: string) => void;
-  resize: (id: string, width: number, height: number) => void;
+  resize: (id: string, width: number, height: number, position: Point) => void;
+  resizeGeometry: (id: string, scale: number) => void;
 }
 
 export const mathInteraction = Symbol('mathInteraction');

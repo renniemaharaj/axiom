@@ -82,7 +82,7 @@
 <style>
   .signal-rail {
     position: absolute;
-    z-index: 2;
+    z-index: 4;
     top: 46px;
     bottom: 29px;
     pointer-events: none;

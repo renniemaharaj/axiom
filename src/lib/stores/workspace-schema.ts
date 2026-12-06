@@ -1,3 +1,4 @@
+import { maximumVisualScale, minimumVisualScale } from '../engine/geometry/visual-scale';
 import * as z from 'zod/mini';
 import { operator, type Expr } from '../engine/mathematics/expression';
 import { shapeIds, shapes } from '../engine/geometry/definitions';
@@ -138,6 +139,9 @@ const expressionItem = z.extend(item, {
   manualBindings: z.optional(z.record(z.string().check(z.regex(symbolPattern)), text)),
   structureExpanded: z.optional(z.boolean()),
   pendingEntry: z.optional(z.boolean()),
+  geometryScale: z.optional(
+    z.number().check(z.minimum(minimumVisualScale), z.maximum(maximumVisualScale)),
+  ),
   geometryView: z.optional(
     z.object({
       outputs: z.optional(names),

@@ -1,9 +1,9 @@
-import { editGeometry } from './state';
 import type { Point, Primitive, Scene, Tone } from '../scene/model';
 import { evaluateValue } from '../mathematics/evaluation';
 import { parse, type Expr } from '../mathematics/expression';
 import { geometryVisible, type GeometryPresentation } from './presentation';
-import { projectGeometry, type GeometryProjection, type GeometryReading } from './geometry';
+import type { GeometryProjection, GeometryReading } from './geometry';
+import { fitOutline, outlineSpan, type DiagramViewport, type OutlineScale } from './visual-scale';
 
 export type GeometryMode = 'shape' | 'area' | 'perimeter' | 'volume' | 'surface';
 
@@ -18,7 +18,7 @@ interface ShapeDrawing {
   edges: Edge[];
   guides: Edge[];
   schematic: boolean;
-  rightAngle?: Edge[];
+  rightAngle?: { anchor: Point; size: number } | undefined;
   parallel?: Edge[] | undefined;
   equal?: Edge[] | undefined;
   grid?: Edge[];
@@ -198,13 +198,7 @@ function planar(geometry: GeometryProjection, mode: GeometryMode, showGrid: bool
   const xs = vertices.map((vertex) => vertex.x);
   const ys = vertices.map((vertex) => vertex.y);
   const size = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.08;
-  const rightAngle =
-    marker && size > 0
-      ? [
-          edge(point(marker.x + size, marker.y), point(marker.x + size, marker.y + size)),
-          edge(point(marker.x + size, marker.y + size), point(marker.x, marker.y + size)),
-        ]
-      : [];
+  const rightAngle = marker && size > 0 ? { anchor: marker, size } : undefined;
   const squares =
     showGrid && !schematic && !overlay
       ? grid(vertices, Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys))
@@ -414,6 +408,19 @@ function compositeDrawing(geometry: GeometryProjection, mode: GeometryMode): Sha
   return { faces, edges, guides, schematic };
 }
 
+function formulaClearance(face: Point[], anchor: Point): number {
+  let halfWidth = 98;
+  const outline = perimeter(face);
+  for (const y of [anchor.y - 14, anchor.y, anchor.y + 14]) {
+    for (const { from, to } of outline) {
+      if (from.y > y === to.y > y) continue;
+      const x = from.x + ((y - from.y) / (to.y - from.y)) * (to.x - from.x);
+      halfWidth = Math.min(halfWidth, Math.abs(x - anchor.x));
+    }
+  }
+  return Math.max(62, 2 * (halfWidth - 7));
+}
+
 export interface GeometryDiagram {
   scene: Scene;
   edgeCount: number;
@@ -422,6 +429,9 @@ export interface GeometryDiagram {
   schematic: boolean;
   labels: { id: string; key: string; x: number; y: number }[];
   formulaAnchor?: Point | undefined;
+  formulaWidth?: number | undefined;
+  outline?: OutlineScale;
+  resizeEdges?: { id: string; path: string }[];
 }
 
 export function geometryDiagram(
@@ -430,7 +440,7 @@ export function geometryDiagram(
   traversal = -1,
   section?: number,
   settings?: GeometryPresentation,
-  availableWidth = 320,
+  viewport?: DiagramViewport,
 ): GeometryDiagram {
   const visible = (key: Parameters<typeof geometryVisible>[1]) =>
     !settings || geometryVisible(settings, key);
@@ -446,13 +456,12 @@ export function geometryDiagram(
     ...(drawing.overlay ?? []),
     ...drawing.guides.map(({ from, to }) => [from, to]),
   ].flat();
-  const width = 320;
-  const height = settings ? 222 : 192;
+  const width = viewport?.width ?? 320;
+  const height = viewport?.height ?? (settings ? 222 : 192);
   const elements: Primitive[] = [];
   const labels: GeometryDiagram['labels'] = [];
-  const labelScale = width / Math.max(140, availableWidth);
-  const labelGap = Math.min(88, Math.max(62, 82 * labelScale));
-  const labelHeight = Math.max(24, 28 * labelScale);
+  const labelGap = 66;
+  const labelHeight = 24;
   const scene = { width, height, elements };
   if (!all.length || all.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) {
     return { scene, schematic: true, labels, edgeCount: 0 };
@@ -476,21 +485,18 @@ export function geometryDiagram(
   const top = Math.max(...ys);
   const span = Math.max(right - left, top - bottom);
   if (!Number.isFinite(span) || span <= 0) return { scene, schematic: true, labels, edgeCount: 0 };
-  const horizontalPadding = settings ? 90 : 76;
-  const scale = Math.min(
-    width - horizontalPadding,
-    ((height - 64) * span) / Math.max(top - bottom, span / 4),
-  );
+  const normalizedSpan = point((right - left) / span, (top - bottom) / span);
+  const fitTranslation = (offset: number) => (offset / span / (1 + Math.abs(offset / span))) * 24 || 0;
+  const center = point(width / 2 + fitTranslation(pose.x), height / 2 - fitTranslation(pose.y));
+  const outline = viewport && fitOutline(viewport, normalizedSpan, center);
+  const scale = outline
+    ? outlineSpan(outline.scale)
+    : Math.min(width - (settings ? 90 : 76), (height - 64) / Math.max(normalizedSpan.y, 0.25));
   const apply = (vertex: Point) => {
     const rotated = turn(vertex);
-    const fitTranslation = (offset: number) => (offset / span / (1 + Math.abs(offset / span))) * 24 || 0;
     return point(
-      width / 2 +
-        ((rotated.x - left) / span - (right - left) / span / 2) * scale +
-        fitTranslation(pose.x),
-      height / 2 -
-        ((rotated.y - bottom) / span - (top - bottom) / span / 2) * scale -
-        fitTranslation(pose.y),
+      center.x + ((rotated.x - left) / span - normalizedSpan.x / 2) * scale,
+      center.y - ((rotated.y - bottom) / span - normalizedSpan.y / 2) * scale,
     );
   };
   let next = 0;
@@ -533,14 +539,24 @@ export function geometryDiagram(
   }
   if (drawGrid || geometry.state.illustration === 'layers')
     drawing.grid?.forEach((segment) => line(segment, 'guide'));
-  drawing.edges.forEach((segment, index) =>
+  const resizeEdges: NonNullable<GeometryDiagram['resizeEdges']> = [];
+  const seenEdges = new Set<string>();
+  drawing.edges.forEach((segment, index) => {
     line(
       segment,
       index === traversal ? 'accent' : mode === 'perimeter' ? 'ink' : 'accent',
       false,
       index === traversal ? 4 : mode === 'perimeter' || settings?.visibility?.perimeter ? 2.8 : 1.7,
-    ),
-  );
+    );
+    if (!outline) return;
+    const start = apply(segment.from);
+    const end = apply(segment.to);
+    const points = [start, end].map(({ x, y }) => x.toFixed(5) + ',' + y.toFixed(5));
+    const key = [...points].sort().join(' ');
+    if (points[0] === points[1] || seenEdges.has(key)) return;
+    seenEdges.add(key);
+    resizeEdges.push({ id: String(index), path: 'M' + points[0] + 'L' + points[1] });
+  });
   const guides = drawing.guides.filter((segment) => {
     if (segment.key === 'diagonal' || segment.key?.startsWith('d_'))
       return visible('diagonals') || !settings;
@@ -561,7 +577,13 @@ export function geometryDiagram(
       guides.push(diagonal);
     }
   }
-  if (visible('indicators')) drawing.rightAngle?.forEach((segment) => line(segment, 'guide'));
+  if (visible('indicators') && drawing.rightAngle) {
+    const { anchor, size } = drawing.rightAngle;
+    const leg = Math.min((span / scale) * 8, size * 2);
+    const corner = point(anchor.x + leg, anchor.y + leg);
+    line(edge(point(corner.x, anchor.y), corner), 'guide');
+    line(edge(corner, point(anchor.x, corner.y)), 'guide');
+  }
   const markers = visible('indicators') ? [...(drawing.equal ?? []), ...(drawing.parallel ?? [])] : [];
   for (const segment of markers) {
     const start = apply(segment.from);
@@ -584,15 +606,14 @@ export function geometryDiagram(
     });
   }
 
-  const face = drawing.faces.at(-1) ?? [];
+  const face = drawing.faces.at(-1)?.map(apply) ?? [];
   const anchor = face.length
-    ? apply(
-        point(
-          face.reduce((sum, vertex) => sum + vertex.x, 0) / face.length,
-          face.reduce((sum, vertex) => sum + vertex.y, 0) / face.length,
-        ),
+    ? point(
+        face.reduce((sum, vertex) => sum + vertex.x, 0) / face.length,
+        face.reduce((sum, vertex) => sum + vertex.y, 0) / face.length,
       )
     : undefined;
+  const formulaWidth = anchor && formulaClearance(face, anchor);
   const repeated = ['square', 'rectangle', 'parallelogram', 'rhombus', 'kite'].includes(
     geometry.state.shape,
   );
@@ -662,51 +683,9 @@ export function geometryDiagram(
     edgeKey: drawing.edges[traversal]?.key,
     unitGrid: drawGrid && !!drawing.grid?.length,
     formulaAnchor: anchor,
+    formulaWidth,
+    ...(outline && { outline, resizeEdges }),
   };
-}
-
-export function shapeDragDimension(
-  geometry: GeometryProjection,
-  connected: ReadonlySet<string>,
-): string | undefined {
-  if (geometry.state.scales.length) return;
-  const { shape } = geometry.state;
-  const editable =
-    shape === 'square' || shape === 'cube'
-      ? 's'
-      : shape === 'rectangle' ||
-          shape === 'cuboid' ||
-          shape === 'square-pyramid' ||
-          shape === 'rectangular-pyramid'
-        ? 'l'
-        : shape === 'parallelogram'
-          ? 'b'
-          : undefined;
-  if (!editable || connected.has(editable)) return;
-  const written = geometry.state.dimensions[editable]?.text;
-  return written && /^\s*\d+(?:\.\d+)?\s*$/.test(written) && Number(written) > 0 ? editable : undefined;
-}
-
-export function resizeDimensionFromGesture(
-  initial: number,
-  displacement: number,
-  diagramWidth: number,
-): string {
-  const factor = 1 + (displacement / Math.max(1, diagramWidth)) * 3;
-  const value = Math.max(0.01, initial * factor);
-  return Number.isFinite(value) ? String(Number(value.toFixed(2))) : String(initial);
-}
-
-export function previewGeometryDimension(
-  geometry: GeometryProjection,
-  key: string,
-  text: string,
-): GeometryProjection {
-  return projectGeometry(
-    editGeometry(geometry.state, { kind: 'dimension', key, text }),
-    geometry.linked,
-    geometry.bindingScope,
-  );
 }
 
 export function geometryDisplayValue(

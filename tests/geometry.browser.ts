@@ -145,7 +145,7 @@ test('connects expression, shape and expression measurement ports and recovers a
   await expect(result.getByText('Value 72 cm²')).toBeVisible();
 });
 
-test('records a resize gesture, derivation and dimensional scaling in the existing timeline', async ({
+test('keeps visualization resizing separate from derivation and dimensional scaling', async ({
   page,
 }) => {
   await open(page, [
@@ -155,23 +155,25 @@ test('records a resize gesture, derivation and dimensional scaling in the existi
   const solid = page.getByTestId('object-solid');
   await page.getByRole('button', { name: 'Cuboid', exact: true }).click();
   await expect(solid.getByLabel('30 cm³', { exact: true })).toBeVisible();
-  const handle = solid.getByRole('button', { name: 'Resize length', exact: true });
-  await handle.hover();
-  const box = required(await handle.boundingBox(), 'Missing dimension handle');
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const initial = required((await savedWorkspace(page)).items[0], 'Missing cuboid');
+  const edge = solid.locator('.geometry-edge-hit').first();
+  const start = await edge.evaluate((path) => {
+    if (!(path instanceof SVGPathElement)) throw new Error('Missing outline path');
+    const matrix = path.getScreenCTM();
+    if (!matrix) throw new Error('Missing outline coordinates');
+    const point = path.getPointAtLength(path.getTotalLength() * 0.28).matrixTransform(matrix);
+    return { x: point.x, y: point.y };
+  });
+  await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 36, box.y + box.height / 2, { steps: 5 });
-  await expect(handle.locator('output')).toBeVisible();
+  await page.mouse.move(start.x, start.y - 12, { steps: 5 });
+  await expect(edge).toHaveAttribute('data-resizing', '');
   await page.mouse.up();
-  await expect
-    .poll(async () => {
-      const item = (await savedWorkspace(page)).items[0];
-      return item?.kind === 'expression' ? item.derivation?.steps.length : 0;
-    })
-    .toBe(2);
   const resized = required((await savedWorkspace(page)).items[0], 'Missing cuboid');
   if (resized.kind !== 'expression') throw new Error('Expected solid');
-  expect(resized.derivation?.steps).toHaveLength(2);
+  expect(resized.geometryScale).toBeDefined();
+  expect(resized).toEqual({ ...initial, geometryScale: resized.geometryScale });
+  await expect(solid.getByLabel('30 cm³', { exact: true })).toBeVisible();
   await inspector(page).getByText('Transformations', { exact: true }).click();
   await inspector(page).getByRole('button', { name: 'Show volume layers' }).click();
   await expect(solid.getByText('Multiply the base area', { exact: false })).toBeVisible();
@@ -378,9 +380,13 @@ test('substitutes and expands a result on its owning geometry tile', async ({ pa
     .getByRole('button', { name: 'Substitute dimensions', exact: true })
     .click();
   await output(rectangle, 'area').getByRole('button', { name: 'Area result', exact: true }).click();
-  await formulaOperations(page).getByLabel('Geometry operation').selectOption('expand');
+  const operations = formulaOperations(page);
+  const transform = operations.getByRole('button', { name: 'Replace operator', exact: true });
+  await transform.click();
+  await operations.getByLabel('Geometry operation').selectOption('expand');
   await formulaOperations(page).getByRole('button', { name: 'Apply', exact: true }).click();
-  await formulaOperations(page).getByLabel('Geometry operation').selectOption('simplify');
+  await transform.click();
+  await operations.getByLabel('Geometry operation').selectOption('simplify');
   await formulaOperations(page).getByRole('button', { name: 'Apply', exact: true }).click();
   const items = (await savedWorkspace(page)).items;
   expect(items).toHaveLength(1);
@@ -480,6 +486,7 @@ test('uses the same typography for equivalent Inspector and formula controls', a
 
   await areaOperations(triangle);
   expect(await typography(left.getByRole('heading', { name: 'Triangle · Area' }))).toEqual(titleType);
+  await left.getByRole('button', { name: 'Replace operator', exact: true }).click();
   expect(await typography(left.getByLabel('Geometry operation'))).toEqual(controlType);
   expect(await typography(left.getByRole('button', { name: 'Apply', exact: true }))).toEqual(actionType);
 
@@ -490,4 +497,81 @@ test('uses the same typography for equivalent Inspector and formula controls', a
   expect(await left.evaluate((panel) => panel.scrollWidth)).toBe(
     await left.evaluate((panel) => panel.clientWidth),
   );
+});
+
+test('reveals formula tools on demand and wraps their icons in a narrow Workspace', async ({ page }) => {
+  await open(page, [geometryItem('cube', 'cube', { x: 0, y: 0 })]);
+  const cube = page.getByTestId('object-cube');
+  await output(cube, 'volume').getByRole('button', { name: 'Volume formula' }).click();
+
+  const panel = formulaOperations(page, 'Volume');
+  const toolbar = panel.getByRole('toolbar', { name: 'Formula actions' });
+  const replace = toolbar.getByRole('button', { name: 'Replace operator' });
+  const rewrite = toolbar.getByRole('button', { name: 'Propose equivalent expression' });
+  const solve = toolbar.getByRole('button', { name: 'Solve for a dimension' });
+  const operation = panel.getByLabel('Geometry operation');
+  const preview = panel.getByLabel('Interactive mathematical notation');
+  const rows = () =>
+    toolbar
+      .getByRole('button')
+      .evaluateAll(
+        (buttons) => new Set(buttons.map((button) => button.getBoundingClientRect().top)).size,
+      );
+
+  await expect(toolbar.getByRole('button')).toHaveCount(5);
+  expect(await rows()).toBe(1);
+  await expect(operation).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
+  await expect(panel.getByRole('textbox')).toHaveCount(0);
+
+  await replace.hover();
+  await expect(panel.getByRole('tooltip')).toHaveText('Replace operator');
+  await page.mouse.move(0, 0);
+  await page.keyboard.press('Tab');
+  await replace.focus();
+  await replace.press('ArrowRight');
+  await expect(rewrite).toBeFocused();
+  await expect(panel.getByRole('tooltip')).toHaveText('Propose equivalent expression');
+
+  await rewrite.press('ArrowLeft');
+  await replace.press('Enter');
+  await expect(replace).toHaveAttribute('aria-expanded', 'true');
+  await expect(operation).toHaveValue('replace-operator');
+  await expect(operation).toBeFocused();
+  await expect(preview).toBeVisible();
+  const apply = panel.getByRole('button', { name: 'Apply', exact: true });
+  const argument = panel.getByRole('textbox', { name: 'Operation argument' });
+  await expect(apply).toBeDisabled();
+  await argument.fill('+');
+  await apply.click();
+  await expect(panel.getByRole('alert')).toContainText('changes the relationship');
+  await apply.press('Escape');
+  await expect(replace).toBeFocused();
+  await expect(operation).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Use dark theme' }).click();
+  await page.setViewportSize({ width: 750, height: 900 });
+  await expect.poll(rows).toBeGreaterThan(1);
+  await solve.click();
+  await expect(solve).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel.getByRole('textbox', { name: 'Known measurement' })).toBeFocused();
+  await solve.click();
+  await expect(panel.getByRole('textbox', { name: 'Known measurement' })).toHaveCount(0);
+  await expect(solve).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('explains unavailable measurement actions without removing the formula preview', async ({
+  page,
+}) => {
+  await open(page);
+  const rectangle = await shape(page, 'Rectangle');
+  await editDimension(page, rectangle, 'Length', '');
+  await areaOperations(rectangle);
+
+  const panel = formulaOperations(page);
+  const substitute = panel.getByRole('button', { name: 'Substitute dimensions' });
+  await expect(panel.getByLabel('Interactive mathematical notation')).toBeVisible();
+  await expect(substitute).toBeDisabled();
+  await substitute.hover();
+  await expect(panel.getByRole('tooltip')).toContainText('Requires Length, Width.');
 });

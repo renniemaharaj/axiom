@@ -63,12 +63,20 @@ summary:focus-visible {
   --scene-guide: #aaa0c9;
   --side-width: 220px;
   --inspector-width: 288px;
-  --pane-text-size: 13px;
-  --pane-title-size: 14px;
+  --pane-text-size: 12px;
+  --pane-panel-title-size: 14px;
+  --pane-title-size: 15px;
+  --pane-heading-size: 13px;
   --pane-detail-size: 12px;
-  --pane-title-weight: 660;
-  --pane-heading-weight: 700;
+  --pane-metadata-size: 11px;
+  --pane-category-size: 10px;
+  --pane-title-weight: 600;
+  --pane-heading-weight: 600;
   --pane-action-weight: 600;
+  --pane-line-height: 1.4;
+  --pane-section-padding: 12px;
+  --pane-row-height: 27px;
+  --pane-control-height: 28px;
   --pane-expression-font: ui-monospace, monospace;
   display: flex;
   flex-direction: column;
@@ -314,7 +322,18 @@ summary:focus-visible {
 
 .studio-main {
   display: grid;
-  grid-template-columns: var(--side-width) minmax(0, 1fr);
+  position: relative;
+  --workspace-width: clamp(
+    142px,
+    var(--workspace-size, var(--side-width)),
+    max(142px, min(440px, 34vw))
+  );
+  --properties-width: clamp(
+    196px,
+    var(--inspector-size, var(--inspector-width)),
+    max(196px, min(520px, 44vw))
+  );
+  grid-template-columns: var(--workspace-width) minmax(0, 1fr);
   min-height: 0;
   flex: 1;
 }
@@ -348,8 +367,9 @@ summary:focus-visible {
 
 .panel-heading h2 {
   @apply flex items-center gap-2;
-  font-size: 13px;
-  font-weight: 670;
+  font-size: var(--pane-panel-title-size);
+  font-weight: var(--pane-title-weight);
+  line-height: var(--pane-line-height);
 }
 
 .panel-heading h2 svg,
@@ -370,6 +390,11 @@ summary:focus-visible {
 .inspector,
 .library-formula {
   font-size: var(--pane-text-size);
+  line-height: var(--pane-line-height);
+}
+
+:is(.inspector, .library-formula) select {
+  line-height: normal;
 }
 
 :is(.inspector, .library-formula) button:not(.icon-button) {
@@ -384,17 +409,17 @@ summary:focus-visible {
 .section-heading {
   @apply flex items-center justify-between;
   margin-right: 8px;
-  color: var(--faint);
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--pane-metadata-size);
 }
 
 .section-label {
   margin: 0 0 9px 7px;
-  color: var(--faint);
-  font-size: 10px;
-  line-height: 1.4;
-  font-weight: 720;
-  letter-spacing: 0.105em;
+  color: var(--muted);
+  font-size: var(--pane-category-size);
+  line-height: var(--pane-line-height);
+  font-weight: var(--pane-heading-weight);
+  letter-spacing: 0.08em;
 }
 
 .section-heading span {
@@ -483,7 +508,7 @@ summary:focus-visible {
 
 .work-area {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--inspector-width);
+  grid-template-columns: minmax(0, 1fr) var(--properties-width);
   grid-template-rows: minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
@@ -607,8 +632,8 @@ summary:focus-visible {
 }
 
 .math-card.geometry .node-body {
-  display: block;
-  overflow: auto;
+  display: flex;
+  align-items: stretch;
 }
 
 .math-card.graph {
@@ -704,6 +729,7 @@ summary:focus-visible {
 }
 
 .inspector {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -720,14 +746,14 @@ summary:focus-visible {
 .inspector-object {
   @apply flex items-center gap-2.5;
   min-width: 0;
-  padding: 17px 15px 14px;
+  padding: var(--pane-section-padding);
   border-bottom: 1px solid var(--border);
 }
 
 .inspector-object-icon {
   @apply grid place-items-center;
-  flex: 0 0 35px;
-  height: 35px;
+  flex: 0 0 33px;
+  height: 33px;
   border: 1px solid var(--accent-stroke);
   border-radius: 7px;
   color: var(--accent-ink);
@@ -748,38 +774,38 @@ summary:focus-visible {
 }
 
 .object-type {
-  color: var(--faint);
-  font-size: var(--pane-detail-size);
+  color: var(--muted);
+  font-size: var(--pane-metadata-size);
 }
 
 .inspector-section {
-  padding: 16px 15px;
+  min-width: 0;
+  padding: var(--pane-section-padding);
   border-bottom: 1px solid var(--border);
 }
 
 .inspector-section .section-label {
   margin-left: 0;
-  font-size: var(--pane-detail-size);
 }
 
-.inspector-section h3 {
-  margin-bottom: 12px;
-  font-size: var(--pane-text-size);
+.inspector-section h3,
+.inspector-source-label {
+  margin-bottom: 6px;
+  color: var(--ink);
+  font-size: var(--pane-heading-size);
   font-weight: var(--pane-heading-weight);
+}
+
+.field-title,
+.inspector-source-label {
+  display: block;
 }
 
 .field-title {
-  display: block;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
   color: var(--muted);
   font-size: var(--pane-text-size);
-  font-weight: 620;
-}
-
-.source-section > .field-title {
-  color: var(--ink);
-  font-size: var(--pane-text-size);
-  font-weight: var(--pane-heading-weight);
+  font-weight: 400;
 }
 
 .expression-editor {
@@ -806,92 +832,111 @@ summary:focus-visible {
   display: block;
   width: 100%;
   min-width: 0;
-  min-height: 37px;
+  min-height: calc(var(--pane-control-height) - 12px);
   resize: vertical;
   outline: none;
   font-family: var(--pane-expression-font);
   font-size: var(--pane-text-size);
-  line-height: var(--leading);
-}
-
-.input-hint.dimension-source-error {
-  color: var(--scene-negative);
+  line-height: var(--pane-line-height);
 }
 
 .input-hint {
-  margin-top: 7px;
-  color: var(--faint);
+  margin-top: 6px;
+  color: var(--muted);
   font-size: var(--pane-detail-size);
+}
+
+.inspector-error {
+  color: var(--danger);
 }
 
 .edit-button {
   margin-top: 8px;
 }
 
-.select-wrap {
-  position: relative;
-}
-
-.select-wrap svg {
-  position: absolute;
-  pointer-events: none;
-  top: 10px;
-  right: 8px;
-  color: var(--faint);
-}
-
-.select-wrap select,
-.field-input,
-.fields-grid input,
-.fields-grid select {
-  appearance: none;
+.inspector-control,
+.inspector-select select,
+.fields-grid input {
+  display: block;
   width: 100%;
   min-width: 0;
-  height: 35px;
+  height: var(--pane-control-height);
   padding: 0 8px;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
   background: var(--bg);
   color: var(--ink);
   font-size: var(--pane-text-size);
+  font-weight: 400;
 }
 
-.select-wrap select {
-  padding-right: 27px;
+.inspector :is(input, select):disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
-.argument-label {
-  margin-top: 10px;
+.inspector-action {
+  min-height: var(--pane-control-height);
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.inspector-action:not(:disabled):hover {
+  border-color: var(--accent-stroke);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.inspector-control-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+.inspector-control-group input {
+  flex: 1 1 42px;
+  width: auto;
+  min-width: min(42px, 100%);
+}
+
+.inspector-fieldset {
+  min-width: 0;
+  margin: 2px 0 8px;
+  padding: 4px 7px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.inspector-fieldset legend {
+  padding-inline: 4px;
+  color: var(--muted);
+  font-size: var(--pane-metadata-size);
 }
 
 .apply-transform {
   width: 100%;
-  margin-top: 10px;
-}
-
-.animation-options {
-  margin-top: 11px;
-  color: var(--muted);
-  font-size: var(--pane-detail-size);
-}
-
-.animation-options summary {
-  cursor: pointer;
+  min-height: var(--pane-control-height);
+  margin-block: 8px 4px;
 }
 
 .fields-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 8px;
 }
 
-.fields-grid label {
+.fields-grid > label {
   color: var(--muted);
   font-size: var(--pane-text-size);
 }
 
-.fields-grid label > * {
+.fields-grid > label > input {
   margin-top: 4px;
 }
 
@@ -1202,7 +1247,7 @@ summary:focus-visible {
 
   .library {
     z-index: 7;
-    width: var(--side-width);
+    width: var(--workspace-width);
     flex: none;
   }
 
@@ -1218,7 +1263,7 @@ summary:focus-visible {
     position: relative;
     z-index: 8;
     margin-top: 48px;
-    width: min(75vw, var(--inspector-width));
+    width: min(75vw, var(--properties-width));
     box-shadow: var(--shadow);
   }
 
@@ -1369,15 +1414,6 @@ summary:focus-visible {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.expression-resize {
-  width: 14px !important;
-  height: 14px !important;
-  background: var(--panel) !important;
-  border: 1px solid var(--accent) !important;
-  border-radius: 4px !important;
-  cursor: nwse-resize;
 }
 
 .math-overlay,
@@ -2115,13 +2151,13 @@ summary:focus-visible {
   flex-direction: column;
 }
 
-.math-card.sized:not(.expression):not(.blocks) .node-body {
+.math-card.sized:not(.expression, .blocks, .geometry) .node-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
 
-.math-card.sized:not(.expression):not(.blocks) .node-body > svg {
+.math-card.sized:not(.expression, .blocks, .geometry) .node-body > svg {
   width: 100%;
   height: 100%;
 }
@@ -2274,8 +2310,7 @@ summary:focus-visible {
 }
 
 .binding-heading,
-.binding-connection,
-.manual-binding {
+.binding-connection {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2291,6 +2326,7 @@ summary:focus-visible {
 .binding-state {
   margin-left: auto;
   color: var(--muted);
+  font-size: var(--pane-metadata-size);
   text-transform: capitalize;
 }
 
@@ -2306,17 +2342,172 @@ summary:focus-visible {
   color: var(--warning);
 }
 
-.manual-binding {
-  margin-top: 5px;
-  color: var(--muted);
-}
-
-.manual-binding input {
-  min-width: 0;
-}
-
 .binding-connection {
   justify-content: space-between;
   margin-top: 5px;
   color: var(--muted);
+}
+
+.timeline-pane {
+  position: relative;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.timeline-pane:not(.collapsed) .timeline-body {
+  height: clamp(78px, calc(var(--timeline-size) - 48px), max(78px, min(492px, 58dvh - 48px)));
+  max-height: var(--timeline-limit, min(218px, 34dvh));
+}
+
+.pane-resizer {
+  position: absolute;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  padding: 0;
+  inset-block: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  touch-action: none;
+}
+
+.pane-resizer:not(:disabled) {
+  cursor: ew-resize;
+}
+
+.pane-resizer-workspace {
+  left: calc(var(--workspace-width) - 6px);
+}
+
+.pane-resizer-inspector {
+  left: -7px;
+}
+
+.pane-resizer.horizontal {
+  inset: -6px 0 auto;
+  width: auto;
+  height: 12px;
+  cursor: ns-resize;
+}
+
+.pane-resizer::before {
+  position: absolute;
+  content: '';
+  inset-block: 0;
+  width: 2px;
+  background: var(--accent-stroke);
+  opacity: 0;
+}
+
+.pane-resizer span {
+  z-index: 1;
+  width: 8px;
+  height: 19px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(currentColor, currentColor) center / 2px 11px no-repeat var(--panel);
+  opacity: 0;
+}
+
+.pane-resizer.horizontal::before {
+  inset: auto 0;
+  width: auto;
+  height: 2px;
+}
+
+.pane-resizer.horizontal span {
+  width: 19px;
+  height: 8px;
+  background-size: 11px 2px;
+}
+
+.pane-resizer:is(:hover, :focus-visible, [data-resizing])::before,
+.pane-resizer:is(:hover, :focus-visible, [data-resizing]) span {
+  opacity: 1;
+}
+
+.math-card.geometry.sized .node-body {
+  flex: 1 0 auto;
+  overflow: visible;
+}
+
+.math-card .card-heading {
+  flex-shrink: 0;
+}
+
+.tile-resize {
+  position: absolute;
+  z-index: 3;
+  display: block;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.svelte-flow__node:hover > .tile-resize,
+.svelte-flow__node:has(.math-card.chosen) > .tile-resize,
+.tile-resize:is(:focus-visible, [data-resizing]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tile-resize.corner {
+  width: 12px;
+  height: 12px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+}
+
+.tile-resize:is([data-direction='top'], [data-direction='bottom']) {
+  inset-inline: 14px;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.tile-resize:is([data-direction='left'], [data-direction='right']) {
+  inset-block: 14px;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.tile-resize[data-direction^='top'] {
+  top: -4px;
+}
+
+.tile-resize[data-direction^='bottom'] {
+  bottom: -4px;
+}
+
+.tile-resize[data-direction$='left'] {
+  left: -4px;
+}
+
+.tile-resize[data-direction$='right'] {
+  right: -4px;
+}
+
+.tile-resize:is([data-direction='top-left'], [data-direction='bottom-right']) {
+  cursor: nwse-resize;
+}
+
+.tile-resize:is([data-direction='top-right'], [data-direction='bottom-left']) {
+  cursor: nesw-resize;
+}
+
+.svelte-flow__node:has(> .tile-resize:is(:hover, [data-resizing])) > .math-card {
+  border-color: var(--accent);
+}
+
+.svelte-flow__node .svelte-flow__handle {
+  z-index: 4;
+}
+
+.svelte-flow:has(.svelte-flow__handle.connectingfrom) :is(.tile-resize, .geometry-edge-hit) {
+  pointer-events: none;
 }

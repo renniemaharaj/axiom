@@ -464,7 +464,7 @@ async function transform(page: Page, rule: string, argument?: string) {
   await page.getByLabel('Operation', { exact: true }).selectOption(rule);
   if (argument) await page.getByLabel('Argument', { exact: true }).fill(argument);
   await page
-    .locator('.transformation-section')
+    .getByRole('region', { name: 'Transform', exact: true })
     .getByRole('button', { name: 'Apply transformation' })
     .click();
 }

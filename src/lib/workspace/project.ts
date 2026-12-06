@@ -69,6 +69,7 @@ export interface ExpressionItem extends Item {
   derivation?: Derivation | undefined;
   pendingEntry?: boolean | undefined;
   geometryView?: GeometryPresentation | undefined;
+  geometryScale?: number | undefined;
 }
 
 export interface SpatialItem extends Item {

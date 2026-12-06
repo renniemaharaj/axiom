@@ -23,7 +23,6 @@
     ChevronDown,
     Circle,
     CircleAlert,
-    Code2,
     Divide,
     FolderOpen,
     FunctionSquare,
@@ -49,7 +48,13 @@
     Undo2,
     X,
   } from 'lucide-svelte';
-  import ExpressionSource from './lib/components/ExpressionSource.svelte';
+  import PaneResizer from './lib/components/PaneResizer.svelte';
+  import { loadPaneSizes, savePaneSizes, type Pane, type PaneSizes } from './lib/resize/panes';
+  import InspectorChoice from './lib/components/inspector/InspectorChoice.svelte';
+  import InspectorExpressionSource from './lib/components/inspector/InspectorExpressionSource.svelte';
+  import InspectorRow from './lib/components/inspector/InspectorRow.svelte';
+  import InspectorSection from './lib/components/inspector/InspectorSection.svelte';
+  import InspectorSelect from './lib/components/inspector/InspectorSelect.svelte';
   import IconButton from './lib/components/IconButton.svelte';
   import Timeline from './lib/components/Timeline.svelte';
   import SvgScene from './lib/renderers/svelte-flow/SvgScene.svelte';
@@ -180,6 +185,24 @@
   let formulaSidebar = $state<HTMLDivElement>();
   let rightOpen = $state(!compact);
   let timelineClosed = $state(false);
+  const paneSizes = $state(loadPaneSizes());
+  const panePreview = $state<PaneSizes>({});
+  let workspacePane = $state<HTMLElement>();
+  let inspectorPane = $state<HTMLElement>();
+  let timelinePane = $state<HTMLDivElement>();
+
+  function paneSize(pane: Pane) {
+    const size = panePreview[pane] ?? paneSizes[pane];
+    return size === undefined ? undefined : size + 'px';
+  }
+
+  function finishPaneResize(pane: Pane, size?: number) {
+    delete panePreview[pane];
+    if (size === undefined) return;
+    paneSizes[pane] = size;
+    savePaneSizes(paneSizes);
+  }
+
   let showShapes = $state(false);
   let showGeometry = $state(false);
   let showFiles = $state(false);
@@ -850,19 +873,41 @@
     });
   }
 
-  function resizeMath(id: string, width: number, height: number) {
+  function resizeMath(id: string, width: number, height: number, position: Point) {
     const item = project.items.find((candidate) => candidate.id === id);
     if (!item || !Number.isFinite(width) || !Number.isFinite(height)) return;
     const dimensions = {
       width: Math.max(170, Math.min(1600, Math.round(width))),
       height: Math.max(125, Math.min(1200, Math.round(height))),
     };
-    if (item.dimensions?.width === dimensions.width && item.dimensions.height === dimensions.height)
+    if (
+      item.dimensions?.width === dimensions.width &&
+      item.dimensions.height === dimensions.height &&
+      item.position.x === position.x &&
+      item.position.y === position.y
+    )
       return;
-    commit({
-      ...project,
-      items: project.items.map((current) => (current.id === id ? { ...item, dimensions } : current)),
-    });
+    commit(
+      {
+        ...project,
+        items: project.items.map((current) =>
+          current.id === id ? { ...item, dimensions, position } : current,
+        ),
+      },
+      { preservePlayback: true },
+    );
+  }
+
+  function resizeGeometry(id: string, scale: number) {
+    commit(
+      {
+        ...project,
+        items: project.items.map((item) =>
+          item.id === id && item.kind === 'expression' ? { ...item, geometryScale: scale } : item,
+        ),
+      },
+      { preservePlayback: true },
+    );
   }
 
   function toggleStructure(id: string) {
@@ -1837,9 +1882,16 @@
     </div>
   </header>
 
-  <div class="studio-main" class:sidebar-hidden={!leftOpen}>
+  <div
+    class="studio-main"
+    class:sidebar-hidden={!leftOpen}
+    style:--workspace-size={paneSize('workspace')}
+    style:--inspector-size={paneSize('inspector')}
+    style:--timeline-size={paneSize('timeline')}
+    style:--timeline-limit={paneSize('timeline') ? 'none' : undefined}
+  >
     {#if leftOpen}
-      <aside class="library" aria-label="Workspace objects and tools">
+      <aside class="library" aria-label="Workspace objects and tools" bind:this={workspacePane}>
         <div class="panel-heading">
           <h2>Workspace</h2>
           <IconButton
@@ -1976,6 +2028,12 @@
           />
         </div>
       </aside>
+      <PaneResizer
+        pane="workspace"
+        target={() => workspacePane}
+        onPreview={(size: number) => (panePreview.workspace = size)}
+        onFinish={(size?: number) => finishPaneResize('workspace', size)}
+      />
     {/if}
 
     <div class="work-area" class:inspector-hidden={!rightOpen}>
@@ -2034,6 +2092,7 @@
             onPinState={pinState}
             {explanations}
             onResizeMath={resizeMath}
+            onResizeGeometry={resizeGeometry}
             onToggleStructure={toggleStructure}
           />
           {#if !project.items.length}
@@ -2048,7 +2107,13 @@
       </div>
 
       {#if rightOpen}
-        <aside class="inspector" aria-label="Properties inspector">
+        <aside class="inspector" aria-label="Properties inspector" bind:this={inspectorPane}>
+          <PaneResizer
+            pane="inspector"
+            target={() => inspectorPane}
+            onPreview={(size: number) => (panePreview.inspector = size)}
+            onFinish={(size?: number) => finishPaneResize('inspector', size)}
+          />
           <div class="panel-heading">
             <h2><Settings2 size={16} /> Inspector</h2>
             <IconButton
@@ -2100,34 +2165,20 @@
               </div>
               {#if selectedVisual?.geometry && selected.kind === 'expression'}
                 {#if dimensionPanel}
-                  <div class="inspector-section source-section">
-                    <label class="field-title" for="dimension-source">{dimensionPanel.field.label}</label
-                    >
-                    <div class="expression-editor">
-                      <Code2 size={15} />
-                      <ExpressionSource
-                        id="dimension-source"
-                        bind:element={dimensionInput}
-                        bind:value={dimensionDraft}
-                        invalid={!!dimensionError}
-                        onInput={() => (dimensionError = '')}
-                        onCommit={commitDimensionEdit}
-                        onCancel={cancelDimensionEdit}
-                      />
-                    </div>
-                    {#if dimensionError}
-                      <p class="input-hint dimension-source-error" role="alert">{dimensionError}</p>
-                    {:else}
-                      <p class="input-hint">Enter applies edits. Escape cancels.</p>
-                    {/if}
-                    {#if dimensionDraft !== dimensionSource}
-                      <button
-                        type="button"
-                        class="secondary-button edit-button"
-                        onclick={commitDimensionEdit}>Apply dimension</button
-                      >
-                    {/if}
-                  </div>
+                  <InspectorSection>
+                    <InspectorExpressionSource
+                      id="dimension-source"
+                      label={dimensionPanel.field.label}
+                      hint="Enter applies edits. Escape cancels."
+                      bind:element={dimensionInput}
+                      bind:value={dimensionDraft}
+                      error={dimensionError}
+                      applyLabel={dimensionDraft !== dimensionSource ? 'Apply dimension' : undefined}
+                      onInput={() => (dimensionError = '')}
+                      onCommit={commitDimensionEdit}
+                      onCancel={cancelDimensionEdit}
+                    />
+                  </InspectorSection>
                 {/if}
                 {#key selected.id}
                   <GeometryInspector
@@ -2141,41 +2192,37 @@
                 {/key}
               {:else if selected.kind === 'expression'}
                 {#if selectedStep?.unit && selectedStep.unit !== '1'}
-                  <div class="inspector-section">
-                    <label class="field-title" for="expression-unit">Measurement unit</label>
-                    <select
-                      id="expression-unit"
-                      value={selectedStep.unit}
-                      onchange={(event) => convertExpressionUnit(event.currentTarget.value)}
-                    >
-                      {#each units.filter((unit) => unit.dimension === findUnit(selectedStep?.unit ?? '1')?.dimension) as unit (unit.id)}
-                        <option value={unit.id}>{unit.label}</option>
-                      {/each}
-                    </select>
-                  </div>
+                  <InspectorSection>
+                    <InspectorRow label="Measurement unit">
+                      {#snippet children(id)}
+                        <InspectorSelect>
+                          <select
+                            {id}
+                            value={selectedStep.unit}
+                            onchange={(event) => convertExpressionUnit(event.currentTarget.value)}
+                          >
+                            {#each units.filter((unit) => unit.dimension === findUnit(selectedStep?.unit ?? '1')?.dimension) as unit (unit.id)}
+                              <option value={unit.id}>{unit.label}</option>
+                            {/each}
+                          </select>
+                        </InspectorSelect>
+                      {/snippet}
+                    </InspectorRow>
+                  </InspectorSection>
                 {/if}
-                <div class="inspector-section source-section">
-                  <label class="field-title" for="expression-source"
-                    >{previewing && time < duration ? 'Final expression' : 'Expression'}</label
-                  >
-                  <div class="expression-editor">
-                    <Code2 size={15} />
-                    <ExpressionSource
-                      id="expression-source"
-                      rows={2}
-                      bind:element={sourceInput}
-                      bind:value={draft}
-                      onInput={() => (dirty = true)}
-                      onCommit={applyDraft}
-                      onCancel={cancelExpressionEdit}
-                    />
-                  </div>
-                  <p class="input-hint">Enter applies edits. Shift+Enter adds a line.</p>
-                  {#if dirty}<button
-                      type="button"
-                      class="secondary-button edit-button"
-                      onclick={applyDraft}>Apply expression</button
-                    >{/if}
+                <InspectorSection>
+                  <InspectorExpressionSource
+                    id="expression-source"
+                    label={previewing && time < duration ? 'Final expression' : 'Expression'}
+                    hint="Enter applies edits. Shift+Enter adds a line."
+                    rows={2}
+                    bind:element={sourceInput}
+                    bind:value={draft}
+                    applyLabel={dirty ? 'Apply expression' : undefined}
+                    onInput={() => (dirty = true)}
+                    onCommit={applyDraft}
+                    onCancel={cancelExpressionEdit}
+                  />
                   {#if selectedGlyph}
                     <div class="symbol-detail">
                       <span>Selected symbol</span>
@@ -2193,20 +2240,23 @@
                     </div>
                     <div class="fields-grid symbol-position">
                       {#each offsetAxes as axis}
-                        <label
-                          >{axis.toUpperCase()} offset
-                          <input
-                            type="number"
-                            step="1"
-                            min="-200"
-                            max="200"
-                            value={(symbol && selected.offsets?.[symbol]?.[axis]) || 0}
-                            onchange={(event) => {
-                              if (selected?.kind === 'expression')
-                                offsetSymbol(selected, axis, event.currentTarget.valueAsNumber);
-                            }}
-                          />
-                        </label>
+                        {@const offset = symbol ? selected.offsets?.[symbol]?.[axis] : undefined}
+                        <InspectorRow label={axis.toUpperCase() + ' offset'} stacked>
+                          {#snippet children(id)}
+                            <input
+                              {id}
+                              type="number"
+                              step="1"
+                              min="-200"
+                              max="200"
+                              value={offset ?? 0}
+                              onchange={(event) => {
+                                if (selected?.kind === 'expression')
+                                  offsetSymbol(selected, axis, event.currentTarget.valueAsNumber);
+                              }}
+                            />
+                          {/snippet}
+                        </InspectorRow>
                       {/each}
                     </div>
                   {/if}
@@ -2215,11 +2265,11 @@
                       <span>Value</span><strong>{result(selected)}</strong>
                     </div>
                   {/if}
-                </div>
+                </InspectorSection>
                 {#if selectedVisual?.signal?.variables.length || selectedVisual?.inputs?.length}
-                  <div class="inspector-section binding-section" aria-label="Variable bindings">
-                    <h3>Variable bindings</h3>
+                  <InspectorSection title="Variable bindings">
                     {#each selectedVisual?.signal?.variables ?? [] as binding (binding.name)}
+                      {@const fallback = selected.manualBindings?.[binding.name] ?? ''}
                       <div class="variable-binding" data-state={binding.state}>
                         <div class="binding-heading">
                           <strong>{binding.name}</strong>
@@ -2232,51 +2282,60 @@
                         {#if binding.detail}
                           <p class="input-hint">{binding.detail}</p>
                         {/if}
-                        <label class="manual-binding">
-                          Fallback
-                          <input
-                            class="field-input"
-                            aria-label={'Manual value for ' + binding.name}
-                            value={selected.manualBindings?.[binding.name] ?? ''}
-                            placeholder="Unassigned"
-                            onchange={(event) =>
-                              selected && assignVariable(selected.id, binding.name, event.currentTarget)}
-                            onkeydown={(event) => {
-                              if (event.key === 'Enter') event.currentTarget.blur();
-                            }}
-                          />
-                        </label>
+                        <InspectorRow label="Fallback">
+                          {#snippet children(id)}
+                            <input
+                              {id}
+                              class="inspector-control"
+                              aria-label={'Manual value for ' + binding.name}
+                              value={fallback}
+                              placeholder="Unassigned"
+                              onchange={(event) =>
+                                selected &&
+                                assignVariable(selected.id, binding.name, event.currentTarget)}
+                              onkeydown={(event) => {
+                                if (event.key === 'Enter') event.currentTarget.blur();
+                              }}
+                            />
+                          {/snippet}
+                        </InspectorRow>
                       </div>
                     {/each}
                     {@render signalLinks(selectedVisual?.inputs)}
-                  </div>
+                  </InspectorSection>
                 {/if}
-                <div class="inspector-section transformation-section">
-                  <h3>Transform</h3>
-                  <label class="field-title" for="operation">Operation</label>
-                  <div class="select-wrap">
-                    <select
-                      id="operation"
-                      value={operation}
-                      onchange={(event) => (operationChoice = event.currentTarget.value)}
-                    >
-                      {#each offered as action (action.id)}
-                        <option value={action.id}>{action.name}</option>
-                      {/each}
-                      <option value="Propose rewrite">Propose rewrite</option>
-                    </select><ChevronDown size={15} />
-                  </div>
+                <InspectorSection title="Transform">
+                  <InspectorRow label="Operation" stacked>
+                    {#snippet children(id)}
+                      <InspectorSelect>
+                        <select
+                          {id}
+                          value={operation}
+                          onchange={(event) => (operationChoice = event.currentTarget.value)}
+                        >
+                          {#each offered as action (action.id)}
+                            <option value={action.id}>{action.name}</option>
+                          {/each}
+                          <option value="Propose rewrite">Propose rewrite</option>
+                        </select>
+                      </InspectorSelect>
+                    {/snippet}
+                  </InspectorRow>
                   {#if operation === 'Propose rewrite' || offered.find((action) => action.id === operation)?.parameter}
-                    <label class="field-title argument-label" for="argument"
-                      >{operation === 'Propose rewrite' ? 'Proposed expression' : 'Argument'}</label
+                    <InspectorRow
+                      label={operation === 'Propose rewrite' ? 'Proposed expression' : 'Argument'}
+                      stacked
                     >
-                    <input
-                      id="argument"
-                      class="field-input"
-                      bind:value={argument}
-                      placeholder={offered.find((action) => action.id === operation)?.parameter ??
-                        'Enter a replacement'}
-                    />
+                      {#snippet children(id)}
+                        <input
+                          {id}
+                          class="inspector-control"
+                          bind:value={argument}
+                          placeholder={offered.find((action) => action.id === operation)?.parameter ??
+                            'Enter a replacement'}
+                        />
+                      {/snippet}
+                    </InspectorRow>
                   {/if}
                   <button
                     type="button"
@@ -2286,12 +2345,13 @@
                   >
                     <Sigma size={16} /> Apply transformation
                   </button>
-                  <details class="animation-options">
-                    <summary>Animation settings</summary>
-                    <div class="fields-grid">
-                      {#if selectedStep?.parent}
-                        <label
-                          >Selected clip (s)<input
+                  <InspectorSection title="Animation settings" expanded={false} nested>
+                    {#if selectedStep?.parent}
+                      <InspectorRow label="Selected clip (s)">
+                        {#snippet children(id)}
+                          <input
+                            {id}
+                            class="inspector-control"
                             type="number"
                             min="0.1"
                             max="20"
@@ -2299,11 +2359,15 @@
                             value={project.transitions?.[selected.id]?.[selectedStep.id]?.duration ??
                               stepDuration}
                             onchange={(event) => updateTransition(event.currentTarget.valueAsNumber)}
-                          /></label
-                        >
-                      {/if}
-                      <label
-                        >New clip (s)<input
+                          />
+                        {/snippet}
+                      </InspectorRow>
+                    {/if}
+                    <InspectorRow label="New clip (s)">
+                      {#snippet children(id)}
+                        <input
+                          {id}
+                          class="inspector-control"
                           type="number"
                           min="0.1"
                           max="20"
@@ -2314,18 +2378,23 @@
                               20,
                               Math.max(0.1, event.currentTarget.valueAsNumber || 1.25),
                             ))}
-                        /></label
-                      >
-                      <label
-                        >Easing<select bind:value={easing}
-                          ><option value="ease-in-out">Ease in/out</option>
-                          <option value="linear">Linear</option><option value="ease-in">Ease in</option
-                          ><option value="ease-out">Ease out</option></select
-                        ></label
-                      >
-                    </div>
-                  </details>
-                </div>
+                        />
+                      {/snippet}
+                    </InspectorRow>
+                    <InspectorRow label="Easing">
+                      {#snippet children(id)}
+                        <InspectorSelect>
+                          <select {id} bind:value={easing}>
+                            <option value="ease-in-out">Ease in/out</option>
+                            <option value="linear">Linear</option>
+                            <option value="ease-in">Ease in</option>
+                            <option value="ease-out">Ease out</option>
+                          </select>
+                        </InspectorSelect>
+                      {/snippet}
+                    </InspectorRow>
+                  </InspectorSection>
+                </InspectorSection>
               {:else if selected.spec.kind === 'blocks'}
                 <div class="inspector-section">
                   <h3>Expression signals</h3>
@@ -2360,7 +2429,7 @@
                     </div>
                   {/each}
                   <label class="field-title" for="arithmetic-binding">Add resolved value</label>
-                  <div class="select-wrap">
+                  <InspectorSelect>
                     <select
                       id="arithmetic-binding"
                       onchange={(event) => {
@@ -2386,26 +2455,22 @@
                         >
                       {/each}
                     </select>
-                    <ChevronDown size={15} />
-                  </div>
+                  </InspectorSelect>
                 </div>
               {:else}
                 <div class="inspector-section">
                   <h3>Spatial properties</h3>
                   <label class="field-title" for="binding">Bound expression</label>
                   {#if ['fraction-bar', 'fraction-circle'].includes(selected.spec.kind)}
-                    <label class="field-title">
-                      <input
-                        type="checkbox"
-                        checked={selected.spec.followWrittenDenominator !== false}
-                        onchange={(event) =>
-                          selected?.kind === 'spatial' &&
-                          followWrittenDenominator(selected, event.currentTarget.checked)}
-                      />
-                      Follow written denominator
-                    </label>
+                    <InspectorChoice
+                      label="Follow written denominator"
+                      checked={selected.spec.followWrittenDenominator !== false}
+                      onChange={(checked: boolean) => {
+                        if (selected?.kind === 'spatial') followWrittenDenominator(selected, checked);
+                      }}
+                    />
                   {/if}
-                  <div class="select-wrap">
+                  <InspectorSelect>
                     <select
                       id="binding"
                       value={selected.spec.expressionId ?? ''}
@@ -2418,8 +2483,8 @@
                       {#each expressionItems as item (item.id)}<option value={item.id}
                           >{item.name}</option
                         >{/each}
-                    </select><ChevronDown size={15} />
-                  </div>
+                    </select>
+                  </InspectorSelect>
                   <div class="fields-grid">
                     {#each parameterFields(selected) as field (field.key)}
                       <label
@@ -2480,38 +2545,48 @@
         </aside>
       {/if}
 
-      <Timeline
-        tracks={plan.tracks}
-        extent={plan.extent}
-        {duration}
-        {time}
-        {playing}
-        playingSteps={activeSteps}
-        {canAdvance}
-        collapsed={timelineClosed}
-        selection={mathView}
-        focused={selection[0]}
-        {participants}
-        bind:mode
-        bind:speed
-        bind:explanations
-        bind:scope
-        bind:restartOnSettingsChange
-        {onPlaybackSettingsChange}
-        onParticipants={(id: string, ids: string[]) => {
-          participants = { ...participants, [id]: ids };
-          onPlaybackSettingsChange(true);
-        }}
-        onBranch={activateMathBranch}
-        {previous}
-        {stop}
-        restart={() => startPlayback(0, 1)}
-        toggleCollapsed={() => (timelineClosed = !timelineClosed)}
-        {seek}
-        {play}
-        {playClip}
-        {playNext}
-      />
+      <div class="timeline-pane" class:collapsed={timelineClosed} bind:this={timelinePane}>
+        {#if !timelineClosed}
+          <PaneResizer
+            pane="timeline"
+            target={() => timelinePane}
+            onPreview={(size: number) => (panePreview.timeline = size)}
+            onFinish={(size?: number) => finishPaneResize('timeline', size)}
+          />
+        {/if}
+        <Timeline
+          tracks={plan.tracks}
+          extent={plan.extent}
+          {duration}
+          {time}
+          {playing}
+          playingSteps={activeSteps}
+          {canAdvance}
+          collapsed={timelineClosed}
+          selection={mathView}
+          focused={selection[0]}
+          {participants}
+          bind:mode
+          bind:speed
+          bind:explanations
+          bind:scope
+          bind:restartOnSettingsChange
+          {onPlaybackSettingsChange}
+          onParticipants={(id: string, ids: string[]) => {
+            participants = { ...participants, [id]: ids };
+            onPlaybackSettingsChange(true);
+          }}
+          onBranch={activateMathBranch}
+          {previous}
+          {stop}
+          restart={() => startPlayback(0, 1)}
+          toggleCollapsed={() => (timelineClosed = !timelineClosed)}
+          {seek}
+          {play}
+          {playClip}
+          {playNext}
+        />
+      </div>
     </div>
   </div>
 </div>

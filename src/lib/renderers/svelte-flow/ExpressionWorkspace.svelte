@@ -17,9 +17,12 @@
     Merge,
     Pencil,
     Play,
+    Repeat2,
     Sigma,
     X,
   } from 'lucide-svelte';
+  import MathActionButton from '../../components/MathActionButton.svelte';
+  import MathActionToolbar from '../../components/MathActionToolbar.svelte';
   import MathGlyph from '../../components/MathGlyph.svelte';
   import { animationFrame, planMathematicalAnimation } from '../../engine/animation/animation';
   import { layoutNotation } from '../../engine/layout/notation';
@@ -171,16 +174,9 @@
       );
     });
   });
-  const glyphSize = $derived.by(() => {
-    if (!item.dimensions) return item.id === 'quadratic' ? 35 : 39;
-    const controls = derivation.steps.length > 1 ? 86 : 57;
-    const height = (item.dimensions.height - controls - 16) / 1.08;
-    return Math.max(20, Math.min(40, item.dimensions.width / 8, height));
-  });
+  const glyphSize = $derived(item.id === 'quadratic' ? 35 : 39);
   const scene = $derived(
-    displayingHead && !item.dimensions
-      ? initialScene
-      : layoutNotation(step.expressions, glyphSize, item.offsets),
+    displayingHead ? initialScene : layoutNotation(step.expressions, glyphSize, item.offsets),
   );
   const candidates = $derived(
     mode === 'notation' && notation === 'normalize' && selection
@@ -887,20 +883,20 @@
   onpointercancel={(event: PointerEvent) => endPointer(event, true)}
 />
 
-{#snippet actionButton(action: Offer, inspect = false)}
-  <button
-    type="button"
-    aria-label={action.name}
-    title={action.name}
-    onclick={() => beginAction(action, inspect)}
-  >
-    {#if action.icon === 'left' || action.icon === 'right' || action.icon === 'normalize'}
-      <MathGlyph glyph={action.icon} />
-    {:else}
-      {@const Icon = icons[action.icon]}
-      <Icon size={17} strokeWidth={1.75} />
-    {/if}
-  </button>
+{#snippet actionButton(action: Offer)}
+  {#if action.icon === 'left' || action.icon === 'right' || action.icon === 'normalize'}
+    <MathActionButton
+      glyph={action.icon}
+      label={action.name}
+      onclick={() => beginAction(action, false)}
+    />
+  {:else}
+    <MathActionButton
+      icon={action.id === 'replace-operator' ? Repeat2 : icons[action.icon]}
+      label={action.name}
+      onclick={() => beginAction(action, false)}
+    />
+  {/if}
 {/snippet}
 
 {#snippet historyStep(entry: typeof step, branchId: string)}
@@ -1053,74 +1049,72 @@
     onkeydown={menuKeys}
   >
     {#if mode === 'actions' && !pickup}
-      <div class="action-row">
-        {#each actions.slice(0, 5) as action (action.id)}{@render actionButton(action)}{/each}
+      <MathActionToolbar floating>
+        {#each actions.slice(0, 5) as action (action.id)}
+          {@render actionButton(action)}
+        {/each}
         <span class="action-divider"></span>
-        <button
-          type="button"
-          aria-label="Explain selected element"
-          title="Explain selected element"
-          onclick={() => (mode = 'explain')}><BookOpen size={17} /></button
-        >
+        <MathActionButton
+          icon={BookOpen}
+          label="Explain selected element"
+          onclick={() => (mode = 'explain')}
+        />
         {#if info?.inverse}
-          <button
-            type="button"
-            aria-label="Explain inverse operation"
-            title="Explain inverse operation"
-            onclick={() => (mode = 'inverse')}><ArrowLeftRight size={17} /></button
-          >
+          <MathActionButton
+            icon={ArrowLeftRight}
+            label="Explain inverse operation"
+            onclick={() => (mode = 'inverse')}
+          />
         {/if}
         {#if parent}
-          <button
-            type="button"
-            aria-label="Select containing expression"
-            title="Select containing expression"
-            onclick={() => parent && select(parent.id)}><Brackets size={17} /></button
-          >
+          <MathActionButton
+            icon={Brackets}
+            label="Select containing expression"
+            onclick={() => select(parent.id)}
+          />
         {/if}
         {#if structure && structure.node.id !== focus && structure.node.id !== structure.side.id}
-          <button
-            type="button"
-            aria-label="Select whole signed term"
-            title="Select whole signed term"
-            onclick={() => structure && select(structure.node.id)}><Sigma size={17} /></button
-          >
+          <MathActionButton
+            icon={Sigma}
+            label="Select whole signed term"
+            onclick={() => select(structure.node.id)}
+          />
         {/if}
         {#if structure && structure.side.id !== focus && structure.side.id !== selection?.root.id}
-          <button
-            type="button"
-            aria-label="Select equation side"
-            title="Select equation side"
-            onclick={() => structure && select(structure.side.id)}><Equal size={17} /></button
-          >
+          <MathActionButton
+            icon={Equal}
+            label="Select equation side"
+            onclick={() => select(structure.side.id)}
+          />
         {/if}
-        <button
-          type="button"
-          aria-label="More mathematical actions"
-          title="More mathematical actions"
-          aria-expanded={more}
-          onclick={() => (more = !more)}><Ellipsis size={17} /></button
-        >
-      </div>
+        <MathActionButton
+          icon={Ellipsis}
+          label="More mathematical actions"
+          expanded={more}
+          onclick={() => (more = !more)}
+        />
+      </MathActionToolbar>
       {#if more}
-        <div class="action-row more-actions">
-          {#each actions.slice(5) as action (action.id)}{@render actionButton(action)}{/each}
-          {#if actions[0]}
-            <button
-              type="button"
-              aria-label="Preview transformation"
-              title="Preview transformation"
-              onclick={() => actions[0] && beginAction(actions[0], true)}><Eye size={17} /></button
-            >
-          {/if}
-          {#if selection}
-            <button
-              type="button"
-              aria-label="Pick up mathematical element"
-              title="Pick up mathematical element"
-              onclick={() => (pickup = true)}><Hand size={17} /></button
-            >
-          {/if}
+        <div class="more-actions">
+          <MathActionToolbar floating>
+            {#each actions.slice(5) as action (action.id)}
+              {@render actionButton(action)}
+            {/each}
+            {#if actions[0]}
+              <MathActionButton
+                icon={Eye}
+                label="Preview transformation"
+                onclick={() => actions[0] && beginAction(actions[0], true)}
+              />
+            {/if}
+            {#if selection}
+              <MathActionButton
+                icon={Hand}
+                label="Pick up mathematical element"
+                onclick={() => (pickup = true)}
+              />
+            {/if}
+          </MathActionToolbar>
         </div>
       {/if}
     {:else}
