@@ -831,6 +831,14 @@ test('moves the surviving 60 to its centered keyframe without a position jump', 
   const result = tile.locator('.node-body svg text').filter({ hasText: /^60$/ });
   async function position(time: string) {
     await scrubber.fill(time);
+    await expect(scrubber).toHaveValue(time);
+    // Let the scrubbed scene render before measuring its glyph.
+    await page.evaluate(
+      (): Promise<void> =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
     await expect(result).toHaveCount(1);
     const { x, y, width, height } = required(
       await result.boundingBox(),
