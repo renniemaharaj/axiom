@@ -1,6 +1,7 @@
 <script lang="ts">
+  import NodeConnector from './NodeConnector.svelte';
   import { tick } from 'svelte';
-  import { Handle, Position, useUpdateNodeInternals } from '@xyflow/svelte';
+  import { Position, useUpdateNodeInternals } from '@xyflow/svelte';
   import type { ConnectionState } from '../../workspace/signals';
 
   const {
@@ -65,7 +66,7 @@
   </div>
   {#each handles as { port, center } (port.handle)}
     {@const offscreen = port.state !== 'available' && (center < 5 || center > height - 5)}
-    <Handle
+    <NodeConnector
       id={port.handle}
       type={side === 'left' ? 'target' : 'source'}
       position={side === 'left' ? Position.Left : Position.Right}
@@ -82,7 +83,7 @@
 <style>
   .signal-rail {
     position: absolute;
-    z-index: 4;
+    z-index: var(--layer-connector);
     top: 46px;
     bottom: 29px;
     pointer-events: none;
@@ -115,10 +116,10 @@
     inset-inline: 0;
     box-sizing: border-box;
     height: 21px;
-    margin-left: 7px;
+    margin-left: var(--space-7);
     overflow: hidden;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--text-metadata);
     line-height: 21px;
     text-overflow: ellipsis;
     white-space: nowrap;

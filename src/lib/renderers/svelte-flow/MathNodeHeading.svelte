@@ -9,6 +9,7 @@
     Ellipsis,
   } from 'lucide-svelte';
   import GeometryIcon from './GeometryIcon.svelte';
+  import TileHeader from './TileHeader.svelte';
   import type { MathFlowNode } from './types';
   import { getContext } from 'svelte';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
@@ -28,13 +29,11 @@
   );
 </script>
 
-<div class="node-drag card-heading">
-  <span class="node-icon">
+<TileHeader title={data.item.name} group={data.item.group}>
+  {#snippet icon()}
     {#if data.geometry}<GeometryIcon shape={data.geometry.state.shape} size={19} />
     {:else}<Icon size={16} strokeWidth={1.8} />{/if}
-  </span>
-  <span class="node-title">{data.item.name}</span>
-  {#if data.item.group}<span class="node-group" title={data.item.group}>Grouped</span>{/if}
+  {/snippet}
   {#if expression && !data.geometry}
     <button
       type="button"
@@ -56,4 +55,4 @@
   {:else}
     <GripHorizontal class="node-grip" size={17} />
   {/if}
-</div>
+</TileHeader>

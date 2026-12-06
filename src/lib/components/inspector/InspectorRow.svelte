@@ -22,17 +22,17 @@
 <style>
   .property-row {
     display: grid;
-    min-height: var(--pane-row-height);
+    min-height: var(--row-compact);
     grid-template-columns: minmax(0, 1fr) minmax(0, 63%);
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
     color: var(--muted);
-    font-size: var(--pane-text-size);
-    font-weight: 400;
+    font-size: var(--text-detail);
+    font-weight: var(--weight-normal);
   }
 
   :global(.property-row) + .property-row {
-    margin-top: 3px;
+    margin-top: var(--space-3);
   }
 
   .property-row label {
@@ -41,6 +41,6 @@
 
   .stacked {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+    gap: var(--space-4);
   }
 </style>

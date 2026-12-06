@@ -1,0 +1,39 @@
+:root {
+  font-family: var(--font-ui);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: var(--disabled-opacity);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-width);
+}
+
+.studio {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 460px;
+  color: var(--ink);
+  background: var(--bg);
+  font: var(--type-body);
+}

@@ -43,3 +43,5 @@ npm run quality
 | `npm run audit` | Check the lockfile against npm advisories |
 
 The [engine architecture and verification report](docs/architecture.md) describes the shared contracts and geometry integration points.
+
+See the [UI architecture and component showcase](docs/ui-architecture.md) for frontend development conventions.

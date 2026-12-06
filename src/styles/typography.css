@@ -1,0 +1,71 @@
+.type-app-title,
+.brand {
+  font: var(--type-app-title);
+}
+
+.type-workspace-title,
+.document-name {
+  font: var(--type-workspace-title);
+}
+
+.type-panel-heading,
+.panel-heading h2,
+.timeline-heading {
+  font: var(--type-panel-heading);
+}
+
+.type-section-heading,
+.inspector-section h3,
+.inspector-source-label {
+  font: var(--type-section-heading);
+}
+
+.type-tile-title,
+.math-card .node-title {
+  font: var(--type-tile-title);
+}
+
+.type-body {
+  font: var(--type-body);
+}
+
+.type-control,
+.field-title {
+  font: var(--type-control);
+}
+
+.type-description,
+.input-hint,
+.empty-copy {
+  font: var(--type-description);
+  color: var(--muted);
+}
+
+.type-metadata,
+.object-type {
+  font: var(--type-metadata);
+  color: var(--muted);
+}
+
+.type-caption {
+  font: var(--type-caption);
+  color: var(--faint);
+}
+
+.type-math-result,
+.binding-heading strong {
+  font: var(--type-math-result);
+}
+
+.ui-validation[data-kind='error'].input-hint {
+  color: var(--danger);
+}
+
+.expression-editor textarea {
+  font: var(--type-math-source);
+}
+
+.math-unit {
+  font: var(--type-math-unit);
+  white-space: nowrap;
+}

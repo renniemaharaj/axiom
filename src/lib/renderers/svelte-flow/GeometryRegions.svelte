@@ -1,7 +1,7 @@
 <script lang="ts">
   import InspectorRow from '../../components/inspector/InspectorRow.svelte';
   import InspectorSection from '../../components/inspector/InspectorSection.svelte';
-  import InspectorSelect from '../../components/inspector/InspectorSelect.svelte';
+  import SelectFrame from '../../components/ui/SelectFrame.svelte';
   import type { CompositePart, GeometryEdit, GeometryState } from '../../engine/geometry/state';
 
   const {
@@ -31,7 +31,7 @@
       <legend>Region {index + 1} · {state.baseUnit}</legend>
       <InspectorRow label="Shape">
         {#snippet children(id)}
-          <InspectorSelect>
+          <SelectFrame>
             <select
               {id}
               value={part.shape}
@@ -43,12 +43,12 @@
               <option value="square">Square</option>
               <option value="rectangle">Rectangle</option>
             </select>
-          </InspectorSelect>
+          </SelectFrame>
         {/snippet}
       </InspectorRow>
       <InspectorRow label="Operation">
         {#snippet children(id)}
-          <InspectorSelect>
+          <SelectFrame>
             <select
               {id}
               value={part.mode}
@@ -60,7 +60,7 @@
               <option value="add">Add</option>
               <option value="subtract">Cutout</option>
             </select>
-          </InspectorSelect>
+          </SelectFrame>
         {/snippet}
       </InspectorRow>
       {#each part.shape === 'square' ? squareCoordinates : rectangleCoordinates as coordinate (coordinate)}

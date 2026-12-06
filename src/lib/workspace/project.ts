@@ -1,3 +1,4 @@
+import { tileNotationSize } from '../engine/layout/notation-typography';
 import type { GeometryPresentation } from '../engine/geometry/presentation';
 import type { GeometryProjection } from '../engine/geometry/geometry';
 import { required } from '../invariant';
@@ -476,7 +477,7 @@ export function workspaceScene(
     }
     const clips = active.filter((clip) => clip.objectId === bindingId);
     const progress = Math.max(0, ...clips.map((clip) => (time - clip.start) / clip.duration));
-    const power = item.kind === 'expression' && item.id === 'quadratic' ? 35 : 39;
+    const power = tileNotationSize(item.kind === 'expression' ? item.id : '');
     const build = (expressions: Expr[]) =>
       item.kind === 'expression'
         ? layoutNotation(expressions, power, item.offsets)
@@ -741,7 +742,7 @@ function notationSnapshot(item: ExpressionItem, state: DerivationStep): Scene {
   }
   let scene = cache.get(state);
   if (!scene) {
-    const size = item.id === 'quadratic' ? 35 : 39;
+    const size = tileNotationSize(item.id);
     scene = layoutNotation(state.expressions, size, item.offsets);
     cache.set(state, scene);
   }

@@ -1,0 +1,105 @@
+.branch-outputs {
+  position: relative;
+  display: flex;
+  gap: var(--space-5);
+  flex: 0 0 29px;
+  min-width: 0;
+  padding: 0 var(--space-7) var(--space-4);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--border);
+}
+
+.branch-outputs button {
+  flex: none;
+  max-width: 140px;
+  padding: var(--space-2) var(--space-8);
+  border-bottom: 2px solid var(--branch-color);
+  color: var(--muted);
+  font-size: var(--text-metadata);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-outputs button.active,
+.branch-label.current,
+.stack-label.current {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+.branch-outputs button.playing {
+  box-shadow: inset 0 0 0 2px var(--branch-color, var(--accent));
+}
+
+.svelte-flow__handle.offscreen-output {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.structure-toggle {
+  flex: none;
+  color: var(--muted);
+  padding: var(--space-3);
+  border-radius: var(--radius-xs);
+}
+
+.structure-toggle:hover,
+.structure-toggle[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+.math-card .signal-result {
+  flex: none;
+  padding: 0 var(--space-8) var(--space-4);
+  overflow: hidden;
+  color: var(--accent-ink);
+  font-size: var(--text-metadata);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas .svelte-flow__handle.signal-port {
+  border-color: var(--signal-color, var(--edge-bound));
+  background: var(--signal-color, var(--bg));
+  pointer-events: auto;
+}
+
+.canvas .svelte-flow__handle.signal-port.offscreen-output {
+  pointer-events: none;
+}
+
+.canvas .svelte-flow__handle.signal-port.available {
+  width: 10px;
+  height: 10px;
+  border: 1.5px dashed var(--accent);
+  background: var(--bg);
+}
+
+.canvas .svelte-flow__handle.collective-output {
+  width: 10px;
+  height: 10px;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.signal-port.active {
+  --signal-color: var(--accent);
+}
+
+.signal-port.unused,
+.signal-port.conflicting {
+  --signal-color: var(--scene-negative);
+}
+
+.signal-port.unresolved {
+  --signal-color: var(--warning);
+}
+
+.signal-port.incompatible {
+  --signal-color: var(--scene-axis);
+}

@@ -32,7 +32,7 @@
 {#if selectedEdge}
   {@const expression = geometryDisplayValue(selectedEdge, presentation)}
   {#if expression}<div class="dimension-dock" aria-label="Highlighted edge measurement">
-      <ExpressionNotation {expression} size={15} />
+      <ExpressionNotation {expression} role="compact" />
       <small>{selectedEdge.measurement?.unit}</small>
     </div>{/if}
 {/if}
@@ -40,7 +40,7 @@
   <div class="derivation">
     <p>{illustrationText[geometry.state.illustration]}</p>
     {#each geometry.derivation as equation (equation.id)}
-      <ExpressionNotation expression={equation} size={17} />
+      <ExpressionNotation expression={equation} role="detail" />
     {/each}
   </div>
 {/if}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { InputChange } from '../ui/callbacks';
+  import Checkbox from '../ui/Checkbox.svelte';
   const {
     label,
     name,
@@ -17,13 +19,12 @@
 </script>
 
 <label class="inspector-choice" class:switch-control={switchControl}>
-  <input
-    type="checkbox"
+  <Checkbox
     role={switchControl ? 'switch' : undefined}
     aria-label={name}
     {checked}
     {disabled}
-    onchange={(event) => onChange(event.currentTarget.checked)}
+    onchange={(event: InputChange) => onChange(event.currentTarget.checked)}
   />
   <span>{label}</span>
 </label>
@@ -32,13 +33,13 @@
   .inspector-choice {
     display: flex;
     align-items: center;
-    gap: 7px;
-    min-height: var(--pane-row-height);
-    padding-block: 2px;
-    border-radius: 4px;
+    gap: var(--space-7);
+    min-height: var(--row-compact);
+    padding-block: var(--space-2);
+    border-radius: var(--radius-xs);
     color: var(--muted);
-    font-size: var(--pane-text-size);
-    font-weight: 400;
+    font-size: var(--text-detail);
+    font-weight: var(--weight-normal);
     cursor: pointer;
   }
 
@@ -51,10 +52,10 @@
     overflow-wrap: anywhere;
   }
 
-  input {
+  .inspector-choice :global(input) {
     flex: none;
-    width: 13px;
-    height: 13px;
+    width: var(--icon-sm);
+    height: var(--icon-sm);
     accent-color: var(--accent-filled);
     cursor: inherit;
   }
@@ -63,19 +64,19 @@
     justify-content: space-between;
   }
 
-  .switch-control input {
+  .switch-control :global(input) {
     appearance: none;
     display: grid;
     align-items: center;
     order: 1;
     width: 27px;
     height: 15px;
-    padding-inline: 2px;
-    border-radius: 999px;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-pill);
     background: var(--muted);
   }
 
-  .switch-control input::after {
+  .switch-control :global(input::after) {
     content: '';
     width: 11px;
     height: 11px;
@@ -83,12 +84,12 @@
     background: var(--panel);
   }
 
-  .switch-control input:checked {
+  .switch-control :global(input:checked) {
     justify-items: end;
     background: var(--accent-filled);
   }
 
-  .switch-control input:checked::after {
-    background: white;
+  .switch-control :global(input:checked::after) {
+    background: var(--on-accent-filled);
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Sigma } from 'lucide-svelte';
+  import Button from './ui/Button.svelte';
 
   const {
     icon: Icon,
@@ -8,24 +9,31 @@
     disabled = false,
     active = false,
     size = 17,
+    expanded,
+    controls,
+    pressed,
   }: {
     icon: typeof Sigma;
     label: string;
-    onclick: () => void;
+    onclick: (event: MouseEvent) => void;
     disabled?: boolean;
     active?: boolean;
     size?: number;
+    expanded?: boolean;
+    controls?: string;
+    pressed?: boolean;
   } = $props();
 </script>
 
-<button
-  type="button"
-  class="icon-button"
-  class:active
+<Button
+  class={active ? 'icon-button active' : 'icon-button'}
+  aria-expanded={expanded}
+  aria-controls={controls}
+  aria-pressed={pressed}
   {disabled}
   {onclick}
   aria-label={label}
   title={label}
 >
   <Icon {size} strokeWidth={1.75} />
-</button>
+</Button>

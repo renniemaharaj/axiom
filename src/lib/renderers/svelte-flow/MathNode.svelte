@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { tileNotationSize } from '../../engine/layout/notation-typography';
   import { getContext, type Snippet } from 'svelte';
-  import { fade } from 'svelte/transition';
+  import TileSurface from './TileSurface.svelte';
   import type { NodeProps } from '@xyflow/svelte';
   import { layoutNotation } from '../../engine/layout/notation';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
@@ -29,7 +30,7 @@
     if (!originalLines) {
       return data.item.kind === 'spatial' && data.item.spec.kind === 'blocks' ? 230 : undefined;
     }
-    const measured = layoutNotation(originalLines, id === 'quadratic' ? 35 : 39);
+    const measured = layoutNotation(originalLines, tileNotationSize(id));
     return Math.max(140, Math.min(360, Math.ceil(measured.height) + 117));
   });
   const minimum = $derived(tileMinimum(data.item, undefined, !!data.geometry));
@@ -38,29 +39,27 @@
   const expression = $derived(data.item.kind === 'expression');
   const graph = $derived(data.item.kind === 'spatial' && data.item.spec.kind === 'graph');
   const blocks = $derived(data.item.kind === 'spatial' && data.item.spec.kind === 'blocks');
+  const kind = $derived.by(() => {
+    if (data.geometry) return 'geometry';
+    if (expression) return 'expression';
+    if (graph) return 'graph';
+    if (blocks) return 'blocks';
+    return 'spatial';
+  });
   const chosen = $derived(!!(selected || data.focused));
 </script>
 
 <MathNodeBranches {id} {data} {cardWidth}>
   {#snippet children(branchStrip: Snippet, branchPorts: Snippet)}
-    <article
-      bind:this={cardElement}
-      transition:fade|global={{
-        duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 140,
-      }}
-      class="math-card"
-      class:expression={expression && !data.geometry}
-      class:geometry={!!data.geometry}
-      class:graph
-      class:chosen
-      class:presenting={data.presenting}
-      class:blocks
-      class:sized={cardWidth !== undefined}
-      style:width={cardWidth !== undefined ? cardWidth + 'px' : undefined}
-      style:height={!data.geometry && cardHeight !== undefined ? cardHeight + 'px' : undefined}
-      style:min-height={data.geometry && cardHeight !== undefined ? cardHeight + 'px' : undefined}
-      class:experimental={data.verdict?.status === 'invalid'}
-      data-testid={`object-${id}`}
+    <TileSurface
+      {id}
+      {kind}
+      width={cardWidth}
+      height={cardHeight}
+      selected={chosen}
+      presenting={data.presenting}
+      experimental={data.verdict?.status === 'invalid'}
+      bind:element={cardElement}
     >
       <MathNodeHeading {id} {data} />
       <MathNodeBody {id} {data} selected={chosen} sized={cardWidth !== undefined} />
@@ -68,7 +67,7 @@
       {#if expression}
         {@render branchStrip()}
       {/if}
-    </article>
+    </TileSurface>
 
     <TileResizer
       item={data.item}

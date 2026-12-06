@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Handle, Position } from '@xyflow/svelte';
+  import NodeConnector from './NodeConnector.svelte';
+  import { Position } from '@xyflow/svelte';
   import { parse } from '../../engine/mathematics/expression';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
   import { geometryInput, type InputPort } from '../../workspace/signals';
@@ -21,7 +22,7 @@
     style:top={((index + 1) / (geometry.definition.fields.length + 1)) * 100 + '%'}
     data-state={port?.state}
   >
-    <Handle
+    <NodeConnector
       id={geometryInput(field.key)}
       type="target"
       position={Position.Left}
@@ -33,7 +34,7 @@
     <span aria-hidden="true"
       ><ExpressionNotation
         expression={parse(geometry.state.symbols?.[field.key] ?? field.key)}
-        size={12}
+        role="connector"
       /></span
     >
   </div>

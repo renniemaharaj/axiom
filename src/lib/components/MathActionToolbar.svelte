@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { moveToolbarFocus } from './ui/behavior/toolbar-keys';
 
   const {
     children,
@@ -12,24 +13,7 @@
   } = $props();
 
   function navigate(event: KeyboardEvent & { currentTarget: HTMLDivElement }) {
-    if (!label || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-
-    const buttons = [
-      ...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
-    ];
-    const current = buttons.findIndex((button) => button === event.target);
-    if (current < 0) return;
-
-    let next = 0;
-    if (event.key === 'End') {
-      next = buttons.length - 1;
-    } else if (event.key !== 'Home') {
-      const direction = event.key === 'ArrowLeft' ? -1 : 1;
-      next = (current + direction + buttons.length) % buttons.length;
-    }
-
-    event.preventDefault();
-    buttons[next]?.focus();
+    if (label) moveToolbarFocus(event, event.currentTarget);
   }
 </script>
 
@@ -48,13 +32,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
   }
 
   .floating {
-    --math-action-size: 28px;
+    --math-action-size: var(--control-compact);
     --math-action-background: transparent;
     --math-action-border: transparent;
-    gap: 2px;
+    gap: var(--space-2);
   }
 </style>

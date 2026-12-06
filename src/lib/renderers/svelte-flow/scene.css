@@ -1,0 +1,103 @@
+.svg-scene {
+  svg {
+    display: block;
+    max-width: none;
+    overflow: visible;
+  }
+
+  &.fit {
+    max-width: 100%;
+    height: auto;
+  }
+
+  text {
+    fill: currentColor;
+    font-family: var(--font-math);
+  }
+
+  .ui-text {
+    font-family: var(--font-ui);
+  }
+
+  line,
+  path {
+    stroke: currentColor;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  path.filled,
+  .geometry:not([fill]) {
+    fill: currentColor;
+  }
+
+  .symbol {
+    cursor: pointer;
+    outline: none;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .symbol-hit {
+    fill: transparent;
+  }
+
+  .pending-chip {
+    fill: var(--accent-soft);
+    stroke: var(--accent-stroke);
+    stroke-width: 0.8;
+  }
+
+  .symbol:hover .pending-chip,
+  .symbol:focus-visible .pending-chip,
+  .symbol.active .pending-chip {
+    stroke: var(--accent);
+    stroke-width: 1.3;
+  }
+
+  .line-hit {
+    stroke: transparent;
+  }
+
+  .symbol:hover .symbol-hit,
+  .symbol:focus-visible .symbol-hit,
+  .symbol.active .symbol-hit {
+    fill: var(--accent-soft);
+  }
+
+  .symbol:hover > line:not(.line-hit),
+  .symbol.active > line:not(.line-hit) {
+    stroke: var(--accent);
+  }
+
+  .symbol.target .symbol-hit,
+  .symbol.target .line-hit {
+    stroke: var(--warning);
+    stroke-dasharray: 2 2;
+  }
+
+  .symbol.target[data-rank='1'] .symbol-hit,
+  .symbol.target[data-rank='1'] .line-hit {
+    stroke: var(--success);
+    stroke-dasharray: none;
+  }
+
+  .symbol.target[data-quality='moderate'] .symbol-hit {
+    stroke: var(--warning);
+    stroke-dasharray: 4 2;
+  }
+
+  .symbol.target[data-quality='low'] .symbol-hit {
+    stroke: var(--faint);
+    stroke-dasharray: 1 3;
+  }
+
+  .symbol.destination .symbol-hit {
+    fill: var(--accent-soft);
+  }
+
+  .symbol.active text {
+    fill: var(--accent);
+  }
+}

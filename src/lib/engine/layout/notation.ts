@@ -1,3 +1,4 @@
+import { notationScale } from './notation-typography';
 import { binaryOperands, isCoefficientProduct, operator, type Expr } from '../mathematics/expression';
 import { mathGlyphs } from './mathGlyphs';
 import type { Point, Primitive, Scene } from '../scene/model';
@@ -70,7 +71,7 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
     if (expression.kind === 'symbol' && expression.value.includes('_')) {
       const [variable = '', index = ''] = expression.value.split('_');
       const base = text(id, id, variable, size, true);
-      const indexBox = text(`${id}:subscript`, id, index, size * 0.62);
+      const indexBox = text(`${id}:subscript`, id, index, size * notationScale.script);
       return {
         ...base,
         width: base.width + indexBox.width,
@@ -112,8 +113,8 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
   }
 
   if (op === '/') {
-    const top = measure(args[0], size * 0.84, 0, true);
-    const bottom = measure(binaryOperands(expression)[1], size * 0.84, 0, true);
+    const top = measure(args[0], size * notationScale.fraction, 0, true);
+    const bottom = measure(binaryOperands(expression)[1], size * notationScale.fraction, 0, true);
     const width = Math.max(top.width, bottom.width) + size * 0.48;
     const bar = top.height + size * 0.12;
     const bottomY = bar + size * 0.13;
@@ -143,7 +144,7 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
 
   if (op === '^') {
     const base = measure(args[0], size, 7);
-    const power = measure(binaryOperands(expression)[1], size * 0.62, 0, true);
+    const power = measure(binaryOperands(expression)[1], size * notationScale.script, 0, true);
     const extra = Math.max(0, power.height - base.baseline * 0.51);
     const box: Box = {
       width: base.width + power.width + 2,
@@ -319,7 +320,7 @@ function measure(expression: Expr, size: number, minimum = 0, suppressGroup = fa
       height: Math.max(6, size * 0.18),
       radius: 2,
     });
-  } else if (second) box = horizontal([first, mark, second], size * 0.18);
+  } else if (second) box = horizontal([first, mark, second], size * notationScale.operatorGap);
   else box = first;
 
   return priority < minimum ? group(box) : box;

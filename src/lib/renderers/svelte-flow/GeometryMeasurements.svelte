@@ -1,7 +1,7 @@
 <script lang="ts">
   import InspectorRow from '../../components/inspector/InspectorRow.svelte';
   import InspectorSection from '../../components/inspector/InspectorSection.svelte';
-  import InspectorSelect from '../../components/inspector/InspectorSelect.svelte';
+  import SelectFrame from '../../components/ui/SelectFrame.svelte';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
   import type { GeometryPresentation } from '../../engine/geometry/presentation';
   import type { GeometryEdit } from '../../engine/geometry/state';
@@ -48,7 +48,7 @@
 <InspectorSection title="Measurements" expanded>
   <InspectorRow label="Default unit">
     {#snippet children(id)}
-      <InspectorSelect>
+      <SelectFrame>
         <select
           {id}
           aria-label="Default measurement unit"
@@ -60,12 +60,12 @@
             <option value={unit.id}>{unit.label}</option>
           {/each}
         </select>
-      </InspectorSelect>
+      </SelectFrame>
     {/snippet}
   </InspectorRow>
   <InspectorRow label="Precision">
     {#snippet children(id)}
-      <InspectorSelect>
+      <SelectFrame>
         <select
           {id}
           aria-label="Measurement precision"
@@ -80,12 +80,12 @@
             <option value={digits}>{digits} significant digits</option>
           {/each}
         </select>
-      </InspectorSelect>
+      </SelectFrame>
     {/snippet}
   </InspectorRow>
   <InspectorRow label="Format">
     {#snippet children(id)}
-      <InspectorSelect>
+      <SelectFrame>
         <select
           {id}
           aria-label="Measurement formatting"
@@ -96,7 +96,7 @@
           <option value="decimal">Decimal</option>
           <option value="scientific">Scientific</option>
         </select>
-      </InspectorSelect>
+      </SelectFrame>
     {/snippet}
   </InspectorRow>
   <InspectorSection title="Unit overrides" expanded={false} nested>
@@ -104,7 +104,7 @@
       {@const dimension = fields.some((field) => field.key === measurement.key)}
       <InspectorRow label={measurement.label}>
         {#snippet children(id)}
-          <InspectorSelect>
+          <SelectFrame>
             <select
               {id}
               aria-label={measurement.label + ' unit'}
@@ -120,7 +120,7 @@
                 <option value={unit.id}>{unit.label}</option>
               {/each}
             </select>
-          </InspectorSelect>
+          </SelectFrame>
         {/snippet}
       </InspectorRow>
     {/each}

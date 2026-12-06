@@ -1,6 +1,8 @@
 <script lang="ts">
   import { Code2 } from 'lucide-svelte';
   import ExpressionSource from '../ExpressionSource.svelte';
+  import StatusMessage from '../ui/StatusMessage.svelte';
+  import Button from '../ui/Button.svelte';
 
   let {
     id,
@@ -44,10 +46,10 @@
   />
 </div>
 {#if error}
-  <p class="input-hint inspector-error" role="alert">{error}</p>
+  <StatusMessage message={error} kind="error" class="input-hint" inline assertive />
 {:else}
   <p class="input-hint">{hint}</p>
 {/if}
 {#if applyLabel}
-  <button type="button" class="inspector-action edit-button" onclick={onCommit}>{applyLabel}</button>
+  <Button class="inspector-action edit-button" onclick={onCommit}>{applyLabel}</Button>
 {/if}

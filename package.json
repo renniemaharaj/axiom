@@ -16,8 +16,9 @@
     "lint": "eslint . --max-warnings 0",
     "test:lint": "node --experimental-strip-types scripts/verify-lint.ts",
     "audit": "npm audit",
-    "quality": "npm run format:check && npm run lint && npm run test:lint && npm run check && npm run check:architecture && npm run test:all && npm run build && npm run audit",
-    "check:architecture": "node --experimental-strip-types scripts/check-dependencies.ts"
+    "quality": "npm run format:check && npm run lint && npm run test:lint && npm run check && npm run check:architecture && npm run check:ui && npm run test:all && npm run build && npm run audit",
+    "check:architecture": "node --experimental-strip-types scripts/check-dependencies.ts",
+    "check:ui": "node --experimental-strip-types scripts/check-ui-components.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.0",

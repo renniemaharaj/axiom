@@ -1,0 +1,320 @@
+.app-header {
+  display: grid;
+  grid-template-columns: 1fr minmax(160px, 1fr) 1fr;
+  align-items: center;
+  gap: var(--space-12);
+  height: 61px;
+  flex: none;
+  padding: 0 var(--space-18);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  z-index: var(--layer-header);
+}
+
+.brand,
+.header-actions,
+.header-history,
+.document-heading {
+  @apply flex items-center;
+}
+
+.brand {
+  gap: var(--space-10);
+  font-size: var(--text-title);
+  font-weight: var(--weight-title);
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+
+.brand-mark {
+  @apply grid place-items-center;
+  width: 31px;
+  height: 31px;
+  border-radius: var(--radius-lg);
+  background: var(--brand-surface);
+  color: var(--on-brand);
+}
+
+.brand-divider,
+.action-divider {
+  height: 19px;
+  width: 1px;
+  margin: 0 var(--space-3);
+  background: var(--border);
+}
+
+.brand-caption {
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+  letter-spacing: -0.02em;
+  font-size: var(--text-control);
+}
+
+.document-heading {
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.document-name {
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-xs);
+  padding: 0 var(--space-4);
+  font-size: var(--text-control);
+  font-weight: var(--weight-strong);
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.document-name:hover,
+.item-name:hover {
+  background: var(--surface);
+}
+
+.save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+  color: var(--faint);
+  font-size: var(--text-metadata);
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-saved);
+}
+
+.header-actions {
+  justify-content: flex-end;
+  gap: var(--space-5);
+}
+
+.header-history {
+  gap: var(--space-1);
+}
+
+.studio-main {
+  display: grid;
+  position: relative;
+  --workspace-width: clamp(
+    142px,
+    var(--workspace-size, var(--side-width)),
+    max(142px, min(440px, 34vw))
+  );
+  --properties-width: clamp(
+    196px,
+    var(--inspector-size, var(--inspector-width)),
+    max(196px, min(520px, 44vw))
+  );
+  grid-template-columns: var(--workspace-width) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+
+.studio-main.sidebar-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.library {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+
+.panel-heading,
+.canvas-heading {
+  @apply flex items-center gap-2;
+  height: 48px;
+  flex: none;
+  padding: 0 13px 0 17px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.panel-heading {
+  justify-content: space-between;
+}
+
+.panel-heading h2 {
+  @apply flex items-center gap-2;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-control);
+}
+
+.panel-heading h2 svg,
+.canvas-heading > svg {
+  color: var(--accent-ink);
+}
+
+.library-section {
+  padding: 17px var(--space-12);
+  border-bottom: 1px solid var(--border);
+}
+
+.tools-section,
+.library-formula {
+  overflow: auto;
+}
+
+.inspector,
+.library-formula {
+  font-size: var(--text-detail);
+  line-height: var(--leading-control);
+}
+
+:is(.inspector, .library-formula) select {
+  line-height: normal;
+}
+
+:is(.inspector, .library-formula) button:not(.icon-button) {
+  font-size: var(--text-detail);
+  font-weight: var(--weight-semibold);
+}
+
+.library-formula {
+  padding: var(--space-12);
+}
+
+.section-heading {
+  @apply flex items-center justify-between;
+  margin-right: var(--space-8);
+  color: var(--muted);
+  font-size: var(--text-metadata);
+}
+
+.section-label {
+  margin: 0 0 var(--space-9) var(--space-7);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-control);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+}
+
+.section-heading span {
+  margin-bottom: var(--space-9);
+}
+
+.library-tool,
+.object-row {
+  @apply flex items-center gap-2.5;
+  width: 100%;
+  min-height: 37px;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-8);
+  color: var(--muted);
+  text-align: left;
+  font-size: var(--text-control);
+  font-weight: var(--weight-medium);
+}
+
+.library-tool span,
+.object-row span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-tool svg,
+.object-row svg {
+  flex: none;
+}
+
+.library-tool:hover,
+.object-row:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.library-tool.add-expression {
+  border: 1px solid var(--accent-stroke);
+  margin-bottom: var(--space-4);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  font-weight: var(--weight-strong);
+}
+
+.library-tool.add-expression:hover {
+  border-color: var(--accent);
+}
+
+.trailing-icon {
+  color: var(--faint);
+}
+
+.more-tools {
+  margin-top: var(--space-2);
+}
+
+.rotated {
+  transform: rotate(180deg);
+}
+
+.spatial-menu {
+  border-left: 1px solid var(--border);
+  margin-left: var(--space-14);
+  padding-left: var(--space-5);
+}
+
+.objects-section {
+  flex: 1;
+  overflow: auto;
+  min-height: 70px;
+}
+
+.object-row.active {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  font-weight: var(--weight-strong);
+}
+
+.library-footer {
+  @apply flex items-center gap-1;
+  padding: var(--space-8) var(--space-12);
+  border-top: 1px solid var(--border);
+}
+
+.work-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--properties-width);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.work-area.inspector-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.canvas-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.canvas-heading {
+  font-size: var(--text-control);
+  font-weight: var(--weight-strong);
+}
+
+.canvas-count {
+  padding-left: var(--space-10);
+  margin-left: var(--space-3);
+  border-left: 1px solid var(--border);
+  color: var(--faint);
+  font-size: var(--text-detail);
+  font-weight: var(--weight-normal);
+}
+
+.expand-inspector {
+  margin-left: auto;
+}

@@ -32,24 +32,24 @@
 
 <style>
   details.inspector-section {
-    padding-block: 7px;
+    padding-block: var(--space-7);
   }
 
   details.inspector-section.nested {
     border: 0;
-    margin-top: 3px;
+    margin-top: var(--space-3);
     padding: 0;
   }
 
   summary {
     display: flex;
-    min-height: var(--pane-row-height);
+    min-height: var(--row-compact);
     align-items: center;
-    gap: 5px;
-    border-radius: 4px;
+    gap: var(--space-5);
+    border-radius: var(--radius-xs);
     color: var(--ink);
-    font-size: var(--pane-heading-size);
-    font-weight: var(--pane-heading-weight);
+    font-size: var(--text-control);
+    font-weight: var(--weight-semibold);
     cursor: pointer;
     list-style: none;
   }
@@ -73,6 +73,6 @@
 
   .nested > summary {
     color: var(--muted);
-    font-size: var(--pane-text-size);
+    font-size: var(--text-detail);
   }
 </style>

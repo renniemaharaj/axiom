@@ -1,20 +1,12 @@
 <script lang="ts">
   import { setContext, untrack } from 'svelte';
-  import { Background, SvelteFlow, type Connection, type Edge } from '@xyflow/svelte';
-  import type { Point } from '../../engine/scene/model';
-  import type { PlaybackFocus } from '../../workspace/timeline';
-  import { branchColor, branchOutput, mainBranch, solutionBranches } from '../../workspace/derivations';
-  import {
-    inputHandle,
-    vacantInput,
-    componentPrefix,
-    geometryPortAvailable,
-  } from '../../workspace/signals';
-  import type { Link, VisualItem } from '../../workspace/project';
+  import { Background, SvelteFlow, type Edge } from '@xyflow/svelte';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
   import MathNode from './MathNode.svelte';
   import ViewportTools from './ViewportTools.svelte';
   import { minimumZoom, symbolSelection, type MathFlowNode } from './types';
+  import type { CanvasProps } from './canvas-props';
+  import { canConnect, projectEdges, projectNodes } from './flow-projection';
 
   const {
     visuals,
@@ -48,39 +40,7 @@
     onResizeMath,
     onResizeGeometry,
     onToggleStructure,
-  }: {
-    visuals: VisualItem[];
-    links: Link[];
-    focused: string[];
-    dimensionSelection?: { id: string; key: string } | undefined;
-    symbol?: string | undefined;
-    dark: boolean;
-    fitRequest: number;
-    centerRequest?: { x: number; y: number; request: number; preserveZoom?: boolean } | undefined;
-    playbackFocus?: PlaybackFocus | undefined;
-    presenting: string[];
-    onGeometryEdit: MathInteraction['geometryEdit'];
-    onOpenGeometryFormula: MathInteraction['openGeometryFormula'];
-    onGeometryInspect: MathInteraction['geometryInspect'];
-    onSelectGeometryDimension: MathInteraction['selectGeometryDimension'];
-    onEdit: (id: string) => void;
-    onFocus: (ids: string[]) => void;
-    onSymbol: (id: string, symbol: string) => void;
-    onMove: (nodes: { id: string; position: Point }[]) => void;
-    onConnect: (connection: Connection) => void;
-    onDelete: (nodes: string[], edges: string[]) => void;
-    onMathAction: MathInteraction['action'];
-    onInspectSubstitution: MathInteraction['inspectSubstitution'];
-    onApplySubstitution: MathInteraction['applySubstitution'];
-    onBrowseStep: MathInteraction['browse'];
-    onActivateBranch: MathInteraction['activate'];
-    onRenameBranch: MathInteraction['rename'];
-    onPinState: MathInteraction['pin'];
-    explanations: boolean;
-    onToggleStructure: MathInteraction['toggleStructure'];
-    onResizeMath: MathInteraction['resize'];
-    onResizeGeometry: MathInteraction['resizeGeometry'];
-  } = $props();
+  }: CanvasProps = $props();
 
   let nodes = $state.raw<MathFlowNode[]>([]);
   let edges = $state.raw<Edge[]>([]);
@@ -106,81 +66,23 @@
   const nodeTypes = { math: MathNode };
 
   $effect.pre(() => {
-    const previous = new Map(untrack(() => nodes).map((node) => [node.id, node]));
-    const names = new Map(visuals.map(({ item }) => [item.id, item.name]));
-    nodes = visuals.map((visual) => {
-      const { item } = visual;
-      const current = previous.get(item.id);
-      const selected = focused.includes(item.id);
-
-      const node: MathFlowNode = {
-        ...current,
-        id: item.id,
-        type: 'math',
-        position: moving && current ? current.position : item.position,
-        selected,
-        dragHandle: '.node-drag',
-        draggable: !pan,
-        data: {
-          ...visual,
-          explanations,
-          focused: selected,
-          presenting: presenting.includes(item.id),
-          symbol: selected ? symbol : undefined,
-          dimensionKey:
-            selected && dimensionSelection?.id === item.id ? dimensionSelection.key : undefined,
-          bindingName:
-            item.kind === 'spatial' && item.spec.expressionId
-              ? names.get(item.spec.expressionId)
-              : undefined,
-        },
-      };
-      return node;
-    });
+    nodes = projectNodes(
+      untrack(() => nodes),
+      moving,
+      pan,
+      {
+        visuals,
+        focused,
+        presenting,
+        symbol,
+        dimensionSelection,
+        explanations,
+      },
+    );
   });
 
   $effect.pre(() => {
-    edges = links.map((link) => {
-      const visual = visuals.find((visual) => visual.item.id === link.source);
-      const item = visual?.item;
-      const handle =
-        link.sourceHandle ?? (item?.kind === 'expression' ? branchOutput(mainBranch) : undefined);
-      const branches =
-        item?.kind === 'expression' && item.derivation ? solutionBranches(item.derivation) : [];
-      const pin =
-        item?.kind === 'expression'
-          ? item.derivation?.pins?.find((pin) => 'pin:' + pin.id === handle)
-          : undefined;
-      const branch = branches.find(
-        (branch) => branchOutput(branch.id) === handle || branch.id === pin?.branch,
-      );
-      const active =
-        focused.includes(link.source) && 'branch:' + visual?.mathSelection?.branch === handle;
-      const playing = visual?.playingBranches?.includes(branch?.id ?? mainBranch) ?? false;
-      const target = visuals.find((visual) => visual.item.id === link.target);
-      const port = target?.inputs?.find((port) => port.id === link.id);
-      const unavailable = visual?.components?.some((port) => port.handle === handle && !port.node);
-      let color = branch
-        ? branchColor(branch.color)
-        : link.binding
-          ? 'var(--edge-bound)'
-          : 'var(--accent)';
-      if (unavailable || port?.state === 'unused' || port?.state === 'conflicting')
-        color = 'var(--scene-negative)';
-      else if (port?.state === 'unresolved') color = 'var(--warning)';
-      else if (port?.state === 'incompatible') color = 'var(--scene-axis)';
-      const targetHandle = target?.item.kind === 'expression' || port ? inputHandle(link) : undefined;
-      return {
-        id: link.id,
-        source: link.source,
-        target: link.target,
-        ...(handle !== undefined ? { sourceHandle: handle } : {}),
-        ...(targetHandle !== undefined ? { targetHandle } : {}),
-        type: 'smoothstep',
-        animated: playing,
-        style: `stroke: ${color}; stroke-width: ${active || playing ? 2.5 : 1.5}; ${link.binding ? 'stroke-dasharray: 4 4' : ''}`,
-      };
-    });
+    edges = projectEdges(links, visuals, focused);
   });
 
   function focusNodes(selection: MathFlowNode[]) {
@@ -220,18 +122,7 @@
   onnodedragstop={finishDrag}
   onselectiondragstart={() => (moving = true)}
   onselectiondragstop={finishDrag}
-  isValidConnection={(connection) => {
-    if (connection.source === connection.target) return false;
-    const target = visuals.find((visual) => visual.item.id === connection.target)?.item;
-    if (!target) return false;
-    if (target.kind === 'expression') {
-      return (
-        connection.targetHandle === vacantInput(target) ||
-        (!!connection.targetHandle && geometryPortAvailable(target, connection.targetHandle, links))
-      );
-    }
-    return target.spec.kind === 'blocks' || !connection.sourceHandle?.startsWith(componentPrefix);
-  }}
+  isValidConnection={(connection) => canConnect(connection, visuals, links)}
   onconnect={onConnect}
   ondelete={({ nodes: removed, edges: disconnected }) =>
     onDelete(

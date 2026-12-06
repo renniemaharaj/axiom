@@ -53,7 +53,7 @@
   data-state={reading?.status}
   onclick={(event) => onSelect(event.currentTarget, event.detail === 2)}
 >
-  <ExpressionNotation expression={notation} size={17} fit />
+  <ExpressionNotation expression={notation} role="detail" fit />
   {#if connected || (entry?.unit !== geometry.state.baseUnit && entry?.unit !== '1')}
     {@const unit = connected ? reading?.measurement?.unit : entry?.unit}
     {#if unit && unit !== '1'}<small>{unit}</small>{/if}
@@ -65,14 +65,14 @@
     border: 1px solid var(--border-strong);
     background: var(--panel);
     color: var(--ink);
-    border-radius: 7px;
-    padding: 1px 7px;
+    border-radius: var(--radius-lg);
+    padding: var(--space-1) var(--space-7);
     min-height: 27px;
     min-width: 27px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: var(--space-3);
     max-width: min(86px, 24cqi);
     cursor: pointer;
     box-shadow: 0 2px 5px color-mix(in srgb, var(--accent) 9%, transparent);
@@ -97,7 +97,7 @@
   }
 
   small {
-    font-size: 9px;
+    font-size: var(--text-micro);
     color: var(--muted);
   }
 </style>

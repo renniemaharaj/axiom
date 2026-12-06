@@ -1,0 +1,143 @@
+.pane-resizer {
+  position: absolute;
+  z-index: var(--layer-dropdown);
+  display: grid;
+  place-items: center;
+  width: 12px;
+  padding: 0;
+  inset-block: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  touch-action: none;
+}
+
+.pane-resizer:not(:disabled) {
+  cursor: ew-resize;
+}
+
+.pane-resizer-workspace {
+  left: calc(var(--workspace-width) - 6px);
+}
+
+.pane-resizer-inspector {
+  left: -7px;
+}
+
+.pane-resizer.horizontal {
+  inset: -6px 0 auto;
+  width: auto;
+  height: 12px;
+  cursor: ns-resize;
+}
+
+.pane-resizer::before {
+  position: absolute;
+  content: '';
+  inset-block: 0;
+  width: 2px;
+  background: var(--accent-stroke);
+  opacity: 0;
+}
+
+.pane-resizer span {
+  z-index: var(--layer-local);
+  width: 8px;
+  height: 19px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(currentColor, currentColor) center / 2px 11px no-repeat var(--panel);
+  opacity: 0;
+}
+
+.pane-resizer.horizontal::before {
+  inset: auto 0;
+  width: auto;
+  height: 2px;
+}
+
+.pane-resizer.horizontal span {
+  width: 19px;
+  height: 8px;
+  background-size: 11px 2px;
+}
+
+.pane-resizer:is(:hover, :focus-visible, [data-resizing])::before,
+.pane-resizer:is(:hover, :focus-visible, [data-resizing]) span {
+  opacity: 1;
+}
+
+.tile-resize {
+  position: absolute;
+  z-index: var(--layer-indicator);
+  display: block;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.svelte-flow__node:hover > .tile-resize,
+.svelte-flow__node:has(.math-card.chosen) > .tile-resize,
+.tile-resize:is(:focus-visible, [data-resizing]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tile-resize.corner {
+  width: 12px;
+  height: 12px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+}
+
+.tile-resize:is([data-direction='top'], [data-direction='bottom']) {
+  inset-inline: 14px;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.tile-resize:is([data-direction='left'], [data-direction='right']) {
+  inset-block: 14px;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.tile-resize[data-direction^='top'] {
+  top: -4px;
+}
+
+.tile-resize[data-direction^='bottom'] {
+  bottom: -4px;
+}
+
+.tile-resize[data-direction$='left'] {
+  left: -4px;
+}
+
+.tile-resize[data-direction$='right'] {
+  right: -4px;
+}
+
+.tile-resize:is([data-direction='top-left'], [data-direction='bottom-right']) {
+  cursor: nwse-resize;
+}
+
+.tile-resize:is([data-direction='top-right'], [data-direction='bottom-left']) {
+  cursor: nesw-resize;
+}
+
+.svelte-flow__node:has(> .tile-resize:is(:hover, [data-resizing])) > .math-card {
+  border-color: var(--accent);
+}
+
+.svelte-flow__node .svelte-flow__handle {
+  z-index: var(--layer-connector);
+}
+
+.svelte-flow:has(.svelte-flow__handle.connectingfrom) :is(.tile-resize, .geometry-edge-hit) {
+  pointer-events: none;
+}

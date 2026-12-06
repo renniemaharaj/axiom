@@ -5,26 +5,26 @@
   const { children }: { children: Snippet } = $props();
 </script>
 
-<span class="inspector-select">
+<span class="ui-select">
   {@render children()}
   <ChevronDown size={14} aria-hidden="true" />
 </span>
 
 <style>
-  .inspector-select {
+  .ui-select {
     position: relative;
     display: block;
     min-width: 0;
   }
 
-  .inspector-select :global(select) {
+  .ui-select :global(select) {
     appearance: none;
     padding-inline-end: 27px;
     text-overflow: ellipsis;
     cursor: pointer;
   }
 
-  .inspector-select :global(svg) {
+  .ui-select :global(svg) {
     position: absolute;
     inset-inline-end: 8px;
     top: 50%;

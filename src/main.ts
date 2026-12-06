@@ -8,4 +8,10 @@ import './app.css';
 
 const target = document.getElementById('app');
 if (!target) throw new Error('The Axiom mount point is missing.');
-mount(App, { target });
+if (import.meta.env.DEV && window.location.pathname === '/_ui') {
+  void import('./lib/showcase/Showcase.svelte').then(({ default: Showcase }) =>
+    mount(Showcase, { target }),
+  );
+} else {
+  mount(App, { target });
+}

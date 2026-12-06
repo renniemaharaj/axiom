@@ -310,3 +310,29 @@ export const stepLabel = (step: DerivationStep): string =>
   step.changes.map(({ change }) => change.label).join(', ') || 'Original expression';
 export const stepText = (step: DerivationStep): string =>
   step.expressions.map((line) => format(line)).join(' • ');
+
+interface StepGroup<T> {
+  id: string;
+  label?: string | undefined;
+  steps: T[];
+}
+
+export function groupDerivationSteps<T extends { id: string }>(
+  steps: readonly T[],
+  groupFor: (step: T) => DerivationStep['group'],
+): StepGroup<T>[] {
+  const groups: StepGroup<T>[] = [];
+
+  for (const step of steps) {
+    const group = groupFor(step);
+    const previous = groups.at(-1);
+
+    if (group && previous?.id === group.id) {
+      previous.steps.push(step);
+    } else {
+      groups.push({ id: group?.id ?? step.id, label: group?.label, steps: [step] });
+    }
+  }
+
+  return groups;
+}

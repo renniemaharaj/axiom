@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Handle, Position } from '@xyflow/svelte';
+  import NodeConnector from './NodeConnector.svelte';
+  import { Position } from '@xyflow/svelte';
   import { evaluationLabel } from '../../engine/mathematics/evaluation';
   import {
     geometryInput,
@@ -61,14 +62,14 @@
   <SignalRail {id} side="left" ports={inputs} />
 {/if}
 {#if data.item.kind === 'spatial'}
-  <Handle
+  <NodeConnector
     type="target"
     position={Position.Top}
     isConnectable={!blocks || !data.item.spec.expressionId}
   />
 {/if}
 {#if expression}
-  {#if !data.geometry}<Handle
+  {#if !data.geometry}<NodeConnector
       type="source"
       id={structureOutput}
       position={Position.Right}
@@ -81,5 +82,5 @@
     <SignalRail {id} side="right" ports={components} />
   {/if}
 {:else}
-  <Handle type="source" position={Position.Bottom} />
+  <NodeConnector type="source" position={Position.Bottom} />
 {/if}

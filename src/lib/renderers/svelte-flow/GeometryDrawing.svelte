@@ -79,7 +79,7 @@
       disabled={playing}
       onclick={(event) => openFormula(primary.definition.key, 'formula', event.currentTarget)}
     >
-      <ExpressionNotation expression={formulaEquation(primary, primaryFormula)} size={26} fit />
+      <ExpressionNotation expression={formulaEquation(primary, primaryFormula)} role="display" fit />
     </button>
   {/if}
   {#each diagram.labels as marker (marker.id)}
@@ -107,7 +107,7 @@
             disabled={playing}
             onclick={(event) => openFormula(output.definition.key, 'formula', event.currentTarget)}
           >
-            <ExpressionNotation expression={parse(output.definition.symbol)} size={16} />
+            <ExpressionNotation expression={parse(output.definition.symbol)} role="symbol" />
           </button>
         </div>
       {/if}

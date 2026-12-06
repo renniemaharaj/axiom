@@ -1,6 +1,7 @@
 <script lang="ts">
+  import NodeConnector from './NodeConnector.svelte';
   import { getContext, tick, type Snippet } from 'svelte';
-  import { Handle, Position, useUpdateNodeInternals } from '@xyflow/svelte';
+  import { Position, useUpdateNodeInternals } from '@xyflow/svelte';
   import {
     beginDerivation,
     branchColor,
@@ -111,7 +112,7 @@
 {#snippet branchPorts()}
   {#each outputs as output, index (output.handle)}
     {@const position = handlePositions[output.handle]}
-    <Handle
+    <NodeConnector
       type="source"
       id={output.handle}
       position={Position.Bottom}

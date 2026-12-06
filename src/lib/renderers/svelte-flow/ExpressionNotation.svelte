@@ -1,17 +1,21 @@
 <script lang="ts">
-  import { layoutInlineNotation } from '../../engine/layout/notation';
+  import { layoutInlineNotation, layoutNotation } from '../../engine/layout/notation';
+  import { notationSize } from '../../engine/layout/notation-typography';
+  type Role = Exclude<keyof typeof notationSize, 'tile' | 'compactTile'>;
   import type { Expr } from '../../engine/mathematics/expression';
   import SvgScene from './SvgScene.svelte';
 
   const {
     expression,
-    size = 19,
+    role = 'inline',
+    layout = 'inline',
     onSymbol,
     selected,
     fit = false,
   }: {
     expression: Expr;
-    size?: number;
+    role?: Role;
+    layout?: 'inline' | 'display';
     onSymbol?: ((id: string, event: MouseEvent | KeyboardEvent) => void) | undefined;
     selected?: string | undefined;
     fit?: boolean;
@@ -19,7 +23,9 @@
 </script>
 
 <SvgScene
-  scene={layoutInlineNotation(expression, size)}
+  scene={layout === 'inline'
+    ? layoutInlineNotation(expression, notationSize[role])
+    : layoutNotation([expression], notationSize[role])}
   {onSymbol}
   {selected}
   {fit}
