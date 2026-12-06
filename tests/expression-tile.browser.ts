@@ -827,6 +827,9 @@ test('moves the surviving 60 to its centered keyframe without a position jump', 
     await editor.press('Enter');
   }
 
+  await page.evaluate(async (): Promise<void> => {
+    await document.fonts.ready;
+  });
   const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
   const result = tile.locator('.node-body svg text').filter({ hasText: /^60$/ });
   async function position(time: string) {
@@ -840,11 +843,16 @@ test('moves the surviving 60 to its centered keyframe without a position jump', 
         }),
     );
     await expect(result).toHaveCount(1);
-    const { x, y, width, height } = required(
-      await result.boundingBox(),
-      'Expected await result.boundingBox()',
-    );
-    return { x: x + width / 2, y: y + height / 2 };
+    return result.evaluate((glyph): { x: number; y: number } => {
+      const card = glyph.closest('.math-card');
+      if (!card) throw new Error('Expected a card around the glyph.');
+      const box = glyph.getBoundingClientRect();
+      const bounds = card.getBoundingClientRect();
+      return {
+        x: box.x + box.width / 2 - bounds.x,
+        y: box.y + box.height / 2 - bounds.y,
+      };
+    });
   }
 
   const first = await position('0');
@@ -855,9 +863,11 @@ test('moves the surviving 60 to its centered keyframe without a position jump', 
 
   expect(first.x - middle.x).toBeGreaterThan(2);
   expect(middle.x - keyframe.x).toBeGreaterThan(2);
-  expect(Math.abs(endOfMotion.x - keyframe.x)).toBeLessThan(1);
+  expect(Math.abs(endOfMotion.x - keyframe.x), JSON.stringify({ endOfMotion, keyframe })).toBeLessThan(
+    1,
+  );
   expect(Math.abs(endOfMotion.y - keyframe.y)).toBeLessThan(1);
   expect(following).toEqual(keyframe);
   const card = required(await tile.boundingBox(), 'Expected await tile.boundingBox()');
-  expect(Math.abs(keyframe.x - (card.x + card.width / 2))).toBeLessThan(5);
+  expect(Math.abs(keyframe.x - card.width / 2)).toBeLessThan(5);
 });
