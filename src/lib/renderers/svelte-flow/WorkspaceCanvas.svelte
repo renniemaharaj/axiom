@@ -11,16 +11,41 @@
   import ViewportTools from './ViewportTools.svelte';
   import { minimumZoom, symbolSelection, type MathFlowNode } from './types';
 
-  let { visuals, links, focused, symbol, dark, fitRequest, centerRequest, playbackFocus, presenting, onEdit,
-    onFocus, onSymbol, onMove, onConnect, onDelete, onMathAction, onInspectSubstitution, onApplySubstitution, onBrowseStep, onActivateBranch, onRenameBranch, onPinState, explanations, onResizeMath, onToggleStructure }: {
+  const {
+    visuals,
+    links,
+    focused,
+    symbol,
+    dark,
+    fitRequest,
+    centerRequest,
+    playbackFocus,
+    presenting,
+    onEdit,
+    onFocus,
+    onSymbol,
+    onMove,
+    onConnect,
+    onDelete,
+    onMathAction,
+    onInspectSubstitution,
+    onApplySubstitution,
+    onBrowseStep,
+    onActivateBranch,
+    onRenameBranch,
+    onPinState,
+    explanations,
+    onResizeMath,
+    onToggleStructure,
+  }: {
     visuals: VisualItem[];
     links: Link[];
     focused: string[];
-    symbol?: string;
+    symbol?: string | undefined;
     dark: boolean;
     fitRequest: number;
-    centerRequest?: { x: number; y: number; request: number; preserveZoom?: boolean };
-    playbackFocus?: PlaybackFocus;
+    centerRequest?: { x: number; y: number; request: number; preserveZoom?: boolean } | undefined;
+    playbackFocus?: PlaybackFocus | undefined;
     presenting: string[];
     onEdit: (id: string) => void;
     onFocus: (ids: string[]) => void;
@@ -59,55 +84,92 @@
   const nodeTypes = { math: MathNode };
 
   $effect.pre(() => {
-    const previous = new Map(untrack(() => nodes).map(node => [node.id, node]));
+    const previous = new Map(untrack(() => nodes).map((node) => [node.id, node]));
     const names = new Map(visuals.map(({ item }) => [item.id, item.name]));
-    nodes = visuals.map(visual => {
+    nodes = visuals.map((visual) => {
       const { item } = visual;
       const current = previous.get(item.id);
       const selected = focused.includes(item.id);
 
       const dimensions = item.dimensions;
-      return {
+      const node: MathFlowNode = {
         ...current,
-        width: dimensions?.width, height: dimensions?.height,
-        id: item.id, type: 'math', position: moving && current ? current.position : item.position,
-        selected, dragHandle: '.node-drag', draggable: !pan,
+        id: item.id,
+        type: 'math',
+        position: moving && current ? current.position : item.position,
+        selected,
+        dragHandle: '.node-drag',
+        draggable: !pan,
         data: {
-          ...visual, explanations, focused: selected, presenting: presenting.includes(item.id), symbol: selected ? symbol : undefined,
-          bindingName: item.kind === 'spatial' && item.spec.expressionId ? names.get(item.spec.expressionId) : undefined,
+          ...visual,
+          explanations,
+          focused: selected,
+          presenting: presenting.includes(item.id),
+          symbol: selected ? symbol : undefined,
+          bindingName:
+            item.kind === 'spatial' && item.spec.expressionId
+              ? names.get(item.spec.expressionId)
+              : undefined,
         },
       };
+      if (dimensions) {
+        node.width = dimensions.width;
+        node.height = dimensions.height;
+      } else {
+        delete node.width;
+        delete node.height;
+      }
+      return node;
     });
   });
 
   $effect.pre(() => {
-    edges = links.map(link => {
-      const visual = visuals.find(visual => visual.item.id === link.source);
+    edges = links.map((link) => {
+      const visual = visuals.find((visual) => visual.item.id === link.source);
       const item = visual?.item;
-      const handle = link.sourceHandle ?? (item?.kind === 'expression' ? branchOutput(mainBranch) : undefined);
-      const branches = item?.kind === 'expression' && item.derivation ? solutionBranches(item.derivation) : [];
-      const pin = item?.kind === 'expression' ? item.derivation?.pins?.find(pin => 'pin:' + pin.id === handle) : undefined;
-      const branch = branches.find(branch => branchOutput(branch.id) === handle || branch.id === pin?.branch);
-      const active = focused.includes(link.source) && 'branch:' + visual?.mathSelection?.branch === handle;
+      const handle =
+        link.sourceHandle ?? (item?.kind === 'expression' ? branchOutput(mainBranch) : undefined);
+      const branches =
+        item?.kind === 'expression' && item.derivation ? solutionBranches(item.derivation) : [];
+      const pin =
+        item?.kind === 'expression'
+          ? item.derivation?.pins?.find((pin) => 'pin:' + pin.id === handle)
+          : undefined;
+      const branch = branches.find(
+        (branch) => branchOutput(branch.id) === handle || branch.id === pin?.branch,
+      );
+      const active =
+        focused.includes(link.source) && 'branch:' + visual?.mathSelection?.branch === handle;
       const playing = visual?.playingBranches?.includes(branch?.id ?? mainBranch) ?? false;
-      const target = visuals.find(visual => visual.item.id === link.target);
-      const port = target?.inputs?.find(port => port.id === link.id);
-      const unavailable = visual?.components?.some(port => port.handle === handle && !port.node);
-      let color = branch ? branchColor(branch.color) : link.binding ? 'var(--edge-bound)' : 'var(--accent)';
-      if (unavailable || port?.state === 'unused' || port?.state === 'conflicting') color = 'var(--scene-negative)';
+      const target = visuals.find((visual) => visual.item.id === link.target);
+      const port = target?.inputs?.find((port) => port.id === link.id);
+      const unavailable = visual?.components?.some((port) => port.handle === handle && !port.node);
+      let color = branch
+        ? branchColor(branch.color)
+        : link.binding
+          ? 'var(--edge-bound)'
+          : 'var(--accent)';
+      if (unavailable || port?.state === 'unused' || port?.state === 'conflicting')
+        color = 'var(--scene-negative)';
       else if (port?.state === 'unresolved') color = 'var(--warning)';
       else if (port?.state === 'incompatible') color = 'var(--scene-axis)';
       const targetHandle = target?.item.kind === 'expression' || port ? inputHandle(link) : undefined;
       return {
-        ...link, sourceHandle: handle, targetHandle, type: 'smoothstep', animated: playing,
+        id: link.id,
+        source: link.source,
+        target: link.target,
+        ...(handle !== undefined ? { sourceHandle: handle } : {}),
+        ...(targetHandle !== undefined ? { targetHandle } : {}),
+        type: 'smoothstep',
+        animated: playing,
         style: `stroke: ${color}; stroke-width: ${active || playing ? 2.5 : 1.5}; ${link.binding ? 'stroke-dasharray: 4 4' : ''}`,
       };
     });
   });
 
   function focusNodes(selection: MathFlowNode[]) {
-    const next = selection.map(node => node.id);
-    if (next.length === focused.length && next.every(id => focused.includes(id))) return;
+    const next = selection.map((node) => node.id);
+    if (next.length === focused.length && next.every((id) => focused.includes(id))) return;
     onFocus(next);
   }
 
@@ -129,23 +191,36 @@
   multiSelectionKey={['Shift', 'Meta', 'Control']}
   zoomOnDoubleClick={false}
   onnodeclick={({ node, event }) => {
-    if (event instanceof MouseEvent && event.detail === 2 && node.data.item.kind === 'expression') onEdit(node.id);
+    if (event instanceof MouseEvent && event.detail === 2 && node.data.item.kind === 'expression')
+      onEdit(node.id);
   }}
   onselectionchange={({ nodes: selection }) => focusNodes(selection)}
-  onnodedragstart={() => moving = true}
+  onnodedragstart={() => (moving = true)}
   onnodedragstop={finishDrag}
-  onselectiondragstart={() => moving = true}
+  onselectiondragstart={() => (moving = true)}
   onselectiondragstop={finishDrag}
   isValidConnection={(connection) => {
     if (connection.source === connection.target) return false;
-    const target = visuals.find(visual => visual.item.id === connection.target)?.item;
+    const target = visuals.find((visual) => visual.item.id === connection.target)?.item;
     if (!target) return false;
     if (target.kind === 'expression') return connection.targetHandle === vacantInput(target);
     return target.spec.kind === 'blocks' || !connection.sourceHandle?.startsWith(componentPrefix);
   }}
   onconnect={onConnect}
-  ondelete={({ nodes: removed, edges: disconnected }) => onDelete(removed.map(node => node.id), disconnected.map(edge => edge.id))}
+  ondelete={({ nodes: removed, edges: disconnected }) =>
+    onDelete(
+      removed.map((node) => node.id),
+      disconnected.map((edge) => edge.id),
+    )}
 >
   <Background gap={20} size={1.05} patternColor="var(--dot)" bgColor="var(--canvas)" />
-  <ViewportTools {pan} setPan={(value) => pan = value} {fitRequest} {centerRequest} {playbackFocus} />
+  <ViewportTools
+    {pan}
+    setPan={(value: boolean) => {
+      pan = value;
+    }}
+    {fitRequest}
+    {centerRequest}
+    {playbackFocus}
+  />
 </SvelteFlow>

@@ -38,7 +38,9 @@ export function numericFactor(node: Expr): Rational | undefined {
   if (value.kind === 'number') return exact(value);
   if (value.kind !== 'operation') return;
   if (value.op === 'neg' && numericFactor(value.args[0])) return exact(value);
-  if (value.op === '/' && value.args.every(arg => ungroup(arg).kind === 'number')) return tryExact(value);
+  if (value.op === '/' && value.args.every((arg) => ungroup(arg).kind === 'number'))
+    return tryExact(value);
+  return undefined;
 }
 
 export function factorPairs(root: Expr, selected: string): Expr[] {
@@ -63,7 +65,10 @@ export function factorPairs(root: Expr, selected: string): Expr[] {
 }
 
 function magnitudeLog(value: Rational): number {
-  const log = (digits: string) => digits.length - 1 + Math.log10(Number(digits.slice(0, 14)) / 10 ** (Math.min(14, digits.length) - 1));
+  const log = (digits: string) =>
+    digits.length -
+    1 +
+    Math.log10(Number(digits.slice(0, 14)) / 10 ** (Math.min(14, digits.length) - 1));
   return log(String(value.n < 0n ? -value.n : value.n)) - log(String(value.d));
 }
 
@@ -101,43 +106,83 @@ export function exactAmount(source: string): Rational | undefined {
   return exact(parse(text));
 }
 
-export function scaleFactors(a: Rational, b: Rational, scale: Rational) {
+export function scaleFactors(
+  a: Rational,
+  b: Rational,
+  scale: Rational,
+): { left: Rational; right: Rational } {
   return { left: a.multiply(scale), right: b.divide(scale) };
 }
 
-export function describeNormalization(first: Expr, second: Expr, source: string) {
+interface NormalizationScore {
+  left: Rational;
+  right: Rational;
+  scale: Rational;
+  imbalance: number;
+  threshold: number;
+  unitFactor: boolean;
+  withinThreshold: boolean;
+  score: number;
+  recommended: boolean;
+  reasons: string[];
+}
+
+export function describeNormalization(
+  first: Expr,
+  second: Expr,
+  source: string,
+): NormalizationScore | undefined {
   try {
     const left = numericFactor(first);
     const right = numericFactor(second);
     const scale = exactAmount(source);
     if (left && right && scale?.n) return scoreNormalization(left, right, scale);
   } catch {
-    return;
+    return undefined;
   }
+  return undefined;
 }
 
-export function scoreNormalization(a: Rational, b: Rational, scale: Rational, settings = normalizationDefaults) {
+export function scoreNormalization(
+  a: Rational,
+  b: Rational,
+  scale: Rational,
+  settings = normalizationDefaults,
+): NormalizationScore {
   if (!scale.n) throw new RangeError('Normalization requires a nonzero scale.');
   const { left, right } = scaleFactors(a, b, scale);
-  const previous = [a, b].map(features);
-  const next = [left, right].map(features);
+  const previous = [features(a), features(b)] as const;
+  const next = [features(left), features(right)] as const;
   const delta = (key: keyof ReturnType<typeof features>) =>
     next[0][key] + next[1][key] - previous[0][key] - previous[1][key];
   const zero = !a.n || !b.n;
   const originalImbalance = zero ? 0 : Math.abs(magnitudeLog(a) - magnitudeLog(b));
   const imbalance = zero ? Infinity : Math.abs(magnitudeLog(left) - magnitudeLog(right));
-  const threshold = Math.max(settings.baseThreshold,
-    Math.min(settings.maximumThreshold, originalImbalance + settings.adaptiveMargin));
-  const unitFactor = [left, right].some(value => value.n === value.d || value.n === -value.d);
+  const threshold = Math.max(
+    settings.baseThreshold,
+    Math.min(settings.maximumThreshold, originalImbalance + settings.adaptiveMargin),
+  );
+  const unitFactor = [left, right].some((value) => value.n === value.d || value.n === -value.d);
   const withinThreshold = imbalance <= threshold;
-  const cleanliness = delta('integer') * settings.integer - delta('decimal') * settings.decimalPlace
-    - delta('fraction') * settings.fraction + delta('round') * settings.round
-    + delta('power') * settings.powerOfTen - delta('digits') * settings.digits;
-  const balance = (originalImbalance - imbalance) * settings.balance
-    - Math.max(0, imbalance - threshold) * settings.excessImbalance;
+  const cleanliness =
+    delta('integer') * settings.integer -
+    delta('decimal') * settings.decimalPlace -
+    delta('fraction') * settings.fraction +
+    delta('round') * settings.round +
+    delta('power') * settings.powerOfTen -
+    delta('digits') * settings.digits;
+  const balance =
+    (originalImbalance - imbalance) * settings.balance -
+    Math.max(0, imbalance - threshold) * settings.excessImbalance;
 
   return {
-    left, right, scale, imbalance, threshold, unitFactor, withinThreshold,
+    left,
+    right,
+    scale,
+    imbalance,
+    threshold,
+    unitFactor,
+    withinThreshold,
     score: cleanliness + balance - (scale.d === 1n ? 0 : settings.fractionalScale),
     recommended: !zero && withinThreshold && !unitFactor && scale.n !== scale.d,
     reasons: [
@@ -145,13 +190,21 @@ export function scoreNormalization(a: Rational, b: Rational, scale: Rational, se
       ...(delta('integer') > 0 ? ['Produces more integers'] : []),
       ...(delta('digits') < 0 ? ['Uses fewer significant digits'] : []),
       ...(imbalance < originalImbalance ? ['Balances the factor magnitudes'] : []),
-      ...(zero ? ['A zero factor has no useful magnitude balance'] : !withinThreshold ? ['Exceeds the recommended factor balance'] : []),
+      ...(zero
+        ? ['A zero factor has no useful magnitude balance']
+        : !withinThreshold
+          ? ['Exceeds the recommended factor balance']
+          : []),
       ...(unitFactor ? ['Reduces a factor to 1 or −1'] : []),
     ],
   };
 }
 
-export function rankScales(a: Rational, b: Rational, settings = normalizationDefaults) {
+export function rankScales(
+  a: Rational,
+  b: Rational,
+  settings = normalizationDefaults,
+): NormalizationScore[] {
   const scales = new Map<string, Rational>();
   function add(value: Rational) {
     if (value.n > 0n && value.n !== value.d) scales.set(value.toString(), value);
@@ -163,28 +216,40 @@ export function rankScales(a: Rational, b: Rational, settings = normalizationDef
     add(one.divide(value));
   }
 
-  const absolute = (value: Rational) => value.n < 0n ? value.negate() : value;
+  const absolute = (value: Rational) => (value.n < 0n ? value.negate() : value);
   for (const benchmark of [5, 10, 25, 50, 100, 250, 1000, 10000]) {
     const target = new Rational(BigInt(benchmark));
     if (a.n) add(target.divide(absolute(a)));
     add(absolute(b).divide(target));
   }
 
-  return [...scales.values()].map(scale => scoreNormalization(a, b, scale, settings))
-    .sort((left, right) => Number(right.recommended) - Number(left.recommended)
-      || right.score - left.score || left.scale.toString().length - right.scale.toString().length
-      || left.scale.toString().localeCompare(right.scale.toString(), 'en'));
+  return [...scales.values()]
+    .map((scale) => scoreNormalization(a, b, scale, settings))
+    .sort(
+      (left, right) =>
+        Number(right.recommended) - Number(left.recommended) ||
+        right.score - left.score ||
+        left.scale.toString().length - right.scale.toString().length ||
+        left.scale.toString().localeCompare(right.scale.toString(), 'en'),
+    );
 }
 
-export function normalizationCandidates(root: Expr, selected: string, settings = normalizationDefaults) {
+export function normalizationCandidates(
+  root: Expr,
+  selected: string,
+  settings = normalizationDefaults,
+): { node: Expr; scales: NormalizationScore[] }[] {
   const source = indexExpression(root).get(selected)?.node;
   const value = source && numericFactor(source);
   if (!value) return [];
 
-  return factorPairs(root, selected).map(node => ({
-    node,
-    scales: rankScales(value, numericFactor(node)!, settings),
-  })).sort((first, second) =>
-    Number(second.scales[0].recommended) - Number(first.scales[0].recommended)
-    || second.scales[0].score - first.scales[0].score);
+  const candidates = factorPairs(root, selected).flatMap((node) => {
+    const factor = numericFactor(node);
+    return factor ? [{ node, scales: rankScales(value, factor, settings) }] : [];
+  });
+  return candidates.sort(
+    (first, second) =>
+      Number(second.scales[0]?.recommended ?? false) - Number(first.scales[0]?.recommended ?? false) ||
+      (second.scales[0]?.score ?? -Infinity) - (first.scales[0]?.score ?? -Infinity),
+  );
 }

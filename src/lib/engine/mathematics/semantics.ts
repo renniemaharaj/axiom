@@ -1,4 +1,4 @@
-import { exact, format, isRelation, ungroup, walk, type Expr } from './expression';
+import { exact, format, isRelation, reverseRelation, ungroup, walk, type Expr } from './expression';
 import { coefficients, compareSymbolic, symbolic, type Symbolic } from './polynomial';
 import { type Rational } from './rational';
 import { solveEquation } from './solve';
@@ -18,36 +18,46 @@ const cache = new WeakMap<Expr, SemanticValue>();
 function relationResult(expression: Expr): SemanticValue | undefined {
   const node = ungroup(expression);
   if (node.kind !== 'operation' || (!isRelation(node.op) && node.op !== '∨')) return;
-  const variables = [...new Set(walk(node).flatMap(part => part.kind === 'symbol' ? [part.value] : []))];
+  const variables = [
+    ...new Set(walk(node).flatMap((part) => (part.kind === 'symbol' ? [part.value] : []))),
+  ];
   if (!variables.length && node.op === '=') {
-    const [left, right] = node.args.map(part => exact(part));
-    if (left && right) return { kind: 'solutions', variable: '', set: left.subtract(right).n ? 'none' : 'all', values: [] };
+    const [left, right] = node.args.map((part) => exact(part));
+    if (left && right)
+      return {
+        kind: 'solutions',
+        variable: '',
+        set: left.subtract(right).n ? 'none' : 'all',
+        values: [],
+      };
   }
-  if (variables.length !== 1 || ['e', 'π'].includes(variables[0])) return;
-
   const [variable] = variables;
+  if (!variable || variables.length !== 1 || ['e', 'π'].includes(variable)) return;
   if (node.op === '∨') {
     const [left, right] = node.args.map(relationResult);
-    if (left?.kind !== 'solutions' || right?.kind !== 'solutions' || left.variable !== right.variable) return;
+    if (left?.kind !== 'solutions' || right?.kind !== 'solutions' || left.variable !== right.variable)
+      return;
     const values = [...new Set([...left.values, ...right.values])].sort();
     const set = left.set === 'all' || right.set === 'all' ? 'all' : values.length ? 'finite' : 'none';
     return { kind: 'solutions', variable, set, values };
   }
   if (node.op === '=') {
     const solutions = solveEquation(node, variable);
-    const values = solutions.kind === 'finite'
-      ? solutions.values.map(value => exact(value)?.toString() ?? format(value)).sort() : [];
+    const values =
+      solutions.kind === 'finite'
+        ? solutions.values.map((value) => exact(value)?.toString() ?? format(value)).sort()
+        : [];
     return { kind: 'solutions', variable, set: solutions.kind, values };
   }
 
   const [constant, linear, quadratic] = coefficients({ ...node, op: '=' }, variable);
   if (quadratic.n || !linear.n) return;
   const token = node.op === '<=' ? '≤' : node.op === '>=' ? '≥' : node.op;
-  const flips: Record<string, string> = { '<': '>', '>': '<', '≤': '≥', '≥': '≤' };
   return {
-    kind: 'interval', variable,
+    kind: 'interval',
+    variable,
     boundary: constant.negate().divide(linear).toString(),
-    comparison: linear.n < 0n ? flips[token] : token,
+    comparison: linear.n < 0n ? reverseRelation(token) : token,
   };
 }
 
@@ -111,7 +121,8 @@ export function sameProjection(first: Expr | undefined, second: Expr | undefined
 
   const a = resolve(first);
   const b = resolve(second);
-  if (a.kind === 'exact' && b.kind === 'exact') return a.value.n === b.value.n && a.value.d === b.value.d;
+  if (a.kind === 'exact' && b.kind === 'exact')
+    return a.value.n === b.value.n && a.value.d === b.value.d;
   if (a.kind === 'symbolic' && b.kind === 'symbolic') {
     try {
       const { sameValue, missingGuards, addedGuards } = compareSymbolic(a.form, b.form);

@@ -13,16 +13,16 @@ npm ci
 npm run dev
 ```
 
-## Run the tests
+## Verify changes
 
 Install the Playwright browser once after installing the dependencies.
 
 ```sh
 npx playwright install chromium
-npm run test:all
+npm run quality
 ```
 
-`npm run test:all` runs the Vitest suite with coverage, then the Playwright browser suite. Open `coverage/index.html` for the detailed report.
+`npm run quality` checks formatting, lint, lint fixtures, strict types, runtime imports, Vitest coverage, Chromium regressions, the production build and npm advisories. Open `coverage/index.html` for the detailed coverage report. The GitHub Actions workflow runs the same command.
 
 | Command | Scope |
 | --- | --- |
@@ -32,6 +32,14 @@ npm run test:all
 | `npm test -- tests/arithmetic-layout.test.ts` | Arithmetic scene layout |
 | `npm run test:browser` | All browser workflows |
 | `npm run test:coverage` | V8 coverage without running Playwright |
-| `npm run check && npm run build` | Type checking and production build |
+| `npm run test:all` | Vitest coverage and Chromium workflows |
+| `npm run format:check` | Prettier verification for source, tests and tooling |
+| `npm run format` | Apply repository formatting |
+| `npm run lint` | Type-aware TypeScript and Svelte linting and import boundaries |
+| `npm run test:lint` | Verify lint rules against deliberately invalid and valid fixtures |
+| `npm run check` | Strict TypeScript and Svelte type checking |
+| `npm run check:architecture` | Detect runtime import cycles in library TypeScript modules |
+| `npm run build` | Create the production bundle |
+| `npm run audit` | Check the lockfile against npm advisories |
 
 The [engine architecture and verification report](docs/architecture.md) describes the shared contracts and geometry integration points.

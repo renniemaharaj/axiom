@@ -20,7 +20,7 @@ export class Rational {
   }
 
   static decimal(value: string): Rational {
-    const [whole, fraction = ''] = value.split('.');
+    const [whole = '', fraction = ''] = value.split('.');
     return new Rational(BigInt(whole + fraction), 10n ** BigInt(fraction.length));
   }
 
@@ -80,6 +80,7 @@ export class Rational {
     if (numerator ** 2n === this.n && denominator ** 2n === this.d) {
       return new Rational(numerator, denominator);
     }
+    return undefined;
   }
 
   toNumber(): number {
@@ -89,7 +90,7 @@ export class Rational {
 
     const top = (this.n < 0n ? -this.n : this.n).toString();
     const bottom = this.d.toString();
-    const leading = (digits: string) => Number(digits[0] + '.' + digits.slice(1, 17));
+    const leading = (digits: string): number => Number(digits.charAt(0) + '.' + digits.slice(1, 17));
     const ratio = leading(top) / leading(bottom);
     const magnitude = Number(ratio + 'e' + (top.length - bottom.length));
     return this.n < 0n ? -magnitude : magnitude;

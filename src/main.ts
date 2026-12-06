@@ -6,4 +6,6 @@ import '@fontsource/stix-two-text/400-italic.css';
 import '@xyflow/svelte/dist/style.css';
 import './app.css';
 
-mount(App, { target: document.getElementById('app')! });
+const target = document.getElementById('app');
+if (!target) throw new Error('The Axiom mount point is missing.');
+mount(App, { target });

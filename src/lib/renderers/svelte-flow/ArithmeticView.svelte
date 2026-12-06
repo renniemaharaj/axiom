@@ -1,11 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { animationFrame } from '../../engine/animation/animation';
-  import { arithmeticFrameScene, arithmeticViewport, planArithmeticTransition, type ArithmeticFrame } from '../../engine/spatial/arithmetic';
+  import {
+    arithmeticFrameScene,
+    arithmeticViewport,
+    planArithmeticTransition,
+    type ArithmeticFrame,
+  } from '../../engine/spatial/arithmetic';
   import type { Scene } from '../../engine/scene/model';
   import SvgScene from './SvgScene.svelte';
 
-  let { frame }: { frame: ArithmeticFrame } = $props();
+  const { frame }: { frame: ArithmeticFrame } = $props();
   let width = $state(0);
   let height = $state(0);
   let rendered = $state.raw<Scene>();
@@ -13,7 +18,9 @@
   let previousPlayback = false;
   let animation: number;
 
-  const layout = $derived(arithmeticFrameScene(frame, width && height ? { width, height } : arithmeticViewport));
+  const layout = $derived(
+    arithmeticFrameScene(frame, width && height ? { width, height } : arithmeticViewport),
+  );
 
   $effect(() => () => cancelAnimationFrame(animation));
 
@@ -26,8 +33,13 @@
     previousPlayback = playback;
     cancelAnimationFrame(animation);
     const before = untrack(() => rendered);
-    if (!before || playback || before.width !== next.width || before.height !== next.height
-      || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (
+      !before ||
+      playback ||
+      before.width !== next.width ||
+      before.height !== next.height ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       rendered = next;
       return;
     }

@@ -14,9 +14,10 @@ function constraints(conditions: readonly string[]) {
   const guards = new Map<string, NonzeroConstraint>();
   for (const condition of conditions) {
     const match = condition.match(/^(.+) ≠ 0$/);
-    if (!match) continue;
+    const written = match?.[1];
+    if (!written) continue;
     try {
-      guards.set(condition, { kind: 'nonzero', expression: parse(match[1], 'condition') });
+      guards.set(condition, { kind: 'nonzero', expression: parse(written, 'condition') });
     } catch {
       // Older files may contain descriptive condition text.
     }

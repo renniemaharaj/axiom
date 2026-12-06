@@ -1,20 +1,36 @@
 import {
-  evaluateConditions, evaluateValue, parameterQuantity, requiredVariables, spatialBindingExpression, withParameters,
+  evaluateConditions,
+  evaluateValue,
+  parameterQuantity,
+  requiredVariables,
+  spatialBindingExpression,
+  withParameters,
   type EvaluationScope,
 } from './evaluation';
 import { type Expr } from './expression';
 import { coefficients } from './polynomial';
 import { freshIdentities, rationalTree, substituteSymbols } from './structure';
 
-export function graphSampler(expression: Expr, conditions: string[], scope: EvaluationScope, parameters: Record<string, number>) {
+interface GraphSampler {
+  sample: (x: number) => number;
+  vertex?: (min: number, max: number) => number | undefined;
+  missing?: string;
+}
+
+export function graphSampler(
+  expression: Expr,
+  conditions: string[],
+  scope: EvaluationScope,
+  parameters: Record<string, number>,
+): GraphSampler {
   const curve = spatialBindingExpression(expression);
-  const names = requiredVariables(curve, conditions).filter(name => name !== 'x');
+  const names = requiredVariables(curve, conditions).filter((name) => name !== 'x');
   const resolved = withParameters(scope, parameters);
   const values = new Map(resolved.values);
 
   for (const name of names) {
     if (scope.blocked.has(name) || !values.has(name)) {
-      return { sample: () => NaN, missing: scope.blocked.get(name) ?? 'Missing ' + name };
+      return { sample: (): number => NaN, missing: scope.blocked.get(name) ?? 'Missing ' + name };
     }
   }
 
@@ -22,14 +38,14 @@ export function graphSampler(expression: Expr, conditions: string[], scope: Eval
   blocked.delete('x');
   const sampleScope = { values, blocked };
 
-  function sample(x: number) {
+  function sample(x: number): number {
     values.set('x', parameterQuantity(x));
     if (evaluateConditions(conditions, sampleScope)) return NaN;
     const result = evaluateValue(curve, sampleScope);
     return result.state === 'resolved' ? result.value : NaN;
   }
 
-  function vertex(min: number, max: number) {
+  function vertex(min: number, max: number): number | undefined {
     try {
       const allocate = freshIdentities(curve, curve.id + '/parameter');
       const replacements = new Map<string, Expr>();
@@ -49,6 +65,7 @@ export function graphSampler(expression: Expr, conditions: string[], scope: Eval
     } catch {
       // Non-polynomial graphs use the default vertical range.
     }
+    return undefined;
   }
 
   return { sample, vertex };

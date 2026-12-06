@@ -17,7 +17,7 @@ Axiom uses one expression tree from authoring through algebra, connections, hist
 
 Treat an expression tree as immutable after passing it to an engine. Several indexes and projection caches use tree identity. Use `operation`, `rationalTree`, `copyTree` and `freshIdentities` to construct or insert trees. A copied subtree needs fresh IDs, including when the same dimension is used twice. Parse at written input boundaries. Use `format` for written notation, labels and compatibility fields.
 
-## Audit findings and resolved regressions
+## Earlier engine consolidation
 
 The existing AST, rational arithmetic, contextual rule registry, branch model and connection identities were sound foundations. The audit found separate graph and tile evaluation paths, repeated polynomial comparison and quadratic formulas, repeated substitution and normalization logic, arithmetic in the rectangle and normalization controls, and connection and playback update logic embedded in App event handlers.
 
@@ -27,6 +27,42 @@ The existing AST, rational arithmetic, contextual rule registry, branch model an
 - Undefined fractions are ineligible for normalization. The control can keep rendering other eligible actions.
 - Browsing a step now supplies the same expression snapshot to the base notation scene and the signal graph.
 - Prospective algebra consumers and older operation entry points can build and transform trees without formatting and parsing intermediate expressions.
+
+## Code quality pass
+
+| Severity | Finding | Resolution |
+| --- | --- | --- |
+| High | An asserted project type admitted malformed clip easing, connection flags, and nested transformation requests. Top-level expression snapshots could also admit duplicate element IDs. | `workspace-schema.ts` validates every admitted field before `storage.ts` checks cross-record invariants. The two modules preserve version 1 restoration and graph binding migration. |
+| High | Repeated addition could stop advancing a graph tick at large coordinates. Number-line coordinate scaling could overflow before division. | Graph ticks use a bounded loop and deduplicate rounded positions. Invalid axis spans produce a diagnostic. Number-line coordinates scale after dividing by the range. |
+| Medium | Fixed operand counts, optional fields, and nullable lookups depended on unchecked indexing and type assertions. | The shared operation factory enforces registered arity, expression nodes carry unary or binary operand tuples, and consumers handle absent values explicitly. |
+| Medium | The browser adapter inherited a broad data type, and browser fixtures bypassed workspace validation. | Svelte Flow data exposes the named visual fields and typed event callbacks. Browser fixtures decode the same saved workspace format as the application. |
+| Medium | Cross-tile substitution resolution lived in the root component and a second numeric evaluator remained in the parser module. | `workspace/substitution.ts` resolves the source and target snapshots and delegates the rewrite to the shared transformation registry. Scalar clients use the shared evaluator. |
+| Medium | The baseline had no formatting, type-aware lint or CI quality gate. | Prettier, ESLint, strict Svelte checking, lint fixtures and runtime TypeScript import checks run under `npm run quality` in CI. |
+| Low | Registry, expression tile, and root component mix several responsibilities. Unit coverage is concentrated in mathematics and workspace logic. | This pass moved persistence and cross-tile substitution into focused modules. These larger files remain candidates for focused changes when their workflows evolve. |
+
+The schema uses Zod Mini at the JSON boundary. TypeScript's standard library types `JSON.parse` as `any`, so the decoder passes its result directly into runtime validation and admits only the validated project. JavaScript can throw arbitrary values. TypeScript infers `unknown` for caught values under strict mode and application code narrows them at the point of use. Svelte Flow exposes an untyped node discriminator in its upstream props declaration. Axiom consumes the explicitly typed data and selected props without reading that discriminator. The linter rejects explicit prohibited types, suppression directives, non-null assertions and unsafe assignments, arguments, members, calls, returns and assertions. These checks run on first-party TypeScript and Svelte, including tests and scripts.
+
+The TypeScript configuration enables all requested strict checks. Existing public engine contracts have explicit return types enforced by lint. Architecture checks cover static runtime imports among first-party library TypeScript files and enforce the direction from renderers and workspace adapters toward engines. They do not attempt to model dynamic imports or Svelte template cycles.
+
+The strict baseline probe reported 651 TypeScript diagnostics under the requested options before Svelte templates. A syntax-tree inventory found 10 explicit `unknown` types, 132 non-null assertions and 41 other assertions excluding const assertions. All three counts are now zero. The inventory found zero explicit `any` types and zero TypeScript suppression comments in both revisions. The baseline probe found one implicit parameter diagnostic. Type-aware checks also exposed unresolved generic types and third-party values in Svelte handlers and tests.
+
+### Verification for this pass
+
+| Check | Baseline | Quality pass |
+| --- | ---: | ---: |
+| Vitest tests | 111 passed | 117 passed |
+| Chromium scenarios | 35 passed | 35 passed |
+| Core math line / branch coverage | 94.18% / 81.80% | 93.97% / 82.30% |
+| Signal resolution line / branch coverage | 99.37% / 88.66% | 98.85% / 87.19% |
+| Timeline line / branch coverage | 99.27% / 77.35% | 96.59% / 76.19% |
+| Persistence line / branch coverage | 77.90% / 76.53% | 84.48% / 76.53% |
+| Overall line / branch coverage | 86.39% / 74.92% | 84.78% / 73.86% |
+| Overall statement / function coverage | 82.53% / 82.85% | 81.95% / 81.96% |
+| npm advisories | 0 | 0 |
+
+The added regressions cover malformed persisted timing and links, nested rule requests, duplicate expression IDs, extreme graph ticks and sampling, and finite number-line coordinates. Coverage includes the new schema and workspace adapter. The cross-tile substitution path runs in Chromium and is outside the Vitest coverage exercised by the current suite.
+
+The production JavaScript bundle grew from 507.22 kB to 541.30 kB minified, and from 172.87 kB to 183.37 kB gzipped. Rollup still reports the chunk-size warning and also reports two upstream Zod annotation comments. The lockfile comparison found no version changes or removals among existing packages. This pass added Zod for runtime decoding and added only development dependencies for formatting and linting.
 
 ## Geometry integration
 

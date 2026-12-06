@@ -1,3 +1,4 @@
+import { required } from '../src/lib/invariant';
 import { expect, test, type Page } from '@playwright/test';
 import { parse } from '../src/lib/engine/mathematics/expression';
 import { rewrite } from '../src/lib/engine/transformations/transform';
@@ -6,12 +7,14 @@ import { appendChanges, demoProject } from '../src/lib/workspace/project';
 async function scrubToEnd(page: Page) {
   const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
   const end = await scrubber.getAttribute('max');
-  await scrubber.fill(end!);
+  await scrubber.fill(required(end, 'Expected end'));
 }
 
-test('renders structured symbols through Svelte Flow and runs the linked rectangle animation', async ({ page }) => {
+test('renders structured symbols through Svelte Flow and runs the linked rectangle animation', async ({
+  page,
+}) => {
   const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   const area = page.getByTestId('object-area');
   const rectangle = page.getByTestId('object-rectangle');
@@ -70,7 +73,7 @@ test('creates, drags, binds, saves and reopens a workspace', async ({ page }) =>
   await expect(node).toBeVisible();
   const header = node.locator('.node-drag');
   await page.waitForTimeout(270);
-  const box = (await header.boundingBox())!;
+  const box = required(await header.boundingBox(), 'Expected await header.boundingBox()');
   const original = await node.getAttribute('style');
   await page.mouse.move(box.x + 35, box.y + 16);
   await page.mouse.down();
@@ -99,7 +102,7 @@ test('keeps playback and canvas controls responsive in Chromium', async ({ page 
   const timing = await page.evaluate(async () => {
     const samples: number[] = [];
     let previous = 0;
-    await new Promise<void>(resolve => {
+    await new Promise<void>((resolve) => {
       function measure(now: number) {
         if (previous) samples.push(now - previous);
         previous = now;
@@ -109,17 +112,26 @@ test('keeps playback and canvas controls responsive in Chromium', async ({ page 
       requestAnimationFrame(measure);
     });
     const sorted = samples.sort((a, b) => a - b);
-    return { median: sorted[25], p95: sorted[47] };
+    const median = sorted[25];
+    const p95 = sorted[47];
+    if (median === undefined || p95 === undefined) throw new Error('Missing animation timing samples.');
+    return { median, p95 };
   });
-  test.info().annotations.push({ type: 'Chromium animation timings', description: JSON.stringify(timing) });
-  console.log(`Animation frame intervals: median ${timing.median.toFixed(1)} ms, p95 ${timing.p95.toFixed(1)} ms`);
+  test
+    .info()
+    .annotations.push({ type: 'Chromium animation timings', description: JSON.stringify(timing) });
+  console.log(
+    `Animation frame intervals: median ${timing.median.toFixed(1)} ms, p95 ${timing.p95.toFixed(1)} ms`,
+  );
   expect(timing.median).toBeLessThan(34);
   expect(timing.p95).toBeLessThan(67);
 
   await page.getByRole('button', { name: 'Pause' }).click();
   const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
   await scrubber.fill('4.5');
-  await expect(page.getByTestId('object-area').getByRole('button', { name: 'Select 2', exact: true })).toHaveCount(2);
+  await expect(
+    page.getByTestId('object-area').getByRole('button', { name: 'Select 2', exact: true }),
+  ).toHaveCount(2);
   const zoom = page.getByLabel('Zoom level');
   const before = await zoom.innerText();
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -161,65 +173,105 @@ test('accepts number-row, numeric keypad, operators and equals from the canvas',
 
 test('keeps large rectangle dimensions fully inside the SVG and card', async ({ page }) => {
   const project = demoProject();
-  const area = project.items.find(item => item.id === 'area');
+  const area = project.items.find((item) => item.id === 'area');
   if (area?.kind !== 'expression') throw new Error('Missing test expression');
   area.expressions = [parse('8*100000')];
   project.clips = [];
-  const rectangle = project.items.find(item => item.id === 'rectangle');
+  const rectangle = project.items.find((item) => item.id === 'rectangle');
   if (rectangle?.kind !== 'spatial') throw new Error('Missing test rectangle');
   rectangle.spec.parameters = { b: 8, h: 8 };
-  await page.addInitScript(saved => localStorage.setItem('axiom.workspace.v1', saved), JSON.stringify(project));
+  await page.addInitScript(
+    (saved) => localStorage.setItem('axiom.workspace.v1', saved),
+    JSON.stringify(project),
+  );
   await page.goto('/');
 
   const card = page.getByTestId('object-rectangle');
   const height = card.getByText('h = 894.427191', { exact: true });
   await expect(height).toBeVisible();
   const svg = card.getByRole('group', { name: 'Spatial representation' });
-  const contained = await height.evaluate((label, svg) => {
-    const text = label.getBoundingClientRect();
-    const viewport = svg!.getBoundingClientRect();
-    return text.left >= viewport.left && text.right <= viewport.right;
-  }, await svg.elementHandle());
+  const contained = await height.evaluate(
+    (label, svg) => {
+      const text = label.getBoundingClientRect();
+      if (!svg) throw new Error('Expected the spatial viewport.');
+      const viewport = svg.getBoundingClientRect();
+      return text.left >= viewport.left && text.right <= viewport.right;
+    },
+    await svg.elementHandle(),
+  );
   expect(contained).toBe(true);
 });
 
 test('plays legacy stacks in order and frames an explicitly played collection', async ({ page }) => {
   let project = demoProject();
-  project.clips = project.clips.map(clip => ({ ...clip, start: clip.start / 3, duration: clip.duration / 3 }));
-  const quadratic = project.items.find(item => item.id === 'quadratic');
-  const graph = project.items.find(item => item.id === 'graph');
-  const area = project.items.find(item => item.id === 'area');
+  project.clips = project.clips.map((clip) => ({
+    ...clip,
+    start: clip.start / 3,
+    duration: clip.duration / 3,
+  }));
+  const quadratic = project.items.find((item) => item.id === 'quadratic');
+  const graph = project.items.find((item) => item.id === 'graph');
+  const area = project.items.find((item) => item.id === 'area');
   if (quadratic?.kind !== 'expression' || graph?.kind !== 'spatial' || area?.kind !== 'expression') {
     throw new Error('Missing timeline fixture items');
   }
   quadratic.position = { x: 1400, y: 5 };
   graph.position = { x: 2450, y: 180 };
-  project = appendChanges(project, quadratic, [{
-    line: 0,
-    change: rewrite(quadratic.expressions[0], parse('y=x^2-2x+2'), 'Edit quadratic'),
-  }], 1.4);
-  project = appendChanges(project, area, [{
-    line: 0,
-    change: rewrite(area.expressions[0], parse('A=(hb)/4'), 'Regroup area'),
-  }], 0.5);
+  project = appendChanges(
+    project,
+    quadratic,
+    [
+      {
+        line: 0,
+        change: rewrite(
+          required(quadratic.expressions[0], 'Expected quadratic.expressions[0]'),
+          parse('y=x^2-2x+2'),
+          'Edit quadratic',
+        ),
+      },
+    ],
+    1.4,
+  );
+  project = appendChanges(
+    project,
+    area,
+    [
+      {
+        line: 0,
+        change: rewrite(
+          required(area.expressions[0], 'Expected area.expressions[0]'),
+          parse('A=(hb)/4'),
+          'Regroup area',
+        ),
+      },
+    ],
+    0.5,
+  );
 
-  await page.addInitScript(saved => localStorage.setItem('axiom.workspace.v1', saved), JSON.stringify(project));
+  await page.addInitScript(
+    (saved) => localStorage.setItem('axiom.workspace.v1', saved),
+    JSON.stringify(project),
+  );
   await page.goto('/');
   const areaTrack = page.getByRole('group', { name: 'Rectangle area transformations' });
   const quadraticTrack = page.getByRole('group', { name: 'Quadratic function transformations' });
   await expect(areaTrack.getByRole('button')).toHaveCount(5);
-  expect((await quadraticTrack.boundingBox())!.y).toBeGreaterThan((await areaTrack.boundingBox())!.y);
+  expect(
+    required(await quadraticTrack.boundingBox(), 'Expected await quadraticTrack.boundingBox()').y,
+  ).toBeGreaterThan(required(await areaTrack.boundingBox(), 'Expected await areaTrack.boundingBox()').y);
 
   await page.getByRole('button', { name: 'Go to start' }).click();
   await page.getByRole('button', { name: 'Play next transformation' }).click();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
   const slider = page.getByRole('slider', { name: 'Scrub timeline' });
-  await expect.poll(async () => Number(await slider.inputValue()) > 0 && Number(await slider.inputValue()) < 0.5).toBe(true);
+  await expect
+    .poll(async () => Number(await slider.inputValue()) > 0 && Number(await slider.inputValue()) < 0.5)
+    .toBe(true);
   await expect(page.getByRole('button', { name: 'Play timeline' })).toBeVisible();
   await expect(slider).toHaveValue('0.5');
 
   const canvas = page.getByLabel('Mathematical workspace');
-  const canvasBox = (await canvas.boundingBox())!;
+  const canvasBox = required(await canvas.boundingBox(), 'Expected await canvas.boundingBox()');
   await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
   await page.mouse.wheel(0, -950);
   const zoom = page.getByLabel('Zoom level');
@@ -233,19 +285,29 @@ test('plays legacy stacks in order and frames an explicitly played collection', 
   expect(parseInt(await zoom.innerText())).toBeGreaterThan(70);
 
   await quadraticTrack.getByRole('button', { name: 'Edit quadratic' }).click();
-  await expect.poll(async () => {
-    const boxes = await Promise.all([quadraticNode.boundingBox(), graphNode.boundingBox()]);
-    return boxes.every(box => box && box.x >= canvasBox.x && box.x + box.width <= canvasBox.x + canvasBox.width
-      && box.y >= canvasBox.y && box.y + box.height <= canvasBox.y + canvasBox.height);
-  }).toBe(true);
+  await expect
+    .poll(async () => {
+      const boxes = await Promise.all([quadraticNode.boundingBox(), graphNode.boundingBox()]);
+      return boxes.every(
+        (box) =>
+          box &&
+          box.x >= canvasBox.x &&
+          box.x + box.width <= canvasBox.x + canvasBox.width &&
+          box.y >= canvasBox.y &&
+          box.y + box.height <= canvasBox.y + canvasBox.height,
+      );
+    })
+    .toBe(true);
   expect(parseInt(await zoom.innerText())).toBeLessThan(70);
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
   await page.getByRole('button', { name: 'Pause' }).click();
 });
 
-test('updates fraction-circle and bar subdivisions when the bound denominator changes', async ({ page }) => {
+test('updates fraction-circle and bar subdivisions when the bound denominator changes', async ({
+  page,
+}) => {
   const sample = demoProject();
-  const expression = sample.items.find(item => item.id === 'area');
+  const expression = sample.items.find((item) => item.id === 'area');
   if (expression?.kind !== 'expression') throw new Error('Missing fraction expression fixture');
   expression.expressions = [parse('3/4')];
   const project = {
@@ -254,17 +316,34 @@ test('updates fraction-circle and bar subdivisions when the bound denominator ch
     links: [],
     items: [
       expression,
-      { id: 'fraction-circle', name: 'Fraction circle', kind: 'spatial', position: { x: 0, y: 195 },
-        spec: { kind: 'fraction-circle', parameters: {}, expressionId: expression.id } },
-      { id: 'fraction-bar', name: 'Fraction bar', kind: 'spatial', position: { x: 375, y: 195 },
-        spec: { kind: 'fraction-bar', parameters: {}, expressionId: expression.id } },
+      {
+        id: 'fraction-circle',
+        name: 'Fraction circle',
+        kind: 'spatial',
+        position: { x: 0, y: 195 },
+        spec: { kind: 'fraction-circle', parameters: {}, expressionId: expression.id },
+      },
+      {
+        id: 'fraction-bar',
+        name: 'Fraction bar',
+        kind: 'spatial',
+        position: { x: 375, y: 195 },
+        spec: { kind: 'fraction-bar', parameters: {}, expressionId: expression.id },
+      },
     ],
   };
-  await page.addInitScript(saved => localStorage.setItem('axiom.workspace.v1', saved), JSON.stringify(project));
+  await page.addInitScript(
+    (saved) => localStorage.setItem('axiom.workspace.v1', saved),
+    JSON.stringify(project),
+  );
   await page.goto('/');
 
-  const circle = page.getByTestId('object-fraction-circle').getByRole('group', { name: 'Spatial representation' });
-  const bar = page.getByTestId('object-fraction-bar').getByRole('group', { name: 'Spatial representation' });
+  const circle = page
+    .getByTestId('object-fraction-circle')
+    .getByRole('group', { name: 'Spatial representation' });
+  const bar = page
+    .getByTestId('object-fraction-bar')
+    .getByRole('group', { name: 'Spatial representation' });
   await expect(circle.locator('line')).toHaveCount(4);
   await expect(bar.locator('line')).toHaveCount(3);
 
@@ -288,10 +367,12 @@ test('updates fraction-circle and bar subdivisions when the bound denominator ch
   await expect(circle.locator('line')).toHaveCount(10);
 });
 
-test('a canvas connection binds a quadratic to a coordinate plane and keeps it in sync', async ({ page }) => {
+test('a canvas connection binds a quadratic to a coordinate plane and keeps it in sync', async ({
+  page,
+}) => {
   const sample = demoProject();
-  const expression = sample.items.find(item => item.id === 'quadratic');
-  const plane = sample.items.find(item => item.id === 'graph');
+  const expression = sample.items.find((item) => item.id === 'quadratic');
+  const plane = sample.items.find((item) => item.id === 'graph');
 
   if (expression?.kind !== 'expression' || plane?.kind !== 'spatial') {
     throw new Error('Missing coordinate plane fixtures');
@@ -300,7 +381,10 @@ test('a canvas connection binds a quadratic to a coordinate plane and keeps it i
   plane.name = 'Coordinate plane';
   plane.spec = { kind: 'plane', parameters: {} };
   const project = { ...sample, items: [expression, plane], clips: [], links: [] };
-  await page.addInitScript(saved => localStorage.setItem('axiom.workspace.v1', saved), JSON.stringify(project));
+  await page.addInitScript(
+    (saved) => localStorage.setItem('axiom.workspace.v1', saved),
+    JSON.stringify(project),
+  );
   await page.goto('/');
 
   const graph = page.getByTestId('object-graph');
@@ -314,14 +398,20 @@ test('a canvas connection binds a quadratic to a coordinate plane and keeps it i
   await expect(svg.locator('path')).toHaveCount(1);
   await expect(svg.getByText('(2, -6)', { exact: true })).toBeVisible();
 
-  await page.locator('.objects-section').getByRole('button', { name: 'Quadratic function', exact: true }).click();
+  await page
+    .locator('.objects-section')
+    .getByRole('button', { name: 'Quadratic function', exact: true })
+    .click();
   const editor = page.locator('#expression-source');
   await editor.fill('4x^2-5x-5=0');
   await editor.press('Enter');
   await expect(page.getByRole('button', { name: 'Play timeline' })).toBeEnabled();
   await expect(svg.getByText('(2, 1)', { exact: true })).toBeVisible();
 
-  await page.locator('.objects-section').getByRole('button', { name: 'Coordinate plane', exact: true }).click();
+  await page
+    .locator('.objects-section')
+    .getByRole('button', { name: 'Coordinate plane', exact: true })
+    .click();
   const binding = page.getByLabel('Bound expression');
   await expect(binding).toHaveValue('quadratic');
   await binding.selectOption('');
@@ -332,13 +422,16 @@ test('a canvas connection binds a quadratic to a coordinate plane and keeps it i
 
 test('shows compact coefficients in saved notation and after typed edits', async ({ page }) => {
   const project = demoProject();
-  const expression = project.items.find(item => item.id === 'quadratic');
+  const expression = project.items.find((item) => item.id === 'quadratic');
   if (expression?.kind !== 'expression') throw new Error('Missing quadratic fixture');
   expression.expressions = [parse('4*x^2-5*x-12=0')];
   project.items = [expression];
   project.clips = [];
   project.links = [];
-  await page.addInitScript(saved => localStorage.setItem('axiom.workspace.v1', saved), JSON.stringify(project));
+  await page.addInitScript(
+    (saved) => localStorage.setItem('axiom.workspace.v1', saved),
+    JSON.stringify(project),
+  );
   await page.goto('/');
 
   const notation = page.getByTestId('object-quadratic').locator('svg text');
@@ -365,13 +458,22 @@ test('uses the playback settings popover at desktop and narrow widths', async ({
   await trigger.click();
   await expect(settings).toBeInViewport();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-  await expect(settings.getByRole('button', { name: 'Whole workspace' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(settings.getByRole('button', { name: 'Whole workspace' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await settings.getByRole('button', { name: 'Active branch' }).click();
-  await expect(settings.getByRole('button', { name: 'Active branch' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(settings.getByRole('button', { name: 'Active branch' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(settings.getByLabel('Playback mode')).toHaveCount(0);
   await settings.getByRole('checkbox', { name: 'Restart playback when settings change' }).check();
   await settings.getByRole('button', { name: '2×', exact: true }).click();
-  await expect(settings.getByRole('button', { name: '2×', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(settings.getByRole('button', { name: '2×', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(settings).toHaveCount(0);
@@ -392,9 +494,11 @@ test('uses the playback settings popover at desktop and narrow widths', async ({
   await trigger.click();
   const box = await settings.boundingBox();
   expect(box).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(760);
+  expect(required(box, 'Expected box').x).toBeGreaterThanOrEqual(0);
+  expect(required(box, 'Expected box').x + required(box, 'Expected box').width).toBeLessThanOrEqual(390);
+  expect(required(box, 'Expected box').y + required(box, 'Expected box').height).toBeLessThanOrEqual(
+    760,
+  );
   await settings.getByRole('button', { name: 'Close playback settings' }).click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 });
@@ -405,7 +509,10 @@ test('keeps the final 11-second ruler label inside the timeline viewport', async
   const ruler = page.locator('.track-ruler');
   const last = ruler.locator('span').last();
   await expect(last).toHaveText('11s');
-  const label = (await last.boundingBox())!;
-  const viewport = (await page.locator('.timeline-body').boundingBox())!;
+  const label = required(await last.boundingBox(), 'Expected await last.boundingBox()');
+  const viewport = required(
+    await page.locator('.timeline-body').boundingBox(),
+    "Expected await page.locator('.timeline-body').boundingBox()",
+  );
   expect(label.x + label.width).toBeLessThanOrEqual(viewport.x + viewport.width - 8);
 });

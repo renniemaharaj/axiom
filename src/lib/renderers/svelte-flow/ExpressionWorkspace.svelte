@@ -1,8 +1,24 @@
 <script lang="ts">
   import { getContext, onDestroy, tick } from 'svelte';
   import {
-    ArrowLeftRight, BookOpen, Brackets, Check, ChevronLeft, ChevronRight,
-    CircleHelp, Divide, Ellipsis, Equal, Eye, Hand, History, Merge, Pencil, Play, Sigma, X,
+    ArrowLeftRight,
+    BookOpen,
+    Brackets,
+    Check,
+    ChevronLeft,
+    ChevronRight,
+    CircleHelp,
+    Divide,
+    Ellipsis,
+    Equal,
+    Eye,
+    Hand,
+    History,
+    Merge,
+    Pencil,
+    Play,
+    Sigma,
+    X,
   } from 'lucide-svelte';
   import MathGlyph from '../../components/MathGlyph.svelte';
   import { animationFrame, planMathematicalAnimation } from '../../engine/animation/animation';
@@ -10,24 +26,54 @@
   import { format, walk } from '../../engine/mathematics/expression';
   import { pendingShift, type ShiftDirection } from '../../engine/mathematics/pending-shift';
   import { indexExpression } from '../../engine/mathematics/structure';
-  import { describeNormalization, factorPairs, normalizationCandidates } from '../../engine/transformations/normalization';
   import {
-    actionsFor, containingTerm, dragRules, explainElement, matchingPendingShifts, pendingShiftTargets, previewRule, traceRule,
-    type MathematicalChange, type RuleRequest,
+    describeNormalization,
+    factorPairs,
+    normalizationCandidates,
+  } from '../../engine/transformations/normalization';
+  import {
+    actionsFor,
+    containingTerm,
+    dragRules,
+    explainElement,
+    matchingPendingShifts,
+    pendingShiftTargets,
+    previewRule,
+    traceRule,
+    type MathematicalChange,
+    type RuleRequest,
   } from '../../engine/transformations/registry';
   import type { Scene } from '../../engine/scene/model';
-  import { beginDerivation, branchColor, branchOf, branchOrder, ownedSteps, stepAt, stepLabel, stepPath, stepText } from '../../workspace/derivations';
+  import {
+    beginDerivation,
+    branchColor,
+    branchOf,
+    branchOrder,
+    ownedSteps,
+    stepAt,
+    stepLabel,
+    stepPath,
+    stepText,
+  } from '../../workspace/derivations';
   import type { MathSelection } from '../../workspace/timeline';
   import type { ExpressionItem, VisualItem } from '../../workspace/project';
   import { mathInteraction, type CrossTilePreview, type MathInteraction } from './mathInteraction';
   import MathHint from './MathHint.svelte';
   import SvgScene from './SvgScene.svelte';
 
-  let { item, initialScene, selected, onSelect, view, explanations, committedTrace }: {
+  const {
+    item,
+    initialScene,
+    selected,
+    onSelect,
+    view,
+    explanations,
+    committedTrace,
+  }: {
     item: ExpressionItem;
     initialScene: Scene;
     selected: boolean;
-    view?: MathSelection;
+    view?: MathSelection | undefined;
     explanations: boolean;
     committedTrace?: VisualItem['committedTrace'];
     onSelect: (owner: string) => void;
@@ -35,13 +81,29 @@
 
   const session = getContext<MathInteraction>(mathInteraction);
   const icons = {
-    play: Play, group: Brackets, combine: Merge, factor: Sigma, balance: Equal,
-    fraction: Divide, edit: Pencil, substitute: ArrowLeftRight,
+    play: Play,
+    group: Brackets,
+    combine: Merge,
+    factor: Sigma,
+    balance: Equal,
+    fraction: Divide,
+    edit: Pencil,
+    substitute: ArrowLeftRight,
   };
-  const glyphs = ['left', 'right', 'normalize'] as const;
-  type Glyph = typeof glyphs[number];
-  const modes = ['actions', 'explain', 'inverse', 'parameter', 'confirm', 'notation', 'history', 'choose'] as const;
-  type Mode = typeof modes[number];
+  const placements = ['onto', 'before', 'after'] as const;
+  const transformations = ['Individual', 'Balanced'] as const;
+  const shiftDirections = ['left', 'right'] as const;
+  const modes = [
+    'actions',
+    'explain',
+    'inverse',
+    'parameter',
+    'confirm',
+    'notation',
+    'history',
+    'choose',
+  ] as const;
+  type Mode = (typeof modes)[number];
   type Notation = ShiftDirection | 'normalize' | 'pending';
   type TransformationMode = 'Individual' | 'Balanced';
   type Offer = ReturnType<typeof actionsFor>[number];
@@ -51,7 +113,7 @@
   let overlay = $state<HTMLDivElement>();
   let dial = $state<HTMLButtonElement>();
   let selectedOwners = $state<string[]>([]);
-  let folded = $state<Record<string, boolean>>({});
+  const folded = $state<Record<string, boolean>>({});
   let mode = $state<Mode>('actions');
   let anchor = $state<{ x: number; y: number }>();
   let open = $state(false);
@@ -77,14 +139,18 @@
   const derivation = $derived(item.derivation ?? beginDerivation(item.expressions));
   const step = $derived(stepAt(derivation, view?.step));
   const branches = $derived(branchOrder(derivation));
-  const branch = $derived(branches.find(branch => branch.id === view?.branch) ?? branchOf(derivation, step.id));
+  const branch = $derived(
+    branches.find((branch) => branch.id === view?.branch) ?? branchOf(derivation, step.id),
+  );
   const path = $derived(stepPath(derivation, branch.tip));
-  const position = $derived(path.findIndex(candidate => candidate.id === step.id));
+  const position = $derived(path.findIndex((candidate) => candidate.id === step.id));
   const historical = $derived(step.id !== branch.tip);
   const displayingHead = $derived(step.id === derivation.head);
   const focus = $derived(selectedOwners.at(-1));
   const selection = $derived.by(() => {
-    const line = step.expressions.findIndex(expression => focus && indexExpression(expression).has(focus));
+    const line = step.expressions.findIndex(
+      (expression) => focus && indexExpression(expression).has(focus),
+    );
     const root = step.expressions[line];
     const node = root && focus ? indexExpression(root).get(focus)?.node : undefined;
     return root && node ? { line, root, node } : undefined;
@@ -92,9 +158,17 @@
   const actions = $derived.by(() => {
     if (!selection) return [];
     const secondary = selectedOwners.length === 2 ? selectedOwners[0] : undefined;
-    return actionsFor(selection.root, selection.node.id, secondary).filter(action => {
-      if (action.id.startsWith('compensate-') || action.id === 'defer-left' || action.id === 'defer-right') return false;
-      return selectedOwners.length < 2 || ['commute', 'combine', 'factor', 'cancel', 'combine-powers'].includes(action.id);
+    return actionsFor(selection.root, selection.node.id, secondary).filter((action) => {
+      if (
+        action.id.startsWith('compensate-') ||
+        action.id === 'defer-left' ||
+        action.id === 'defer-right'
+      )
+        return false;
+      return (
+        selectedOwners.length < 2 ||
+        ['commute', 'combine', 'factor', 'cancel', 'combine-powers'].includes(action.id)
+      );
     });
   });
   const glyphSize = $derived.by(() => {
@@ -103,56 +177,94 @@
     const height = (item.dimensions.height - controls - 16) / 1.08;
     return Math.max(20, Math.min(40, item.dimensions.width / 8, height));
   });
-  const scene = $derived(displayingHead && !item.dimensions
-    ? initialScene : layoutNotation(step.expressions, glyphSize, item.offsets));
-  const candidates = $derived(mode === 'notation' && notation === 'normalize' && selection
-    ? normalizationCandidates(selection.root, selection.node.id).slice(0, 50) : []);
-  const candidate = $derived(candidates.find(entry => entry.node.id === partner));
-  const safeScale = $derived(candidate?.scales.find(scale => scale.recommended));
+  const scene = $derived(
+    displayingHead && !item.dimensions
+      ? initialScene
+      : layoutNotation(step.expressions, glyphSize, item.offsets),
+  );
+  const candidates = $derived(
+    mode === 'notation' && notation === 'normalize' && selection
+      ? normalizationCandidates(selection.root, selection.node.id).slice(0, 50)
+      : [],
+  );
+  const candidate = $derived(candidates.find((entry) => entry.node.id === partner));
+  const safeScale = $derived(candidate?.scales.find((scale) => scale.recommended));
   const pending = $derived(selection ? pendingShift(selection.node) : undefined);
-  const consumptionTargets = $derived(mode === 'notation' && notation === 'pending' && selection
-    ? pendingShiftTargets(selection.node) : []);
-  const balancedShift = $derived(mode === 'notation' && transformationMode === 'Balanced'
-    && (notation === 'left' || notation === 'right'));
-  const partners = $derived(balancedShift && selection ? factorPairs(selection.root, selection.node.id) : []);
-  const pendingMatches = $derived(balancedShift && selection && (notation === 'left' || notation === 'right')
-    ? matchingPendingShifts(selection.root, selection.node.id, notation) : []);
-  const selectedPending = $derived(pendingMatches.find(entry => balanceChoice === 'pending:' + entry.id));
-  const selectedPeer = $derived(partners.find(entry => balanceChoice === 'partner:' + entry.id));
-  const participants = $derived(mode === 'notation'
-    ? [...selectedOwners, ...[partner, selectedPeer?.id, selectedPending?.id].filter((id): id is string => !!id)]
-    : selectedOwners);
+  const consumptionTargets = $derived(
+    mode === 'notation' && notation === 'pending' && selection
+      ? pendingShiftTargets(selection.node)
+      : [],
+  );
+  const balancedShift = $derived(
+    mode === 'notation' &&
+      transformationMode === 'Balanced' &&
+      (notation === 'left' || notation === 'right'),
+  );
+  const partners = $derived(
+    balancedShift && selection ? factorPairs(selection.root, selection.node.id) : [],
+  );
+  const pendingMatches = $derived(
+    balancedShift && selection && (notation === 'left' || notation === 'right')
+      ? matchingPendingShifts(selection.root, selection.node.id, notation)
+      : [],
+  );
+  const selectedPending = $derived(
+    pendingMatches.find((entry) => balanceChoice === 'pending:' + entry.id),
+  );
+  const selectedPeer = $derived(partners.find((entry) => balanceChoice === 'partner:' + entry.id));
+  const participants = $derived(
+    mode === 'notation'
+      ? [
+          ...selectedOwners,
+          ...[partner, selectedPeer?.id, selectedPending?.id].filter((id): id is string => !!id),
+        ]
+      : selectedOwners,
+  );
   const structure = $derived(selection ? containingTerm(selection.root, selection.node.id) : undefined);
-  const highlighted = $derived(participants.flatMap(id => {
-    const node = selection && indexExpression(selection.root).get(id)?.node;
-    return node ? walk(node).map(part => part.id) : [id];
-  }));
+  const highlighted = $derived(
+    participants.flatMap((id) => {
+      const node = selection && indexExpression(selection.root).get(id)?.node;
+      return node ? walk(node).map((part) => part.id) : [id];
+    }),
+  );
+  const parent = $derived(selection && indexExpression(selection.root).get(selection.node.id)?.parent);
   const info = $derived(selection ? explainElement(selection.node) : undefined);
 
   const dragTargets = $derived.by(() => {
     if ((!pointer?.active && !pickup) || !focus || !selection) return {};
     const root = selection.root;
-    const all = new Set(scene.elements.map(part => part.owner).filter((id): id is string => !!id && id !== focus));
+    const all = new Set(
+      scene.elements.map((part) => part.owner).filter((id): id is string => !!id && id !== focus),
+    );
     const valid: Record<string, number> = {};
     for (const target of [...all].slice(0, 160)) {
-      if (['onto', 'before', 'after'].some(placement => dragRules(root, focus, target, placement as RuleRequest['placement']).length)) {
+      if (placements.some((placement) => dragRules(root, focus, target, placement).length)) {
         valid[target] = 1;
       }
     }
     return valid;
   });
-  const targets = $derived(mode === 'notation'
-    ? Object.fromEntries([
-      ...candidates.map((entry, index) => [entry.node.id, entry.scales[0].recommended ? index + 1 : index + 2]),
-      ...consumptionTargets.map(entry => [entry.id, 1]),
-      ...partners.map(entry => [entry.id, 1]),
-      ...pendingMatches.map(entry => [entry.id, 1]),
-    ])
-    : dragTargets);
-  const targetQualities = $derived(Object.fromEntries(candidates.map((entry, index) => {
-    const quality = !entry.scales[0].recommended ? 'low' : index === 0 ? 'high' : 'moderate';
-    return [entry.node.id, quality] as const;
-  })));
+  const targets = $derived(
+    mode === 'notation'
+      ? Object.fromEntries<number>([
+          ...candidates.map(
+            (entry, index) =>
+              [entry.node.id, entry.scales[0]?.recommended ? index + 1 : index + 2] as const,
+          ),
+          ...consumptionTargets.map((entry) => [entry.id, 1] as const),
+          ...partners.map((entry) => [entry.id, 1] as const),
+          ...pendingMatches.map((entry) => [entry.id, 1] as const),
+        ])
+      : dragTargets,
+  );
+  const targetQualities = $derived(
+    Object.fromEntries(
+      candidates.map((entry, index) => {
+        const quality = !entry.scales[0]?.recommended ? 'low' : index === 0 ? 'high' : 'moderate';
+        return [entry.node.id, quality] as const;
+      }),
+    ),
+  );
 
   $effect(() => {
     if (!selected && open) {
@@ -211,12 +323,14 @@
   }
 
   function elementFor(owner: string): HTMLElement | SVGElement | undefined {
-    return [...viewport.querySelectorAll<SVGElement>('[data-symbol]')].find(element => element.dataset.symbol === owner);
+    return [...viewport.querySelectorAll<SVGElement>('[data-symbol]')].find(
+      (element) => element.dataset.symbol === owner,
+    );
   }
 
   function toolbarAnchor() {
     if (mode === 'history') return dial ?? viewport;
-    return focus ? elementFor(focus) ?? viewport : viewport;
+    return focus ? (elementFor(focus) ?? viewport) : viewport;
   }
 
   function place() {
@@ -224,9 +338,19 @@
     const element = toolbarAnchor();
     const rect = element.getBoundingClientRect();
     const bounds = viewport.getBoundingClientRect();
-    const clipped = mode !== 'history' && (rect.bottom < bounds.top - 45 || rect.top > bounds.bottom
-      || rect.right < bounds.left || rect.left > bounds.right);
-    if (clipped || rect.right < 0 || rect.left > window.innerWidth || rect.bottom < 0 || rect.top > window.innerHeight) {
+    const clipped =
+      mode !== 'history' &&
+      (rect.bottom < bounds.top - 45 ||
+        rect.top > bounds.bottom ||
+        rect.right < bounds.left ||
+        rect.left > bounds.right);
+    if (
+      clipped ||
+      rect.right < 0 ||
+      rect.left > window.innerWidth ||
+      rect.bottom < 0 ||
+      rect.top > window.innerHeight
+    ) {
       anchor = undefined;
       return;
     }
@@ -269,44 +393,52 @@
     if (mode === 'notation' && focus && targets[owner] !== undefined) {
       if (notation === 'normalize') choosePartner(owner);
       else if (notation === 'pending') partner = owner;
-      else if (pendingMatches.some(node => node.id === owner)) balanceChoice = 'pending:' + owner;
+      else if (pendingMatches.some((node) => node.id === owner)) balanceChoice = 'pending:' + owner;
       else balanceChoice = 'partner:' + owner;
       return;
     }
     if (pickup && focus && selection && owner !== focus) {
-      const rules = (['onto', 'before', 'after'] as const).flatMap(placement => dragRules(selection!.root, focus!, owner, placement));
+      const root = selection.root;
+      const source = focus;
+      const rules = placements.flatMap((placement) => dragRules(root, source, owner, placement));
       finishDrop(rules);
       return;
     }
     closeTransient();
     const first = selectedOwners[0];
-    const multiple = event?.shiftKey && first && first !== owner && step.expressions.some(line => {
-      const index = indexExpression(line);
-      return index.has(first) && index.has(owner);
-    });
+    const multiple =
+      event?.shiftKey &&
+      first &&
+      first !== owner &&
+      step.expressions.some((line) => {
+        const index = indexExpression(line);
+        return index.has(first) && index.has(owner);
+      });
     selectedOwners = multiple ? [first, owner] : [owner];
     onSelect(owner);
     mode = 'actions';
     open = true;
-    if (!multiple && pending && pendingShiftTargets(selection!.node).length) openNotation('pending');
+    if (!multiple && selection && pending && pendingShiftTargets(selection.node).length)
+      openNotation('pending');
     if (event instanceof KeyboardEvent && ['Enter', ' '].includes(event.key)) {
       void tick().then(() => focusOverlay());
     }
   }
 
   function focusOverlay() {
-    const control = overlay?.querySelector<HTMLElement>('[data-primary-control]')
-      ?? overlay?.querySelector<HTMLButtonElement>('button');
+    const control =
+      overlay?.querySelector<HTMLElement>('[data-primary-control]') ??
+      overlay?.querySelector<HTMLButtonElement>('button');
     control?.focus();
   }
 
   function navigate(event: KeyboardEvent, owner: string) {
-    const root = step.expressions.find(line => indexExpression(line).has(owner));
+    const root = step.expressions.find((line) => indexExpression(line).has(owner));
     if (!root) return;
     const index = indexExpression(root);
     const selected = index.get(owner);
     if (!selected) return;
-    if (event.key === 'F10' || event.key === 'ArrowDown' && event.altKey) {
+    if (event.key === 'F10' || (event.key === 'ArrowDown' && event.altKey)) {
       event.preventDefault();
       event.stopPropagation();
       select(owner);
@@ -317,7 +449,7 @@
       event.stopPropagation();
       event.preventDefault();
       select(owner);
-      const action = actionsFor(root, owner).find(command => command.id === 'execute');
+      const action = actionsFor(root, owner).find((command) => command.id === 'execute');
       if (action) beginAction(action, false);
       return;
     }
@@ -342,7 +474,7 @@
       return;
     }
 
-    const owners = [...new Set(scene.elements.flatMap(part => part.owner ? [part.owner] : []))];
+    const owners = [...new Set(scene.elements.flatMap((part) => (part.owner ? [part.owner] : [])))];
     const next = owners[owners.indexOf(owner) + (event.key === 'ArrowLeft' ? -1 : 1)];
     if (next && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       select(next, event);
@@ -357,20 +489,38 @@
   }
 
   function startPointer(event: PointerEvent) {
-    const glyph = event.target instanceof Element ? event.target.closest<SVGElement>('[data-symbol]') : null;
-    if (!glyph?.dataset.symbol || event.button !== 0 || pickup || mode === 'notation' && targets[glyph.dataset.symbol] !== undefined) return;
-    pointer = { id: event.pointerId, source: glyph.dataset.symbol, x: event.clientX, y: event.clientY, active: false };
+    const glyph =
+      event.target instanceof Element ? event.target.closest<SVGElement>('[data-symbol]') : null;
+    if (
+      !glyph?.dataset.symbol ||
+      event.button !== 0 ||
+      pickup ||
+      (mode === 'notation' && targets[glyph.dataset.symbol] !== undefined)
+    )
+      return;
+    pointer = {
+      id: event.pointerId,
+      source: glyph.dataset.symbol,
+      x: event.clientX,
+      y: event.clientY,
+      active: false,
+    };
   }
 
   function choicesAt(event: PointerEvent) {
     if (!pointer || !selection) return [];
-    const node = document.elementFromPoint(event.clientX, event.clientY)?.closest<SVGElement>('[data-symbol]');
+    const node = document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<SVGElement>('[data-symbol]');
     foreign = undefined;
     if (!node?.dataset.symbol) {
       hoverTarget = undefined;
       const bounds = viewport.getBoundingClientRect();
-      const side = event.clientX > pointer.x + 10 && event.clientX <= bounds.right + 110
-        && event.clientY >= bounds.top - 16 && event.clientY <= bounds.bottom + 16;
+      const side =
+        event.clientX > pointer.x + 10 &&
+        event.clientX <= bounds.right + 110 &&
+        event.clientY >= bounds.top - 16 &&
+        event.clientY <= bounds.bottom + 16;
       if (side && selection.node.kind === 'operation' && selection.node.op === '%') {
         return [previewRule(selection.root, { rule: 'translate-percent', source: pointer.source })];
       }
@@ -382,7 +532,12 @@
       const targetStep = destination?.dataset.mathStep;
       if (!targetTile || !targetStep) return [];
       foreign = session.inspectSubstitution({
-        tile: item.id, step: step.id, element: pointer.source, targetTile, targetStep, targetElement: node.dataset.symbol,
+        tile: item.id,
+        step: step.id,
+        element: pointer.source,
+        targetTile,
+        targetStep,
+        targetElement: node.dataset.symbol,
       });
       return foreign ? [foreign.change] : [];
     }
@@ -426,7 +581,7 @@
     if (!active) return;
 
     suppressClick = true;
-    setTimeout(() => suppressClick = false);
+    setTimeout(() => (suppressClick = false));
     finishDrop(availableDrops);
   }
 
@@ -446,8 +601,14 @@
       return;
     }
 
-    const change = rules[0];
-    if (change.proof === 'conditional' || change.proof === 'modification' || change.rule === 'normalize' || historical) {
+    const [change] = rules;
+    if (!change) return;
+    if (
+      change.proof === 'conditional' ||
+      change.proof === 'modification' ||
+      change.rule === 'normalize' ||
+      historical
+    ) {
       inspectDrop(change);
       open = true;
       return;
@@ -468,10 +629,10 @@
   }
 
   function choosePartner(owner: string) {
-    const pair = candidates.find(entry => entry.node.id === owner);
+    const pair = candidates.find((entry) => entry.node.id === owner);
     if (!pair) return;
     partner = owner;
-    parameter = pair.scales.find(value => value.recommended)?.scale.toString() ?? '';
+    parameter = pair.scales.find((value) => value.recommended)?.scale.toString() ?? '';
     error = '';
   }
 
@@ -486,13 +647,17 @@
   function openNotation(command: Notation, nextMode?: TransformationMode) {
     mode = 'notation';
     notation = command;
-    transformationMode = nextMode ?? (command === 'normalize' || command === 'pending' ? 'Balanced' : 'Individual');
-    parameter = command === 'pending' && consumptionTargets.length === 1 ? String(pending?.places ?? 1) : '1';
-    partner = command === 'pending' && consumptionTargets.length === 1 ? consumptionTargets[0].id : undefined;
+    transformationMode =
+      nextMode ?? (command === 'normalize' || command === 'pending' ? 'Balanced' : 'Individual');
+    parameter =
+      command === 'pending' && consumptionTargets.length === 1 ? String(pending?.places ?? 1) : '1';
+    partner =
+      command === 'pending' && consumptionTargets.length === 1 ? consumptionTargets[0]?.id : undefined;
     balanceChoice = defaultBalance();
     if (command === 'normalize') {
       parameter = '';
-      if (candidates.length === 1) choosePartner(candidates[0].node.id);
+      const [single] = candidates;
+      if (single && candidates.length === 1) choosePartner(single.node.id);
     }
     error = '';
   }
@@ -509,7 +674,12 @@
     let request: RuleRequest;
     if (notation === 'normalize' || notation === 'pending') {
       if (!partner) return;
-      request = { rule: notation === 'normalize' ? 'normalize' : 'consume-shift', source, target: partner, argument };
+      request = {
+        rule: notation === 'normalize' ? 'normalize' : 'consume-shift',
+        source,
+        target: partner,
+        argument,
+      };
     } else if (transformationMode === 'Individual') {
       request = { rule: 'shift-' + notation, source, argument };
     } else if (selectedPending) {
@@ -523,7 +693,9 @@
     try {
       return { change: previewRule(selection.root, request) };
     } catch (problem) {
-      return { error: problem instanceof Error ? problem.message : 'This transformation is unavailable.' };
+      return {
+        error: problem instanceof Error ? problem.message : 'This transformation is unavailable.',
+      };
     }
   });
 
@@ -533,8 +705,14 @@
     error = '';
     more = false;
     if (action.id === 'normalize' || action.id === 'consume-shift' || action.id.startsWith('shift-')) {
-      const command = action.id === 'normalize' ? 'normalize' : action.id === 'consume-shift' ? 'pending'
-        : action.id === 'shift-left' ? 'left' : 'right';
+      const command =
+        action.id === 'normalize'
+          ? 'normalize'
+          : action.id === 'consume-shift'
+            ? 'pending'
+            : action.id === 'shift-left'
+              ? 'left'
+              : 'right';
       openNotation(command);
       return;
     }
@@ -555,7 +733,13 @@
     if (!selection) return;
     try {
       const trace = traceRule(selection.root, request);
-      const change = trace.length > 1 ? { ...trace[0], after: trace.at(-1)!.after, label: offer?.name ?? trace[0].label, request } : trace[0];
+      const [first] = trace;
+      const last = trace.at(-1);
+      if (!first || !last) return;
+      const change =
+        first === last
+          ? first
+          : { ...first, after: last.after, label: offer?.name ?? first.label, request };
       if (inspect || historical || change.proof === 'modification' || change.proof === 'conditional') {
         draft = change;
         mode = 'confirm';
@@ -583,9 +767,9 @@
     }
     if (!selection || !change.request) return;
     const { line } = selection;
-    const before = step.expressions;
-    const trace = traceRule(before[line], change.request);
-    const last = trace.at(-1)!;
+    const trace = traceRule(selection.root, change.request);
+    const last = trace.at(-1);
+    if (!last) return;
     const problem = session.action(item.id, step.id, line, change.request);
     if (problem) {
       error = problem;
@@ -594,10 +778,11 @@
 
     dismiss();
     const source = change.request.source;
-    const successor = indexExpression(last.after).has(source) ? source : last.provenance.find(pair => pair.from === source)?.to;
+    const successor = indexExpression(last.after).has(source)
+      ? source
+      : last.provenance.find((pair) => pair.from === source)?.to;
     selectedOwners = successor ? [successor] : [];
     if (successor) void tick().then(() => elementFor(successor)?.focus({ preventScroll: true }));
-
   }
 
   function runAnimation(trace: NonNullable<VisualItem['committedTrace']>) {
@@ -617,18 +802,22 @@
     const frame = (time: number) => {
       const elapsed = (time - started) / duration;
       const index = Math.floor(elapsed);
-      if (!plans[index]) {
+      const plan = plans[index];
+      if (!plan) {
         animated = undefined;
         return;
       }
-      animated = animationFrame(plans[index], elapsed - index);
+      animated = animationFrame(plan, elapsed - index);
       animationId = requestAnimationFrame(frame);
     };
-    animated = plans[0].before;
+    const [first] = plans;
+    if (!first) return;
+    animated = first.before;
     animationId = requestAnimationFrame(frame);
   }
 
-  function browse(id: string, branchId = branch.id, keepHistory = false) {
+  function browse(id: string | undefined, branchId = branch.id, keepHistory = false): void {
+    if (!id) return;
     cancelAnimationFrame(animationId);
     animated = undefined;
     session.browse(item.id, id, branchId);
@@ -637,7 +826,7 @@
   }
 
   function historyGroups(steps: ReturnType<typeof ownedSteps>) {
-    const groups: { id: string; label?: string; steps: typeof steps }[] = [];
+    const groups: { id: string; label?: string | undefined; steps: typeof steps }[] = [];
     for (const step of steps) {
       const last = groups.at(-1);
       if (step.group && last?.id === step.group.id) last.steps.push(step);
@@ -660,24 +849,30 @@
       return;
     }
     if (mode !== 'actions' || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const buttons = [...overlay?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []];
+    const buttons = [...(overlay?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
     if (!buttons.length) return;
-    const current = buttons.findIndex(button => button === document.activeElement);
+    const current = buttons.findIndex((button) => button === document.activeElement);
     const offset = event.key === 'ArrowLeft' ? -1 : 1;
-    const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (buttons.length + current + offset) % buttons.length;
+    const index =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : (buttons.length + current + offset) % buttons.length;
     event.preventDefault();
     event.stopPropagation();
-    buttons[index].focus();
+    buttons[index]?.focus();
   }
 
   function outside(event: PointerEvent) {
     if (!(event.target instanceof Node) || !open) return;
-    if (!viewport.contains(event.target) && !overlay?.contains(event.target) && event.target !== dial) dismiss();
+    if (!viewport.contains(event.target) && !overlay?.contains(event.target) && event.target !== dial)
+      dismiss();
   }
 
   function describePair() {
     if (!selection || !candidate || !parameter.trim()) return;
-    const value = candidate.scales.find(choice => choice.scale.toString() === parameter.trim());
+    const value = candidate.scales.find((choice) => choice.scale.toString() === parameter.trim());
     if (value) return value;
     return describeNormalization(selection.node, candidate.node, parameter);
   }
@@ -685,39 +880,63 @@
   const recommendation = $derived(describePair());
 </script>
 
-<svelte:window onpointerdown={outside} onpointermove={movePointer}
-  onpointerup={(event) => endPointer(event)} onpointercancel={(event) => endPointer(event, true)} />
+<svelte:window
+  onpointerdown={outside}
+  onpointermove={movePointer}
+  onpointerup={(event: PointerEvent) => endPointer(event)}
+  onpointercancel={(event: PointerEvent) => endPointer(event, true)}
+/>
 
 {#snippet actionButton(action: Offer, inspect = false)}
-  <button type="button" aria-label={action.name} title={action.name} onclick={() => beginAction(action, inspect)}>
-    {#if glyphs.includes(action.icon as Glyph)}
-      <MathGlyph glyph={action.icon as Glyph} />
+  <button
+    type="button"
+    aria-label={action.name}
+    title={action.name}
+    onclick={() => beginAction(action, inspect)}
+  >
+    {#if action.icon === 'left' || action.icon === 'right' || action.icon === 'normalize'}
+      <MathGlyph glyph={action.icon} />
     {:else}
-      {@const Icon = icons[action.icon as keyof typeof icons]}
+      {@const Icon = icons[action.icon]}
       <Icon size={17} strokeWidth={1.75} />
     {/if}
   </button>
 {/snippet}
 
 {#snippet historyStep(entry: typeof step, branchId: string)}
-  <button type="button" class:current={entry.id === step.id} aria-current={entry.id === step.id ? 'step' : undefined}
-    onclick={() => browse(entry.id, branchId, true)}>
+  <button
+    type="button"
+    class:current={entry.id === step.id}
+    aria-current={entry.id === step.id ? 'step' : undefined}
+    onclick={() => browse(entry.id, branchId, true)}
+  >
     <History size={13} />
     <span><strong>{stepLabel(entry)}</strong><small>{stepText(entry)}</small></span>
     {#if entry.id === step.id}<Check size={14} />{/if}
   </button>
-  {#each branches.filter(child => child.parent === branchId && child.fork === entry.id) as child (child.id)}
+  {#each branches.filter((child) => child.parent === branchId && child.fork === entry.id) as child (child.id)}
     {@render historyBranch(child)}
   {/each}
 {/snippet}
 
 {#snippet historyBranch(lane: typeof branch)}
-  <section class="history-branch" class:active-branch={lane.id === branch.id} style:--branch-color={branchColor(lane.color)}>
+  <section
+    class="history-branch"
+    class:active-branch={lane.id === branch.id}
+    style:--branch-color={branchColor(lane.color)}
+  >
     <header>
-      <button type="button" aria-label={'Toggle ' + lane.name + ' history'} aria-expanded={!folded[lane.id]}
-        onclick={() => folded[lane.id] = !folded[lane.id]}>{folded[lane.id] ? '▸' : '▾'}</button>
-      <input aria-label={'Rename ' + lane.name} value={lane.name}
-        onchange={(event) => session.rename(item.id, lane.id, event.currentTarget.value)} />
+      <button
+        type="button"
+        aria-label={'Toggle ' + lane.name + ' history'}
+        aria-expanded={!folded[lane.id]}
+        onclick={() => (folded[lane.id] = !folded[lane.id])}>{folded[lane.id] ? '▸' : '▾'}</button
+      >
+      <input
+        aria-label={'Rename ' + lane.name}
+        value={lane.name}
+        onchange={(event) => session.rename(item.id, lane.id, event.currentTarget.value)}
+      />
     </header>
     {#if !folded[lane.id]}
       {#each historyGroups(ownedSteps(derivation, lane)) as group (group.id)}
@@ -726,7 +945,7 @@
             <summary>{group.label} · {group.steps.length} steps</summary>
             {#each group.steps as entry (entry.id)}{@render historyStep(entry, lane.id)}{/each}
           </details>
-        {:else}
+        {:else if group.steps[0]}
           {@render historyStep(group.steps[0], lane.id)}
         {/if}
       {/each}
@@ -748,10 +967,19 @@
     onlostpointercapture={(event) => endPointer(event, true)}
   >
     <div class="notation" class:animating={!!animated}>
-      <SvgScene {scene} selected={focus} selections={highlighted} {targets} {targetQualities} activeTarget={hoverTarget}
-        onSymbol={select} onNavigate={navigate} />
+      <SvgScene
+        {scene}
+        selected={focus}
+        selections={highlighted}
+        {targets}
+        {targetQualities}
+        activeTarget={hoverTarget}
+        onSymbol={select}
+        onNavigate={navigate}
+      />
       {#if animated}
-        <div class="transition-layer"><SvgScene scene={animated} decorative />
+        <div class="transition-layer">
+          <SvgScene scene={animated} decorative />
           <MathHint tile={item.id} scene={animated} />
         </div>
       {/if}
@@ -759,66 +987,139 @@
   </div>
   {#if derivation.steps.length > 1}
     <div class="solution-navigation nodrag nopan" role="group" aria-label="Solution steps">
-      <button type="button" aria-label="Previous solution step" title="Previous solution step"
-        disabled={position <= 0} onclick={() => browse(path[position - 1].id)}><ChevronLeft size={14} /></button>
-      <button type="button" bind:this={dial} class="solution-counter" aria-label="Inspect solution history"
-        title="Inspect solution history" onclick={showHistory}>{Math.max(1, position + 1)} / {path.length}</button>
-      <button type="button" aria-label="Next solution step" title="Next solution step"
-        disabled={position < 0 || position >= path.length - 1} onclick={() => browse(path[position + 1].id)}><ChevronRight size={14} /></button>
-      {#if step.conditions.some(line => line.length)}
-        <button type="button" aria-label="Inspect mathematical conditions" title={step.conditions.flat().join(', ')}
-          onclick={showHistory}><CircleHelp size={14} /></button>
+      <button
+        type="button"
+        aria-label="Previous solution step"
+        title="Previous solution step"
+        disabled={position <= 0}
+        onclick={() => browse(path[position - 1]?.id)}><ChevronLeft size={14} /></button
+      >
+      <button
+        type="button"
+        bind:this={dial}
+        class="solution-counter"
+        aria-label="Inspect solution history"
+        title="Inspect solution history"
+        onclick={showHistory}>{Math.max(1, position + 1)} / {path.length}</button
+      >
+      <button
+        type="button"
+        aria-label="Next solution step"
+        title="Next solution step"
+        disabled={position < 0 || position >= path.length - 1}
+        onclick={() => browse(path[position + 1]?.id)}><ChevronRight size={14} /></button
+      >
+      {#if step.conditions.some((line) => line.length)}
+        <button
+          type="button"
+          aria-label="Inspect mathematical conditions"
+          title={step.conditions.flat().join(', ')}
+          onclick={showHistory}><CircleHelp size={14} /></button
+        >
       {/if}
     </div>
   {/if}
 </div>
 
 {#if dragPoint && selection}
-  <div class="math-drag-ghost" use:portal style:left={dragPoint.x + 12 + 'px'} style:top={dragPoint.y + 12 + 'px'} aria-hidden="true">
-    <strong>{selection.node.kind === 'operation' && selection.node.op === '%' ? '%' : format(selection.node)}</strong>
+  <div
+    class="math-drag-ghost"
+    use:portal
+    style:left={dragPoint.x + 12 + 'px'}
+    style:top={dragPoint.y + 12 + 'px'}
+    aria-hidden="true"
+  >
+    <strong
+      >{selection.node.kind === 'operation' && selection.node.op === '%'
+        ? '%'
+        : format(selection.node)}</strong
+    >
     {#if availableDrops[0]}<span>{format(availableDrops[0].after)}</span>{/if}
   </div>
 {/if}
 
 {#if open}
-  <div use:portal bind:this={overlay} class="math-overlay nodrag nopan"
+  <div
+    use:portal
+    bind:this={overlay}
+    class="math-overlay nodrag nopan"
     class:compact-notation={mode === 'notation'}
-    class:toolbar={mode === 'actions' && !pickup} style:visibility={anchor ? 'visible' : 'hidden'}
-    style:left={(anchor?.x ?? 0) + 'px'} style:top={(anchor?.y ?? 0) + 'px'}
-    role={mode === 'actions' ? 'toolbar' : 'group'} aria-label={mode === 'history' ? 'Solution history' : 'Mathematical actions'}
+    class:toolbar={mode === 'actions' && !pickup}
+    style:visibility={anchor ? 'visible' : 'hidden'}
+    style:left={(anchor?.x ?? 0) + 'px'}
+    style:top={(anchor?.y ?? 0) + 'px'}
+    role={mode === 'actions' ? 'toolbar' : 'group'}
+    aria-label={mode === 'history' ? 'Solution history' : 'Mathematical actions'}
     onkeydown={menuKeys}
   >
     {#if mode === 'actions' && !pickup}
       <div class="action-row">
         {#each actions.slice(0, 5) as action (action.id)}{@render actionButton(action)}{/each}
         <span class="action-divider"></span>
-        <button type="button" aria-label="Explain selected element" title="Explain selected element" onclick={() => mode = 'explain'}><BookOpen size={17} /></button>
+        <button
+          type="button"
+          aria-label="Explain selected element"
+          title="Explain selected element"
+          onclick={() => (mode = 'explain')}><BookOpen size={17} /></button
+        >
         {#if info?.inverse}
-          <button type="button" aria-label="Explain inverse operation" title="Explain inverse operation" onclick={() => mode = 'inverse'}><ArrowLeftRight size={17} /></button>
+          <button
+            type="button"
+            aria-label="Explain inverse operation"
+            title="Explain inverse operation"
+            onclick={() => (mode = 'inverse')}><ArrowLeftRight size={17} /></button
+          >
         {/if}
-        {#if selection && indexExpression(selection.root).get(selection.node.id)?.parent}
-          <button type="button" aria-label="Select containing expression" title="Select containing expression"
-            onclick={() => selection && select(indexExpression(selection.root).get(selection.node.id)!.parent!.id)}><Brackets size={17} /></button>
+        {#if parent}
+          <button
+            type="button"
+            aria-label="Select containing expression"
+            title="Select containing expression"
+            onclick={() => parent && select(parent.id)}><Brackets size={17} /></button
+          >
         {/if}
         {#if structure && structure.node.id !== focus && structure.node.id !== structure.side.id}
-          <button type="button" aria-label="Select whole signed term" title="Select whole signed term"
-            onclick={() => select(structure!.node.id)}><Sigma size={17} /></button>
+          <button
+            type="button"
+            aria-label="Select whole signed term"
+            title="Select whole signed term"
+            onclick={() => structure && select(structure.node.id)}><Sigma size={17} /></button
+          >
         {/if}
         {#if structure && structure.side.id !== focus && structure.side.id !== selection?.root.id}
-          <button type="button" aria-label="Select equation side" title="Select equation side"
-            onclick={() => select(structure!.side.id)}><Equal size={17} /></button>
+          <button
+            type="button"
+            aria-label="Select equation side"
+            title="Select equation side"
+            onclick={() => structure && select(structure.side.id)}><Equal size={17} /></button
+          >
         {/if}
-        <button type="button" aria-label="More mathematical actions" title="More mathematical actions" aria-expanded={more} onclick={() => more = !more}><Ellipsis size={17} /></button>
+        <button
+          type="button"
+          aria-label="More mathematical actions"
+          title="More mathematical actions"
+          aria-expanded={more}
+          onclick={() => (more = !more)}><Ellipsis size={17} /></button
+        >
       </div>
       {#if more}
         <div class="action-row more-actions">
           {#each actions.slice(5) as action (action.id)}{@render actionButton(action)}{/each}
           {#if actions[0]}
-            <button type="button" aria-label="Preview transformation" title="Preview transformation" onclick={() => beginAction(actions[0], true)}><Eye size={17} /></button>
+            <button
+              type="button"
+              aria-label="Preview transformation"
+              title="Preview transformation"
+              onclick={() => actions[0] && beginAction(actions[0], true)}><Eye size={17} /></button
+            >
           {/if}
           {#if selection}
-            <button type="button" aria-label="Pick up mathematical element" title="Pick up mathematical element"
-              onclick={() => pickup = true}><Hand size={17} /></button>
+            <button
+              type="button"
+              aria-label="Pick up mathematical element"
+              title="Pick up mathematical element"
+              onclick={() => (pickup = true)}><Hand size={17} /></button
+            >
           {/if}
         </div>
       {/if}
@@ -830,18 +1131,26 @@
           {:else if mode === 'history'}Solution history
           {:else if mode === 'choose'}Choose a transformation
           {:else if mode === 'notation'}
-            {#if notation === 'pending'}Pending decimal shift{:else if notation === 'normalize'}Paired normalization{:else}Decimal shift{/if}
+            {#if notation === 'pending'}Pending decimal shift{:else if notation === 'normalize'}Paired
+              normalization{:else}Decimal shift{/if}
           {:else if pickup}Choose a destination
           {:else}{draft?.label ?? offer?.name}{/if}
         </strong>
-        <button type="button" title="Close mathematical actions" aria-label="Close mathematical actions" onclick={() => dismiss(true)}><X size={15} /></button>
+        <button
+          type="button"
+          title="Close mathematical actions"
+          aria-label="Close mathematical actions"
+          onclick={() => dismiss(true)}><X size={15} /></button
+        >
       </div>
       {#if mode === 'explain' || mode === 'inverse'}
-        {#if structure && structure.node.id === focus && structure.sign === -1}<p>Selected term −{format(structure.node)}</p>{/if}
+        {#if structure && structure.node.id === focus && structure.sign === -1}<p>
+            Selected term −{format(structure.node)}
+          </p>{/if}
         <p>{mode === 'inverse' ? info?.inverse : info?.explanation}</p>
       {:else if mode === 'history'}
         <div class="history-list">
-          {@render historyBranch(branches[0])}
+          {#if branches[0]}{@render historyBranch(branches[0])}{/if}
         </div>
         {#each step.changes as { change }, index (index)}
           <p>{change.verdict.reason}</p>
@@ -851,35 +1160,45 @@
             <div><span>After</span> <code>{format(change.after)}</code></div>
           </details>
         {/each}
-        {#if step.conditions.some(line => line.length)}<p>Conditions {step.conditions.flat().join(', ')}</p>{/if}
+        {#if step.conditions.some((line) => line.length)}<p>
+            Conditions {step.conditions.flat().join(', ')}
+          </p>{/if}
         <div class="panel-actions">
-          <button type="button" class="text-button" onclick={() => session.pin(item.id, branch.id, step.id)}>Pin this state as an output</button>
+          <button
+            type="button"
+            class="text-button"
+            onclick={() => session.pin(item.id, branch.id, step.id)}>Pin this state as an output</button
+          >
         </div>
       {:else if mode === 'notation'}
-        <form class="notation-controls" onsubmit={(event) => {
-          event.preventDefault();
-          if (notationPreview?.change) apply(notationPreview.change);
-        }}>
+        <form
+          class="notation-controls"
+          onsubmit={(event) => {
+            event.preventDefault();
+            if (notationPreview?.change) apply(notationPreview.change);
+          }}
+        >
           {#if notation !== 'pending'}
             <div class="notation-choice-row">
               <div class="notation-switch" role="group" aria-label="Transformation mode">
-                {#each ['Individual', 'Balanced'] as choice}
+                {#each transformations as choice}
                   <button
                     type="button"
                     aria-pressed={transformationMode === choice}
-                    onclick={() => changeMode(choice as TransformationMode)}
-                  >{choice}</button>
+                    onclick={() => changeMode(choice)}>{choice}</button
+                  >
                 {/each}
               </div>
               <div class="notation-glyphs action-row" role="group" aria-label="Notation">
-                {#each ['left', 'right'] as direction}
+                {#each shiftDirections as direction}
                   <button
                     type="button"
                     aria-label={'Shift decimal ' + direction}
                     title={'Shift decimal ' + direction}
                     aria-pressed={notation === direction}
-                    onclick={() => openNotation(direction as ShiftDirection, transformationMode)}
-                  ><MathGlyph glyph={direction as ShiftDirection} size={17} /></button>
+                    onclick={() => openNotation(direction, transformationMode)}
+                    ><MathGlyph glyph={direction} size={17} /></button
+                  >
                 {/each}
                 {#if transformationMode === 'Balanced' && (candidates.length || partners.length)}
                   <button
@@ -888,7 +1207,8 @@
                     title="Normalize paired factors"
                     aria-pressed={notation === 'normalize'}
                     onclick={() => openNotation('normalize')}
-                  ><MathGlyph glyph="normalize" size={17} /></button>
+                    ><MathGlyph glyph="normalize" size={17} /></button
+                  >
                 {/if}
               </div>
             </div>
@@ -906,7 +1226,9 @@
                 <option value="" disabled>Choose a factor</option>
                 {#each candidates as entry, index (entry.node.id)}
                   <option value={entry.node.id}>
-                    {format(entry.node)} · {entry.scales[0].recommended ? 'Rank ' + (index + 1) : 'Manual scale'}
+                    {format(entry.node)} · {entry.scales[0]?.recommended
+                      ? 'Rank ' + (index + 1)
+                      : 'Manual scale'}
                   </option>
                 {/each}
               </select>
@@ -915,7 +1237,10 @@
               <label class="notation-field">
                 <span>Scale</span>
                 <input
-                  aria-label={'Multiply ' + (selection ? format(selection.node) : '') + ', divide ' + format(candidate.node)}
+                  aria-label={'Multiply ' +
+                    (selection ? format(selection.node) : '') +
+                    ', divide ' +
+                    format(candidate.node)}
                   bind:value={parameter}
                   inputmode="text"
                   placeholder={safeScale?.scale.toString() ?? 'Nonzero scale'}
@@ -923,13 +1248,20 @@
                 />
               </label>
               {#if safeScale}<small>Recommended scale {safeScale.scale.toString()}</small>{/if}
-              {#if candidate.scales.some(scale => scale.recommended && scale !== safeScale)}
+              {#if candidate.scales.some((scale) => scale.recommended && scale !== safeScale)}
                 <label class="notation-field">
                   <span>Alternatives</span>
-                  <select value={parameter} onchange={(event) => parameter = event.currentTarget.value}>
+                  <select
+                    value={parameter}
+                    onchange={(event) => (parameter = event.currentTarget.value)}
+                  >
                     <option value="">Choose a scale</option>
-                    {#each candidate.scales.filter(scale => scale.recommended && scale !== safeScale).slice(0, 5) as scale (scale.scale.toString())}
-                      <option value={scale.scale.toString()}>{scale.scale.toString()} · {scale.left.toString()} × {scale.right.toString()}</option>
+                    {#each candidate.scales
+                      .filter((scale) => scale.recommended && scale !== safeScale)
+                      .slice(0, 5) as scale (scale.scale.toString())}
+                      <option value={scale.scale.toString()}
+                        >{scale.scale.toString()} · {scale.left.toString()} × {scale.right.toString()}</option
+                      >
                     {/each}
                   </select>
                 </label>
@@ -954,7 +1286,9 @@
               <span>Balance</span>
               <select aria-label="Balanced shift method" bind:value={balanceChoice}>
                 {#each pendingMatches as shift (shift.id)}
-                  <option value={'pending:' + shift.id}>Use pending {pendingShift(shift)?.places}-place shift</option>
+                  <option value={'pending:' + shift.id}
+                    >Use pending {pendingShift(shift)?.places}-place shift</option
+                  >
                 {/each}
                 {#each partners as peer (peer.id)}
                   <option value={'partner:' + peer.id}>Compensate with {format(peer)}</option>
@@ -980,7 +1314,11 @@
             {:else if notation === 'pending' || selectedPending}
               <small>{notationPreview.change.verdict.reason} Value preserved.</small>
             {:else}
-              <small>{notationPreview.change.proof === 'modification' ? 'May change the result.' : 'Value preserved.'}</small>
+              <small
+                >{notationPreview.change.proof === 'modification'
+                  ? 'May change the result.'
+                  : 'Value preserved.'}</small
+              >
             {/if}
           {:else if notationPreview?.error && parameter.trim()}
             <p class="action-error" role="status">{notationPreview.error}</p>
@@ -994,7 +1332,12 @@
         </form>
       {:else if mode === 'parameter'}
         <p>{offer?.explanation}</p>
-        <form onsubmit={(event) => { event.preventDefault(); previewParameter(); }}>
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            previewParameter();
+          }}
+        >
           <label class="parameter-label">
             <span>{offer?.parameter}</span>
             <input bind:value={parameter} autocomplete="off" />
@@ -1002,13 +1345,21 @@
           <div class="panel-actions"><button type="submit" class="text-button">Preview</button></div>
         </form>
       {:else if mode === 'confirm' && draft}
-        <div class="preview-notation"><SvgScene scene={layoutNotation([draft.after], 24)} decorative /></div>
+        <div class="preview-notation">
+          <SvgScene scene={layoutNotation([draft.after], 24)} decorative />
+        </div>
         <p class="preview-description">{draft.verdict.reason}</p>
         {#if draft.conditions.length}<p>Conditions {draft.conditions.join(', ')}</p>{/if}
         {#if draft.proof === 'modification'}<p>Intentional expression change.</p>{/if}
         <div class="panel-actions">
-          <button type="button" class="text-button" onclick={() => mode = offer?.parameter ? 'parameter' : 'actions'}>Back</button>
-          <button type="button" class="text-button primary" onclick={() => draft && apply(draft)}>{historical ? 'Apply on new branch' : 'Apply transformation'}</button>
+          <button
+            type="button"
+            class="text-button"
+            onclick={() => (mode = offer?.parameter ? 'parameter' : 'actions')}>Back</button
+          >
+          <button type="button" class="text-button primary" onclick={() => draft && apply(draft)}
+            >{historical ? 'Apply on new branch' : 'Apply transformation'}</button
+          >
         </div>
       {:else if mode === 'choose'}
         {#each availableDrops as change}

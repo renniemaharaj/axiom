@@ -119,7 +119,10 @@ summary:focus-visible {
   z-index: 5;
 }
 
-.brand, .header-actions, .header-history, .document-heading {
+.brand,
+.header-actions,
+.header-history,
+.document-heading {
   @apply flex items-center;
 }
 
@@ -140,7 +143,8 @@ summary:focus-visible {
   color: white;
 }
 
-.brand-divider, .action-divider {
+.brand-divider,
+.action-divider {
   height: 19px;
   width: 1px;
   margin: 0 3px;
@@ -171,7 +175,8 @@ summary:focus-visible {
   text-overflow: ellipsis;
 }
 
-.document-name:hover, .item-name:hover {
+.document-name:hover,
+.item-name:hover {
   background: var(--surface);
 }
 
@@ -199,7 +204,8 @@ summary:focus-visible {
   gap: 1px;
 }
 
-.icon-button, .tool-segment button {
+.icon-button,
+.tool-segment button {
   @apply inline-grid place-items-center;
   width: 32px;
   height: 32px;
@@ -207,17 +213,21 @@ summary:focus-visible {
   color: var(--muted);
 }
 
-.icon-button:enabled:hover, .tool-segment button:enabled:hover {
+.icon-button:enabled:hover,
+.tool-segment button:enabled:hover {
   color: var(--ink);
   background: var(--surface);
 }
 
-.icon-button.active, .tool-segment button.active {
+.icon-button.active,
+.tool-segment button.active {
   color: var(--accent-ink);
   background: var(--accent-soft);
 }
 
-.save-button, .primary-button, .secondary-button {
+.save-button,
+.primary-button,
+.secondary-button {
   @apply inline-flex items-center justify-center gap-2;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -225,12 +235,14 @@ summary:focus-visible {
   font-weight: 650;
 }
 
-.save-button, .primary-button {
+.save-button,
+.primary-button {
   background: var(--accent);
   color: #fff;
 }
 
-.dark .save-button, .dark .primary-button {
+.dark .save-button,
+.dark .primary-button {
   color: #1d163c;
 }
 
@@ -245,7 +257,8 @@ summary:focus-visible {
   padding: 0 10px;
 }
 
-.primary-button:hover, .save-button:hover {
+.primary-button:hover,
+.save-button:hover {
   background: var(--accent-hover);
 }
 
@@ -312,7 +325,8 @@ summary:focus-visible {
   border-right: 1px solid var(--border);
 }
 
-.panel-heading, .canvas-heading {
+.panel-heading,
+.canvas-heading {
   @apply flex items-center gap-2;
   height: 48px;
   flex: none;
@@ -331,7 +345,8 @@ summary:focus-visible {
   font-weight: 670;
 }
 
-.panel-heading h2 svg, .canvas-heading > svg {
+.panel-heading h2 svg,
+.canvas-heading > svg {
   color: var(--accent-ink);
 }
 
@@ -364,7 +379,8 @@ summary:focus-visible {
   margin-bottom: 9px;
 }
 
-.library-tool, .object-row {
+.library-tool,
+.object-row {
   @apply flex items-center gap-2.5;
   width: 100%;
   min-height: 37px;
@@ -376,18 +392,21 @@ summary:focus-visible {
   font-weight: 510;
 }
 
-.library-tool span, .object-row span {
+.library-tool span,
+.object-row span {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.library-tool svg, .object-row svg {
+.library-tool svg,
+.object-row svg {
   flex: none;
 }
 
-.library-tool:hover, .object-row:hover {
+.library-tool:hover,
+.object-row:hover {
   background: var(--surface);
   color: var(--ink);
 }
@@ -567,12 +586,16 @@ summary:focus-visible {
 
 .math-card.chosen {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent-stroke), var(--shadow);
+  box-shadow:
+    0 0 0 1px var(--accent-stroke),
+    var(--shadow);
 }
 
 .math-card.presenting {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow);
+  box-shadow:
+    0 0 0 2px var(--accent-soft),
+    var(--shadow);
 }
 
 .math-card.experimental {
@@ -607,7 +630,8 @@ summary:focus-visible {
   font-weight: 660;
 }
 
-.node-grip, .node-group {
+.node-grip,
+.node-group {
   color: var(--faint);
 }
 
@@ -780,7 +804,10 @@ summary:focus-visible {
   color: var(--faint);
 }
 
-.select-wrap select, .field-input, .fields-grid input, .fields-grid select {
+.select-wrap select,
+.field-input,
+.fields-grid input,
+.fields-grid select {
   appearance: none;
   width: 100%;
   min-width: 0;
@@ -832,14 +859,16 @@ summary:focus-visible {
   margin-top: 4px;
 }
 
-.symbol-detail, .computed-result {
+.symbol-detail,
+.computed-result {
   @apply flex items-center gap-2;
   margin-top: 8px;
   font-size: 12px;
   color: var(--muted);
 }
 
-.symbol-detail strong, .computed-result strong {
+.symbol-detail strong,
+.computed-result strong {
   color: var(--accent-ink);
 }
 
@@ -881,7 +910,8 @@ summary:focus-visible {
   color: var(--success);
 }
 
-.notice-invalid, .notice-error {
+.notice-invalid,
+.notice-error {
   color: var(--danger);
 }
 
@@ -910,7 +940,8 @@ summary:focus-visible {
   justify-self: end;
 }
 
-.timeline-heading, .transport {
+.timeline-heading,
+.transport {
   @apply flex items-center gap-2;
 }
 
@@ -1049,7 +1080,8 @@ summary:focus-visible {
   color: #fff;
 }
 
-.clip.current, .clip:hover {
+.clip.current,
+.clip:hover {
   border-color: var(--accent);
 }
 
@@ -1099,7 +1131,9 @@ summary:focus-visible {
     --inspector-width: 218px;
   }
 
-  .brand-caption, .brand-divider, .header-history {
+  .brand-caption,
+  .brand-divider,
+  .header-history {
     display: none;
   }
 
@@ -1109,7 +1143,8 @@ summary:focus-visible {
     grid-template-columns: auto minmax(80px, 1fr) auto;
   }
 
-  .panel-heading, .canvas-heading {
+  .panel-heading,
+  .canvas-heading {
     padding-left: 8px;
     padding-right: 5px;
   }
@@ -1157,7 +1192,10 @@ summary:focus-visible {
     gap: 2px;
   }
 
-  .timeline-heading svg, .timecode, .action-divider, .save-button span {
+  .timeline-heading svg,
+  .timecode,
+  .action-divider,
+  .save-button span {
     display: none;
   }
 
@@ -1527,8 +1565,8 @@ summary:focus-visible {
   color: var(--muted);
 }
 
-.notation-switch button[aria-pressed="true"],
-.notation-glyphs button[aria-pressed="true"] {
+.notation-switch button[aria-pressed='true'],
+.notation-glyphs button[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
@@ -1590,7 +1628,9 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-.branch-outputs button.active, .branch-label.current, .stack-label.current {
+.branch-outputs button.active,
+.branch-label.current,
+.stack-label.current {
   color: var(--accent-ink);
   background: var(--accent-soft);
 }
@@ -1771,7 +1811,7 @@ summary:focus-visible {
 }
 
 .playback-settings-trigger:hover,
-.playback-settings-trigger[aria-expanded="true"] {
+.playback-settings-trigger[aria-expanded='true'] {
   border-color: var(--accent-stroke);
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -1788,7 +1828,9 @@ summary:focus-visible {
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--bg);
-  box-shadow: 0 12px 36px #25204422, var(--shadow);
+  box-shadow:
+    0 12px 36px #25204422,
+    var(--shadow);
   color: var(--ink);
   font-size: 12px;
   scrollbar-width: thin;
@@ -1860,7 +1902,7 @@ summary:focus-visible {
   background: var(--surface);
 }
 
-.playback-segment button[aria-pressed="true"] {
+.playback-segment button[aria-pressed='true'] {
   border-color: var(--accent-stroke);
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -1877,7 +1919,8 @@ summary:focus-visible {
   min-height: 19px;
 }
 
-.playback-check input, .branch-label input {
+.playback-check input,
+.branch-label input {
   accent-color: var(--accent-filled);
 }
 
@@ -1917,32 +1960,32 @@ summary:focus-visible {
   content: '';
 }
 
-.math-callout[data-side="above"]::after,
-.math-callout[data-side="below"]::after {
+.math-callout[data-side='above']::after,
+.math-callout[data-side='below']::after {
   left: calc(var(--callout-tip) - 4px);
 }
 
-.math-callout[data-side="above"]::after {
+.math-callout[data-side='above']::after {
   bottom: -5px;
   transform: rotate(45deg);
 }
 
-.math-callout[data-side="below"]::after {
+.math-callout[data-side='below']::after {
   top: -5px;
   transform: rotate(225deg);
 }
 
-.math-callout[data-side="right"]::after,
-.math-callout[data-side="left"]::after {
+.math-callout[data-side='right']::after,
+.math-callout[data-side='left']::after {
   top: calc(var(--callout-tip) - 4px);
 }
 
-.math-callout[data-side="right"]::after {
+.math-callout[data-side='right']::after {
   left: -5px;
   transform: rotate(135deg);
 }
 
-.math-callout[data-side="left"]::after {
+.math-callout[data-side='left']::after {
   right: -5px;
   transform: rotate(-45deg);
 }
@@ -2183,9 +2226,11 @@ summary:focus-visible {
 
 .arithmetic-source {
   overflow-wrap: anywhere;
-  font: 15px 'STIX Two Text', Georgia, serif;
+  font:
+    15px 'STIX Two Text',
+    Georgia,
+    serif;
 }
-
 
 .variable-binding {
   padding: 7px 0;

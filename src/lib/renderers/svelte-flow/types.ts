@@ -1,13 +1,15 @@
 import type { Node } from '@xyflow/svelte';
 import type { VisualItem } from '../../workspace/project';
 
-export type MathFlowNode = Node<VisualItem & Record<string, unknown> & {
+type MathNodeData = { [Field in keyof VisualItem]: VisualItem[Field] } & {
   focused: boolean;
   explanations: boolean;
   presenting: boolean;
-  symbol?: string;
-  bindingName?: string;
-}, 'math'>;
+  symbol?: string | undefined;
+  bindingName?: string | undefined;
+};
+
+export type MathFlowNode = Node<MathNodeData, 'math'>;
 
 export const symbolSelection = Symbol('symbolSelection');
 

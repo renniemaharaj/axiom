@@ -1,10 +1,39 @@
 <script lang="ts">
+  import { previewCrossTileSubstitution } from './lib/workspace/substitution';
   import { onDestroy, tick } from 'svelte';
   import {
-    AlignStartVertical, Boxes, ChartNoAxesCombined, Check, ChevronDown, Circle,
-    CircleAlert, Code2, Divide, FolderOpen, FunctionSquare, Grid2X2, Group, Layers3, Link2,
-    Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Plus, Redo2,
-    RectangleHorizontal, Save, ScanLine, Settings2, Sigma, Square, Sun, Trash2, Undo2, X,
+    AlignStartVertical,
+    Boxes,
+    ChartNoAxesCombined,
+    Check,
+    ChevronDown,
+    Circle,
+    CircleAlert,
+    Code2,
+    Divide,
+    FolderOpen,
+    FunctionSquare,
+    Grid2X2,
+    Group,
+    Layers3,
+    Link2,
+    Moon,
+    PanelLeftClose,
+    PanelLeftOpen,
+    PanelRightClose,
+    PanelRightOpen,
+    Plus,
+    Redo2,
+    RectangleHorizontal,
+    Save,
+    ScanLine,
+    Settings2,
+    Sigma,
+    Square,
+    Sun,
+    Trash2,
+    Undo2,
+    X,
   } from 'lucide-svelte';
   import IconButton from './lib/components/IconButton.svelte';
   import Timeline from './lib/components/Timeline.svelte';
@@ -13,20 +42,57 @@
   import WorkspaceCanvas from './lib/renderers/svelte-flow/WorkspaceCanvas.svelte';
   import { format, isRelation, parse, ungroup, walk } from './lib/engine/mathematics/expression';
   import { evaluationLabel, manualQuantity } from './lib/engine/mathematics/evaluation';
-  import { connectWorkspace, removeWorkspaceObjects, setSpatialBinding } from './lib/workspace/connections';
+  import {
+    connectWorkspace,
+    removeWorkspaceObjects,
+    setSpatialBinding,
+  } from './lib/workspace/connections';
   import { vacantInput } from './lib/workspace/signals';
   import { semanticLabel } from './lib/engine/mathematics/semantics';
-  import { beginDerivation, branchColor, branchOf, branchOutput, legacyChange, mainBranch, projectionAnchor, recordStep, solutionBranches, stepAt, stepPath, type DerivationStep } from './lib/workspace/derivations';
-  import { actionsFor, previewRule, traceRule, type RuleRequest } from './lib/engine/transformations/registry';
+  import {
+    beginDerivation,
+    branchColor,
+    branchOf,
+    branchOutput,
+    legacyChange,
+    mainBranch,
+    projectionAnchor,
+    recordStep,
+    solutionBranches,
+    stepAt,
+    stepPath,
+    type DerivationStep,
+  } from './lib/workspace/derivations';
+  import { actionsFor, traceRule, type RuleRequest } from './lib/engine/transformations/registry';
   import { halveRectangleDimensions } from './lib/engine/spatial/spatial';
   import { rewrite } from './lib/engine/transformations/transform';
   import { deserialize, openLocal, saveLocal } from './lib/stores/storage';
   import {
-    arithmeticConnectionLabel, demoProject, derivationScene, navigationScene, selectedExpression, sourceText, workspaceScene,
-    type ExpressionItem, type Project, type SpatialItem, type VisualItem, type WorkspaceItem,
+    arithmeticConnectionLabel,
+    demoProject,
+    derivationScene,
+    navigationScene,
+    selectedExpression,
+    sourceText,
+    workspaceScene,
+    type ExpressionItem,
+    type Project,
+    type SpatialItem,
+    type VisualItem,
+    type WorkspaceItem,
   } from './lib/workspace/project';
   import { expressionCharacter, keypadCharacter } from './lib/workspace/keyboard';
-  import { collectionIds, playbackPlan, samplePlayback, type MathSelection, type PlaybackFocus, type PlaybackFrame, type PlaybackMode, type PlaybackScope, type PlaybackStep } from './lib/workspace/timeline';
+  import {
+    collectionIds,
+    playbackPlan,
+    samplePlayback,
+    type MathSelection,
+    type PlaybackFocus,
+    type PlaybackFrame,
+    type PlaybackMode,
+    type PlaybackScope,
+    type PlaybackStep,
+  } from './lib/workspace/timeline';
   import type { CrossTileDrop, CrossTilePreview } from './lib/renderers/svelte-flow/mathInteraction';
   import type { Point } from './lib/engine/scene/model';
   import type { Easing } from './lib/engine/animation/animation';
@@ -49,28 +115,40 @@
       const saved = openLocal();
       if (saved) return { project: saved, loaded: true, error: '' };
     } catch {
-      return { project: demoProject(), loaded: false, error: 'The saved workspace could not be opened.' };
+      return {
+        project: demoProject(),
+        loaded: false,
+        error: 'The saved workspace could not be opened.',
+      };
     }
     return { project: demoProject(), loaded: false, error: '' };
   }
 
   const startup = initial();
+  const firstItem = startup.project.items[0];
+  const offsetAxes = ['x', 'y'] as const;
   let project = $state.raw(startup.project);
   let undoStack = $state.raw<Project[]>([]);
   let redoStack = $state.raw<Project[]>([]);
-  let selection = $state<string[]>(startup.project.items.length ? [startup.project.items[0].id] : []);
+  let selection = $state<string[]>(firstItem ? [firstItem.id] : []);
   let symbol = $state<string>();
   let views = $state.raw<Record<string, MathSelection>>(startup.project.views ?? {});
-  let invalidDrafts = $state.raw<ReadonlyMap<string, string>>(new Map());
+  let invalidDrafts = $state.raw<ReadonlyMap<string, string>>(new Map<string, string>());
   const invalidSources = $derived(new Set(invalidDrafts.keys()));
-  let commitAnimation = $state.raw<{ tile: string; step: string; trace: NonNullable<VisualItem['committedTrace']> }>();
+  let commitAnimation = $state.raw<{
+    tile: string;
+    step: string;
+    trace: NonNullable<VisualItem['committedTrace']>;
+  }>();
   let mode = $state<PlaybackMode>('active');
   let scope = $state<PlaybackScope>('workspace');
   let restartOnSettingsChange = $state(false);
   let participants = $state.raw<Record<string, string[]>>({});
   let speed = $state(1);
   let explanations = $state(true);
-  let previewing = $state(startup.project.previewTime !== undefined || !startup.loaded && startup.project.clips.length > 0);
+  let previewing = $state(
+    startup.project.previewTime !== undefined || (!startup.loaded && startup.project.clips.length > 0),
+  );
   let dark = $state(localStorage.getItem('axiom.theme') === 'dark');
   const compact = window.matchMedia('(max-width: 590px)').matches;
   let leftOpen = $state(!compact);
@@ -78,7 +156,9 @@
   let timelineClosed = $state(false);
   let showShapes = $state(false);
   let showFiles = $state(false);
-  let time = $state(startup.project.previewTime ?? (startup.loaded ? playbackPlan(startup.project).duration : 1.5));
+  let time = $state(
+    startup.project.previewTime ?? (startup.loaded ? playbackPlan(startup.project).duration : 1.5),
+  );
   let playing = $state(false);
   let direction: 1 | -1 = 1;
   let playbackRun = 0;
@@ -101,100 +181,180 @@
   let sourceInput = $state<HTMLTextAreaElement>();
   let fileInput: HTMLInputElement;
 
-  const selections = $derived.by(() => Object.fromEntries(project.items.flatMap(item => {
-    if (item.kind !== 'expression') return [];
-    const derivation = item.derivation ?? beginDerivation(item.expressions);
-    const remembered = views[item.id];
-    const branches = solutionBranches(derivation);
-    const branch = branches.find(branch => branch.id === remembered?.branch) ?? branchOf(derivation, derivation.head);
-    const path = stepPath(derivation, branch.tip);
-    const step = path.find(step => step.id === remembered?.step) ?? path.at(-1)!;
-    return [[item.id, { tile: item.id, branch: branch.id, step: step.id } satisfies MathSelection]];
-  })));
+  const selections = $derived.by(() =>
+    Object.fromEntries<MathSelection>(
+      project.items.flatMap((item) => {
+        if (item.kind !== 'expression') return [];
+        const derivation = item.derivation ?? beginDerivation(item.expressions);
+        const remembered = views[item.id];
+        const branches = solutionBranches(derivation);
+        const branch =
+          branches.find((branch) => branch.id === remembered?.branch) ??
+          branchOf(derivation, derivation.head);
+        const path = stepPath(derivation, branch.tip);
+        const step = path.find((step) => step.id === remembered?.step) ?? stepAt(derivation, branch.tip);
+        return [[item.id, { tile: item.id, branch: branch.id, step: step.id } satisfies MathSelection]];
+      }),
+    ),
+  );
   const focusedExpression = $derived.by(() => {
-    const item = project.items.find(item => item.id === selection[0]);
+    const item = project.items.find((item) => item.id === selection[0]);
     if (item?.kind === 'expression') return item.id;
-    return item?.spec.expressionId ?? project.items.find(item => item.kind === 'expression')?.id;
+    return item?.spec.expressionId ?? project.items.find((item) => item.kind === 'expression')?.id;
   });
-  const plan = $derived(playbackPlan(project, {
-    mode: scope === 'branch' ? 'active' : mode,
-    focusedExpression: scope === 'branch' ? focusedExpression : undefined,
-    selections, participants, duration: stepDuration, easing,
-  }));
+  const plan = $derived(
+    playbackPlan(project, {
+      mode: scope === 'branch' ? 'active' : mode,
+      focusedExpression: scope === 'branch' ? focusedExpression : undefined,
+      selections,
+      participants,
+      duration: stepDuration,
+      easing,
+    }),
+  );
   const duration = $derived(plan.duration);
-  const activeSteps = $derived(previewing ? plan.steps.filter(step => time >= step.start && time < step.end) : []);
-  const playingBranches = $derived(playing ? plan.runs.filter(run => time >= run.start && time < run.end) : []);
-  const presenting = $derived(playing ? [...new Set([
-    ...playingBranches.flatMap(run => collectionIds(project, run.objectId, run.branch.id)),
-    ...activeSteps.filter(step => !step.state).flatMap(step => collectionIds(project, step.objectId)),
-  ])] : []);
+  const activeSteps = $derived(
+    previewing ? plan.steps.filter((step) => time >= step.start && time < step.end) : [],
+  );
+  const playingBranches = $derived(
+    playing ? plan.runs.filter((run) => time >= run.start && time < run.end) : [],
+  );
+  const presenting = $derived(
+    playing
+      ? [
+          ...new Set([
+            ...playingBranches.flatMap((run) => collectionIds(project, run.objectId, run.branch.id)),
+            ...activeSteps
+              .filter((step) => !step.state)
+              .flatMap((step) => collectionIds(project, step.objectId)),
+          ]),
+        ]
+      : [],
+  );
   const visuals = $derived.by(() => {
-    const legacyEnd = Math.max(0, ...plan.clips.map(clip => clip.start + clip.duration));
+    const legacyEnd = Math.max(0, ...plan.clips.map((clip) => clip.start + clip.duration));
     const { samples, displayed: expressionFrames } = previewing
       ? samplePlayback(plan, time, matchMedia('(prefers-reduced-motion: reduce)').matches)
       : { samples: new Map<string, PlaybackFrame[]>(), displayed: new Map<string, PlaybackFrame>() };
-    const base = workspaceScene(project, time, plan.clips, previewing && time < legacyEnd ? 'timeline' : 'committed',
-      samples, selections, expressionFrames, invalidSources);
-    return base.map(visual => {
+    const base = workspaceScene(
+      project,
+      time,
+      plan.clips,
+      previewing && time < legacyEnd ? 'timeline' : 'committed',
+      samples,
+      selections,
+      expressionFrames,
+      invalidSources,
+    );
+    return base.map((visual) => {
       const item = visual.item;
       if (item.kind !== 'expression') return visual;
       const mathSelection = selections[item.id];
-      const branches = playingBranches.filter(run => run.objectId === item.id).map(run => run.branch.id);
+      const branches = playingBranches
+        .filter((run) => run.objectId === item.id)
+        .map((run) => run.branch.id);
       const frame = expressionFrames.get(item.id);
-      const committedTrace = commitAnimation?.tile === item.id && commitAnimation.step === mathSelection.step
-        && item.derivation?.head === commitAnimation.step ? commitAnimation.trace : undefined;
+      const committedTrace =
+        commitAnimation?.tile === item.id &&
+        commitAnimation.step === mathSelection?.step &&
+        item.derivation?.head === commitAnimation.step
+          ? commitAnimation.trace
+          : undefined;
       if (!frame) {
-        return { ...visual, mathSelection, committedTrace, playingBranches: branches, legacyInteractive: visual.timeline && !playing };
+        return {
+          ...visual,
+          mathSelection,
+          committedTrace,
+          playingBranches: branches,
+          legacyInteractive: visual.timeline && !playing,
+        };
       }
 
       function display(expression: ExpressionItem, frame: PlaybackFrame, branchName?: string) {
         if (frame.navigation && frame.from) {
           const scene = navigationScene(expression, frame.from, frame.state, frame.progress);
-          return { ...scene, explanation: explanations ? 'Return to ' + branchName + '’s starting state.' : undefined };
+          return {
+            ...scene,
+            explanation: explanations ? 'Return to ' + branchName + '’s starting state.' : undefined,
+          };
         }
         return derivationScene(expression, frame, explanations);
       }
 
-      const frames = samples.get(item.id)!;
-      const names = new Map(plan.runs.filter(run => run.objectId === item.id).map(run => [run.branch.id, run.branch]));
+      const frames = samples.get(item.id) ?? [];
+      const names = new Map(
+        plan.runs.filter((run) => run.objectId === item.id).map((run) => [run.branch.id, run.branch]),
+      );
       if (mode === 'parallel' && frames.length > 1) {
-        const comparisons = frames.map(frame => {
-          const branch = names.get(frame.branch)!;
-          return { id: branch.id, name: branch.name, color: branchColor(branch.color), scene: display(item, frame, branch.name) };
+        const comparisons = frames.flatMap((frame) => {
+          const branch = names.get(frame.branch);
+          return branch
+            ? [
+                {
+                  id: branch.id,
+                  name: branch.name,
+                  color: branchColor(branch.color),
+                  scene: display(item, frame, branch.name),
+                },
+              ]
+            : [];
         });
         return { ...visual, timeline: true, comparisons, mathSelection, playingBranches: branches };
       }
-      return { ...visual, scene: display(item, frame, names.get(frame.branch)?.name), timeline: true, mathSelection, playingBranches: branches };
+      return {
+        ...visual,
+        scene: display(item, frame, names.get(frame.branch)?.name),
+        timeline: true,
+        mathSelection,
+        playingBranches: branches,
+      };
     });
   });
-  const canAdvance = $derived(plan.steps.some(step => step.end > time));
-  const selected = $derived(project.items.find(item => item.id === selection[0]));
+  const canAdvance = $derived(plan.steps.some((step) => step.end > time));
+  const selected = $derived(project.items.find((item) => item.id === selection[0]));
   const selectedMath = $derived(selected?.kind === 'expression' ? selected : undefined);
   const mathView = $derived(selectedMath && selections[selectedMath.id]);
-  const selectedStep = $derived(selectedMath?.derivation ? stepAt(selectedMath.derivation, mathView?.step) : undefined);
+  const selectedStep = $derived(
+    selectedMath?.derivation ? stepAt(selectedMath.derivation, mathView?.step) : undefined,
+  );
   const selectedExpressions = $derived(selectedStep?.expressions ?? selectedMath?.expressions);
   const offered = $derived.by(() => {
-    const expression = selectedExpressions?.find(line => symbol && walk(line).some(part => part.id === symbol)) ?? selectedExpressions?.[0];
+    const expression =
+      selectedExpressions?.find((line) => symbol && walk(line).some((part) => part.id === symbol)) ??
+      selectedExpressions?.[0];
     if (!expression) return [];
-    return actionsFor(expression, symbol && walk(expression).some(node => node.id === symbol) ? symbol : expression.id)
-      .filter(action => !['normalize', 'consume-shift', 'compensate-left', 'compensate-right'].includes(action.id));
+    return actionsFor(
+      expression,
+      symbol && walk(expression).some((node) => node.id === symbol) ? symbol : expression.id,
+    ).filter(
+      (action) =>
+        !['normalize', 'consume-shift', 'compensate-left', 'compensate-right'].includes(action.id),
+    );
   });
-  const operation = $derived(operationChoice === 'Propose rewrite' || offered.some(action => action.id === operationChoice)
-    ? operationChoice : offered[0]?.id ?? 'Propose rewrite');
-  const selectedVisual = $derived(visuals.find(visual => visual.item.id === selected?.id));
-  const selectedGlyph = $derived(symbol && selectedVisual?.scene.elements.find(element => element.owner === symbol));
-  const expressionItems = $derived(project.items.filter((item): item is ExpressionItem => item.kind === 'expression'));
+  const operation = $derived(
+    operationChoice === 'Propose rewrite' || offered.some((action) => action.id === operationChoice)
+      ? operationChoice
+      : (offered[0]?.id ?? 'Propose rewrite'),
+  );
+  const selectedVisual = $derived(visuals.find((visual) => visual.item.id === selected?.id));
+  const selectedGlyph = $derived(
+    symbol && selectedVisual?.scene.elements.find((element) => element.owner === symbol),
+  );
+  const expressionItems = $derived(
+    project.items.filter((item): item is ExpressionItem => item.kind === 'expression'),
+  );
 
   $effect(() => {
     const rejected = selection[0] && invalidDrafts.get(selection[0]);
-    draft = rejected ?? selectedExpressions?.map(line => format(line)).join('\n') ?? '';
+    draft = rejected ?? selectedExpressions?.map((line) => format(line)).join('\n') ?? '';
     dirty = rejected !== undefined;
   });
 
   onDestroy(stop);
 
   function clearInvalidDraft(id: string) {
-    if (invalidDrafts.has(id)) invalidDrafts = new Map([...invalidDrafts].filter(([tile]) => tile !== id));
+    if (invalidDrafts.has(id))
+      invalidDrafts = new Map([...invalidDrafts].filter(([tile]) => tile !== id));
   }
 
   function newId(): string {
@@ -227,11 +387,17 @@
     }
     undoStack = [...undoStack.slice(-79), project];
     redoStack = [];
-    const remembered = Object.fromEntries(Object.entries(views).filter(([id]) => next.items.some(item => item.id === id)));
-    project = { ...next, views: Object.keys(remembered).length ? remembered : undefined, previewTime: undefined };
+    const remembered = Object.fromEntries(
+      Object.entries(views).filter(([id]) => next.items.some((item) => item.id === id)),
+    );
+    project = {
+      ...next,
+      views: Object.keys(remembered).length ? remembered : undefined,
+      previewTime: undefined,
+    };
     const end = duration;
     if (goToEnd || time > end) time = end;
-    selection = selection.filter(id => next.items.some(item => item.id === id));
+    selection = selection.filter((id) => next.items.some((item) => item.id === id));
     persist();
   }
 
@@ -241,12 +407,12 @@
     redoStack = [...redoStack, project];
     undoStack = undoStack.slice(0, -1);
     project = previous;
-    selection = selection.filter(id => project.items.some(item => item.id === id));
+    selection = selection.filter((id) => project.items.some((item) => item.id === id));
     symbol = undefined;
     stop();
     commitAnimation = undefined;
     views = project.views ?? {};
-    invalidDrafts = new Map();
+    invalidDrafts = new Map<string, string>();
     time = duration;
     persist();
     notify('Change undone.');
@@ -258,12 +424,12 @@
     undoStack = [...undoStack, project];
     redoStack = redoStack.slice(0, -1);
     project = next;
-    selection = selection.filter(id => project.items.some(item => item.id === id));
+    selection = selection.filter((id) => project.items.some((item) => item.id === id));
     symbol = undefined;
     stop();
     commitAnimation = undefined;
     views = project.views ?? {};
-    invalidDrafts = new Map();
+    invalidDrafts = new Map<string, string>();
     time = duration;
     persist();
     notify('Change restored.');
@@ -293,7 +459,7 @@
     if (!playing) return;
     if (lastTimestamp !== undefined) {
       const boundary = playbackBoundary ?? (direction === 1 ? duration : 0);
-      const elapsed = (timestamp - lastTimestamp) / 1000 * speed;
+      const elapsed = ((timestamp - lastTimestamp) / 1000) * speed;
       time = direction === 1 ? Math.min(boundary, time + elapsed) : Math.max(boundary, time - elapsed);
       if (time === boundary) {
         pause();
@@ -313,13 +479,15 @@
     playbackBoundary = boundary;
     previewing = true;
     playing = true;
-    const step = plan.steps.find(step => start >= step.start && start < step.end);
+    const step = plan.steps.find((step) => start >= step.start && start < step.end);
     if (step && !step.state && !plan.runs.length) {
       const ids = new Set(collectionIds(project, step.objectId));
-      const snapshot = (time: number) => workspaceScene(project, time, plan.clips).filter(({ item }) => ids.has(item.id));
+      const snapshot = (time: number) =>
+        workspaceScene(project, time, plan.clips).filter(({ item }) => ids.has(item.id));
       const run = playbackRun;
       playbackFocus = {
-        from: snapshot(step.start), to: snapshot(step.end),
+        from: snapshot(step.start),
+        to: snapshot(step.end),
         complete: () => {
           if (playing && run === playbackRun) frame = requestAnimationFrame(advance);
         },
@@ -348,7 +516,8 @@
       return;
     }
     const position = previewing ? time : request === 1 ? 0 : duration;
-    const start = request === 1 && position >= duration ? 0 : request === -1 && position <= 0 ? duration : position;
+    const start =
+      request === 1 && position >= duration ? 0 : request === -1 && position <= 0 ? duration : position;
     startPlayback(start, request);
   }
 
@@ -356,34 +525,46 @@
     const card = document.querySelector<HTMLElement>(`[data-testid="object-${CSS.escape(item.id)}"]`);
     const bounds = card?.closest('.canvas')?.getBoundingClientRect();
     const box = card?.getBoundingClientRect();
-    if (!bounds || !box || box.right < bounds.left + 30 || box.left > bounds.right - 30
-      || box.bottom < bounds.top + 24 || box.top > bounds.bottom - 24
-      || box.width < bounds.width - 20 && (box.left < bounds.left || box.right > bounds.right)
-      || box.height < bounds.height - 20 && (box.top < bounds.top || box.bottom > bounds.bottom)) {
+    if (
+      !bounds ||
+      !box ||
+      box.right < bounds.left + 30 ||
+      box.left > bounds.right - 30 ||
+      box.bottom < bounds.top + 24 ||
+      box.top > bounds.bottom - 24 ||
+      (box.width < bounds.width - 20 && (box.left < bounds.left || box.right > bounds.right)) ||
+      (box.height < bounds.height - 20 && (box.top < bounds.top || box.bottom > bounds.bottom))
+    ) {
       centerRequest = {
         x: item.position.x + (item.dimensions?.width ?? 318) / 2,
         y: item.position.y + (item.dimensions?.height ?? 140) / 2,
-        request: performance.now(), preserveZoom: true,
+        request: performance.now(),
+        preserveZoom: true,
       };
     }
   }
 
   function browseMathStep(id: string, step?: string, branchId?: string, pan = false) {
-    const item = expressionItems.find(candidate => candidate.id === id);
+    const item = expressionItems.find((candidate) => candidate.id === id);
     if (!item) return;
     stop();
     commitAnimation = undefined;
     const derivation = item.derivation ?? beginDerivation(item.expressions);
     const current = selections[id];
-    const branch = solutionBranches(derivation).find(branch => branch.id === (branchId ?? current?.branch))
-      ?? branchOf(derivation, step ?? derivation.head);
+    const branch =
+      solutionBranches(derivation).find((branch) => branch.id === (branchId ?? current?.branch)) ??
+      branchOf(derivation, step ?? derivation.head);
     const state = stepAt(derivation, step ?? branch.tip);
     views = { ...views, [id]: { tile: id, step: state.id, branch: branch.id } };
     selection = [id];
     symbol = undefined;
-    const timing = plan.runs.find(run => run.objectId === id && run.branch.id === branch.id);
-    const target = timing?.steps.find(entry => entry.state?.id === state.id)
-      ?? plan.tracks.find(track => track.id === id)?.lanes.flatMap(lane => lane.steps).find(entry => entry.state?.id === state.id);
+    const timing = plan.runs.find((run) => run.objectId === id && run.branch.id === branch.id);
+    const target =
+      timing?.steps.find((entry) => entry.state?.id === state.id) ??
+      plan.tracks
+        .find((track) => track.id === id)
+        ?.lanes.flatMap((lane) => lane.steps)
+        .find((entry) => entry.state?.id === state.id);
     time = Math.min(duration, target?.end ?? timing?.start ?? 0);
     if (pan) bringIntoView(item);
   }
@@ -395,7 +576,7 @@
     }
     if (scope === 'branch' && focusedExpression !== step.objectId) {
       setFocus([step.objectId]);
-      const focusedStep = plan.steps.find(candidate => candidate.id === step.id);
+      const focusedStep = plan.steps.find((candidate) => candidate.id === step.id);
       if (focusedStep) startPlayback(focusedStep.start, 1, focusedStep.end);
       return;
     }
@@ -403,18 +584,24 @@
   }
 
   function playNext() {
-    const current = plan.steps.find(step => step.end > time);
+    const current = plan.steps.find((step) => step.end > time);
     if (!current) return;
     if (current.state) seek(current.end);
     else startPlayback(Math.max(time, current.start), 1, current.end);
   }
 
   function previous() {
-    const boundary = plan.steps.findLast(step => step.end < time - 0.001)?.end ?? 0;
+    const boundary = plan.steps.findLast((step) => step.end < time - 0.001)?.end ?? 0;
     seek(boundary);
   }
 
-  function commitStep(item: ExpressionItem, base: string, changes: DerivationStep['changes'], groupLabel?: string, replacement?: ExpressionItem['expressions']) {
+  function commitStep(
+    item: ExpressionItem,
+    base: string,
+    changes: DerivationStep['changes'],
+    groupLabel?: string,
+    replacement?: ExpressionItem['expressions'],
+  ) {
     const derivation = item.derivation ?? beginDerivation(item.expressions);
     let next = derivation;
     let parent = base;
@@ -432,85 +619,93 @@
     }
     if (next === derivation) return;
     const step = stepAt(next);
-    views = { ...views, [item.id]: { tile: item.id, branch: branchOf(next, step.id).id, step: step.id } };
+    views = {
+      ...views,
+      [item.id]: { tile: item.id, branch: branchOf(next, step.id).id, step: step.id },
+    };
     const timings = { ...project.transitions?.[item.id] };
-    for (const entry of next.steps.slice(derivation.steps.length)) timings[entry.id] = { duration: stepDuration, easing };
-    commit({
-      ...project,
-      transitions: { ...project.transitions, [item.id]: timings },
-      clips: replacement ? project.clips.filter(clip => clip.objectId !== item.id || clip.line < replacement.length) : project.clips,
-      items: project.items.map(current => current.id === item.id
-        ? { ...item, expressions: step.expressions, derivation: next, pendingEntry: false } : current),
-    }, { goToEnd: true });
+    for (const entry of next.steps.slice(derivation.steps.length))
+      timings[entry.id] = { duration: stepDuration, easing };
+    commit(
+      {
+        ...project,
+        transitions: { ...project.transitions, [item.id]: timings },
+        clips: replacement
+          ? project.clips.filter((clip) => clip.objectId !== item.id || clip.line < replacement.length)
+          : project.clips,
+        items: project.items.map((current) =>
+          current.id === item.id
+            ? { ...item, expressions: step.expressions, derivation: next, pendingEntry: false }
+            : current,
+        ),
+      },
+      { goToEnd: true },
+    );
     commitAnimation = {
-      tile: item.id, step: step.id, trace: { before: stepAt(derivation, base).expressions, changes, replacement },
+      tile: item.id,
+      step: step.id,
+      trace: { before: stepAt(derivation, base).expressions, changes, replacement },
     };
     const verdict = changes.at(-1)?.change.verdict;
     if (verdict) notify(verdict.reason, verdict.status);
   }
 
-  function runMathAction(id: string, base: string, line: number, request: RuleRequest): string | undefined {
-    const item = expressionItems.find(candidate => candidate.id === id);
+  function runMathAction(
+    id: string,
+    base: string,
+    line: number,
+    request: RuleRequest,
+  ): string | undefined {
+    const item = expressionItems.find((candidate) => candidate.id === id);
     if (!item) return 'The expression is unavailable.';
 
     try {
       const derivation = item.derivation ?? beginDerivation(item.expressions);
-      const step = derivation.steps.find(candidate => candidate.id === base);
+      const step = derivation.steps.find((candidate) => candidate.id === base);
       if (!step?.expressions[line]) return 'This solution step is unavailable.';
-      const trace = traceRule(step.expressions[line], request);
-      const label = trace.length > 1 ? actionsFor(step.expressions[line], request.source)
-        .find(offer => offer.id === request.rule)?.name ?? trace[0].label : undefined;
-      commitStep(item, base, trace.map(change => ({ line, change })), label);
+      const expression = step.expressions[line];
+      const trace = traceRule(expression, request);
+      const label =
+        trace.length > 1
+          ? (actionsFor(expression, request.source).find((offer) => offer.id === request.rule)?.name ??
+            trace[0]?.label)
+          : undefined;
+      commitStep(
+        item,
+        base,
+        trace.map((change) => ({ line, change })),
+        label,
+      );
     } catch (error) {
       return error instanceof Error ? error.message : 'The transformation could not be applied.';
     }
+    return undefined;
   }
 
   function inspectSubstitution(drop: CrossTileDrop): CrossTilePreview | undefined {
-    const source = expressionItems.find(item => item.id === drop.tile);
-    const target = expressionItems.find(item => item.id === drop.targetTile);
-    if (!source || !target || source.id === target.id) return;
-    const sourceStep = (source.derivation ?? beginDerivation(source.expressions)).steps.find(step => step.id === drop.step);
-    const targetStep = (target.derivation ?? beginDerivation(target.expressions)).steps.find(step => step.id === drop.targetStep);
-    if (!sourceStep || !targetStep) return;
-    const root = sourceStep.expressions.find(line => walk(line).some(node => node.id === drop.element));
-    const receiver = targetStep.expressions.find(line => walk(line).some(node => node.id === drop.targetElement));
-    if (!root || !receiver) return;
-    const destination = walk(receiver).find(node => node.id === drop.targetElement);
-    if (destination?.kind !== 'symbol') return;
-
-    const equation = ungroup(root);
-    let replacement = walk(root).find(node => node.id === drop.element);
-    if (equation.kind === 'operation' && equation.op === '=') {
-      const matching = equation.args.findIndex(side => side.kind === 'symbol' && side.value === destination.value);
-      if (matching < 0 || !walk(equation.args[matching]).some(node => node.id === drop.element)) return;
-      replacement = equation.args[1 - matching];
-    }
-    if (!replacement || replacement.kind === 'operation' && (isRelation(replacement.op) || replacement.op === '∨')) return;
-
-    try {
-      return {
-        drop,
-        change: previewRule(receiver, {
-          rule: 'substitute',
-          source: drop.targetElement,
-          sourceReference: { tile: source.id, step: sourceStep.id, element: drop.element },
-        }, replacement),
-      };
-    } catch {
-      return undefined;
-    }
+    return previewCrossTileSubstitution(expressionItems, drop);
   }
 
   function applySubstitution(preview: CrossTilePreview): string | undefined {
     const current = inspectSubstitution(preview.drop);
-    const item = expressionItems.find(expression => expression.id === preview.drop.targetTile);
-    const step = item && (item.derivation ?? beginDerivation(item.expressions)).steps.find(entry => entry.id === preview.drop.targetStep);
-    if (!current || !item || !step || current.change.before !== preview.change.before
-      || format(current.change.after) !== format(preview.change.after)) return 'The substitution source or target changed.';
+    const item = expressionItems.find((expression) => expression.id === preview.drop.targetTile);
+    const step =
+      item &&
+      (item.derivation ?? beginDerivation(item.expressions)).steps.find(
+        (entry) => entry.id === preview.drop.targetStep,
+      );
+    if (
+      !current ||
+      !item ||
+      !step ||
+      current.change.before !== preview.change.before ||
+      format(current.change.after) !== format(preview.change.after)
+    )
+      return 'The substitution source or target changed.';
     const line = step.expressions.indexOf(current.change.before);
     commitStep(item, step.id, [{ line, change: current.change }]);
     setFocus([item.id]);
+    return undefined;
   }
 
   function activateMathBranch(id: string, branch: string) {
@@ -518,23 +713,34 @@
   }
 
   function renameBranch(id: string, branch: string, name: string) {
-    const item = expressionItems.find(item => item.id === id);
+    const item = expressionItems.find((item) => item.id === id);
     if (!item || !name.trim()) return;
     const derivation = item.derivation ?? beginDerivation(item.expressions);
     const branches = solutionBranches(derivation);
-    if (branches.find(entry => entry.id === branch)?.name === name.trim()) return;
-    const updated = { ...derivation, branches: branches.map(entry => entry.id === branch ? { ...entry, name: name.trim() } : entry) };
-    commit({ ...project, items: project.items.map(current => current.id === id ? { ...item, derivation: updated } : current) });
+    if (branches.find((entry) => entry.id === branch)?.name === name.trim()) return;
+    const updated = {
+      ...derivation,
+      branches: branches.map((entry) => (entry.id === branch ? { ...entry, name: name.trim() } : entry)),
+    };
+    commit({
+      ...project,
+      items: project.items.map((current) =>
+        current.id === id ? { ...item, derivation: updated } : current,
+      ),
+    });
   }
 
   function pinState(id: string, branch: string, step: string) {
-    const item = expressionItems.find(item => item.id === id);
+    const item = expressionItems.find((item) => item.id === id);
     if (!item?.derivation) return;
     const pins = item.derivation.pins ?? [];
-    if (pins.some(pin => pin.step === step && pin.branch === branch)) return;
+    if (pins.some((pin) => pin.step === step && pin.branch === branch)) return;
     const pin = { id: newId(), branch, step, name: 'Pinned ' + (pins.length + 1) };
     const derivation = { ...item.derivation, pins: [...pins, pin] };
-    commit({ ...project, items: project.items.map(current => current.id === id ? { ...item, derivation } : current) });
+    commit({
+      ...project,
+      items: project.items.map((current) => (current.id === id ? { ...item, derivation } : current)),
+    });
   }
 
   function updateTransition(duration: number) {
@@ -546,34 +752,48 @@
       ...project,
       transitions: {
         ...project.transitions,
-        [id]: { ...transitions, [step]: { duration: Math.min(20, Math.max(0.1, duration)), easing: transitions[step]?.easing ?? easing } },
+        [id]: {
+          ...transitions,
+          [step]: {
+            duration: Math.min(20, Math.max(0.1, duration)),
+            easing: transitions[step]?.easing ?? easing,
+          },
+        },
       },
     });
   }
 
   function resizeMath(id: string, width: number, height: number) {
-    const item = project.items.find(candidate => candidate.id === id);
+    const item = project.items.find((candidate) => candidate.id === id);
     if (!item || !Number.isFinite(width) || !Number.isFinite(height)) return;
     const dimensions = {
       width: Math.max(170, Math.min(1600, Math.round(width))),
       height: Math.max(125, Math.min(1200, Math.round(height))),
     };
-    if (item.dimensions?.width === dimensions.width && item.dimensions.height === dimensions.height) return;
+    if (item.dimensions?.width === dimensions.width && item.dimensions.height === dimensions.height)
+      return;
     commit({
-      ...project, items: project.items.map(current => current.id === id ? { ...item, dimensions } : current),
+      ...project,
+      items: project.items.map((current) => (current.id === id ? { ...item, dimensions } : current)),
     });
   }
 
   function toggleStructure(id: string) {
-    commit({
-      ...project,
-      items: project.items.map(item => item.id === id && item.kind === 'expression'
-        ? { ...item, structureExpanded: !item.structureExpanded } : item),
-    }, { preservePlayback: true });
+    commit(
+      {
+        ...project,
+        items: project.items.map((item) =>
+          item.id === id && item.kind === 'expression'
+            ? { ...item, structureExpanded: !item.structureExpanded }
+            : item,
+        ),
+      },
+      { preservePlayback: true },
+    );
   }
 
   function assignVariable(id: string, name: string, input: HTMLInputElement) {
-    const item = expressionItems.find(candidate => candidate.id === id);
+    const item = expressionItems.find((candidate) => candidate.id === id);
     if (!item) return;
     const text = input.value.trim();
     const previous = item.manualBindings?.[name];
@@ -584,7 +804,12 @@
       const manualBindings = { ...item.manualBindings };
       if (text) manualBindings[name] = text;
       else delete manualBindings[name];
-      commit({ ...project, items: project.items.map(current => current.id === id ? { ...item, manualBindings } : current) });
+      commit({
+        ...project,
+        items: project.items.map((current) =>
+          current.id === id ? { ...item, manualBindings } : current,
+        ),
+      });
       notice = '';
     } catch (error) {
       input.value = previous ?? '';
@@ -596,10 +821,12 @@
     selection = ids;
     if (!playing || scope === 'branch') {
       stop();
-      if (ids.length === 1) {
-        const view = selections[ids[0]];
-        const run = view && plan.runs.find(run => run.objectId === view.tile && run.branch.id === view.branch);
-        if (run) time = run.steps.find(step => step.state?.id === view.step)?.end ?? run.start;
+      const [id] = ids;
+      if (ids.length === 1 && id) {
+        const view = selections[id];
+        const run =
+          view && plan.runs.find((run) => run.objectId === view.tile && run.branch.id === view.branch);
+        if (run) time = run.steps.find((step) => step.state?.id === view.step)?.end ?? run.start;
       }
     }
     symbol = undefined;
@@ -608,7 +835,9 @@
 
   function choose(item: WorkspaceItem, toggle = false) {
     if (toggle) {
-      setFocus(selection.includes(item.id) ? selection.filter(id => id !== item.id) : [...selection, item.id]);
+      setFocus(
+        selection.includes(item.id) ? selection.filter((id) => id !== item.id) : [...selection, item.id],
+      );
       return;
     }
     setFocus([item.id]);
@@ -622,8 +851,8 @@
 
   function placement(): Point {
     if (!project.items.length) return { x: 0, y: 0 };
-    const row = Math.max(...project.items.map(item => item.position.y));
-    const right = Math.max(...project.items.map(item => item.position.x));
+    const row = Math.max(...project.items.map((item) => item.position.y));
+    const right = Math.max(...project.items.map((item) => item.position.x));
     return { x: right + 395, y: Math.min(row, 191) };
   }
 
@@ -643,7 +872,7 @@
     sourceInput?.focus();
   }
 
-  function addSpatial(tool: typeof spatialTools[number]) {
+  function addSpatial(tool: (typeof spatialTools)[number]) {
     const position = placement();
     let expression = tool.sample || tool.kind === 'plane' ? selectedMath : undefined;
     const id = newId();
@@ -651,20 +880,31 @@
     const parameters: Record<string, number> = tool.kind === 'rectangle' ? { b: 8, h: 6 } : {};
 
     if (tool.sample && (!expression || tool.kind === 'algebra-area')) {
-      expression = makeExpression(tool.sample, position, tool.kind === 'graph' ? 'Function' : 'Expression');
+      expression = makeExpression(
+        tool.sample,
+        position,
+        tool.kind === 'graph' ? 'Function' : 'Expression',
+      );
       added.push(expression);
     }
 
     const item: SpatialItem = {
-      id, name: tool.name, kind: 'spatial', position: expression && added.length ? { ...position, y: position.y + 182 } : position,
+      id,
+      name: tool.name,
+      kind: 'spatial',
+      position: expression && added.length ? { ...position, y: position.y + 182 } : position,
       spec: {
         kind: tool.kind,
         parameters,
         expressionId: expression?.id,
-        followWrittenDenominator: ['fraction-bar', 'fraction-circle'].includes(tool.kind) ? false : undefined,
+        followWrittenDenominator: ['fraction-bar', 'fraction-circle'].includes(tool.kind)
+          ? false
+          : undefined,
       },
     };
-    const links = expression ? [...project.links, { id: newId(), source: expression.id, target: id, binding: true }] : project.links;
+    const links = expression
+      ? [...project.links, { id: newId(), source: expression.id, target: id, binding: true }]
+      : project.links;
     commit({ ...project, items: [...project.items, ...added, item], links });
     setFocus([id]);
     centerRequest = { x: item.position.x + 155, y: position.y + 155, request: Date.now() };
@@ -675,9 +915,13 @@
   function applyDraft() {
     if (!selectedMath || !dirty) return;
     try {
-      const lines = draft.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-      if (!lines.length || lines.length > 16) throw new Error('Enter between 1 and 16 lines of mathematics.');
-      const nextLines = lines.map(line => parse(line, newId()));
+      const lines = draft
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (!lines.length || lines.length > 16)
+        throw new Error('Enter between 1 and 16 lines of mathematics.');
+      const nextLines = lines.map((line) => parse(line, newId()));
       const original = selectedMath;
       clearInvalidDraft(original.id);
       const beforeLines = selectedExpressions ?? original.expressions;
@@ -686,36 +930,62 @@
           const previous = beforeLines[index];
           return previous && format(previous) === format(line) ? previous : line;
         });
-        const change = legacyChange(rewrite(beforeLines[0], revised[0], 'Edit expression lines', {
-          status: 'valid', reason: 'Update the written lines while preserving earlier solution states.',
-        }), 'edit-lines', true);
+        const [previous] = beforeLines;
+        const [next] = revised;
+        if (!previous || !next) throw new Error('An expression line is missing.');
+        const change = legacyChange(
+          rewrite(previous, next, 'Edit expression lines', {
+            status: 'valid',
+            reason: 'Update the written lines while preserving earlier solution states.',
+          }),
+          'edit-lines',
+          true,
+        );
         commitStep(original, selectedStep?.id ?? 'original', [{ line: 0, change }], undefined, revised);
         return;
       }
 
       if (original.pendingEntry) {
-        commit({
-          ...project,
-          items: project.items.map(current => current.id === original.id
-            ? { ...original, expressions: nextLines, derivation: beginDerivation(nextLines), pendingEntry: false } : current),
-        }, { goToEnd: true });
+        commit(
+          {
+            ...project,
+            items: project.items.map((current) =>
+              current.id === original.id
+                ? {
+                    ...original,
+                    expressions: nextLines,
+                    derivation: beginDerivation(nextLines),
+                    pendingEntry: false,
+                  }
+                : current,
+            ),
+          },
+          { goToEnd: true },
+        );
         notify('Expression entered.');
         return;
       }
 
       const changes = nextLines.flatMap((line, index) => {
         const before = beforeLines[index];
-        if (format(line) === format(before)) return [];
-        return [{
-          line: index,
-          change: legacyChange(rewrite(before, line, 'Edit expression', {
-            status: 'valid', reason: 'Edited mathematical input.',
-          }), 'edit', true),
-        }];
+        if (!before || format(line) === format(before)) return [];
+        return [
+          {
+            line: index,
+            change: legacyChange(
+              rewrite(before, line, 'Edit expression', {
+                status: 'valid',
+                reason: 'Edited mathematical input.',
+              }),
+              'edit',
+              true,
+            ),
+          },
+        ];
       });
 
       if (!changes.length) {
-        draft = beforeLines.map(line => format(line)).join('\n');
+        draft = beforeLines.map((line) => format(line)).join('\n');
         dirty = false;
         return;
       }
@@ -729,9 +999,17 @@
 
   function transform() {
     if (!selectedMath || operation === 'Propose rewrite') return;
-    const { line, expression } = selectedExpression({ ...selectedMath, expressions: selectedExpressions ?? selectedMath.expressions }, symbol);
-    const source = symbol && walk(expression).some(node => node.id === symbol) ? symbol : expression.id;
-    const error = runMathAction(selectedMath.id, selectedStep?.id ?? 'original', line, { rule: operation, source, argument });
+    const { line, expression } = selectedExpression(
+      { ...selectedMath, expressions: selectedExpressions ?? selectedMath.expressions },
+      symbol,
+    );
+    const source =
+      symbol && walk(expression).some((node) => node.id === symbol) ? symbol : expression.id;
+    const error = runMathAction(selectedMath.id, selectedStep?.id ?? 'original', line, {
+      rule: operation,
+      source,
+      argument,
+    });
     if (error) notify(error, 'error');
   }
 
@@ -739,11 +1017,17 @@
     if (!selectedMath) return;
 
     try {
-      const { line, expression } = selectedExpression({ ...selectedMath, expressions: selectedExpressions ?? selectedMath.expressions }, symbol);
+      const { line, expression } = selectedExpression(
+        { ...selectedMath, expressions: selectedExpressions ?? selectedMath.expressions },
+        symbol,
+      );
       const change = rewrite(expression, parse(argument, newId()), 'Proposed rewrite');
-      commitStep(selectedMath, selectedStep?.id ?? 'original', [{
-        line, change: legacyChange(change, 'propose-rewrite', change.verdict.status !== 'valid'),
-      }]);
+      commitStep(selectedMath, selectedStep?.id ?? 'original', [
+        {
+          line,
+          change: legacyChange(change, 'propose-rewrite', change.verdict.status !== 'valid'),
+        },
+      ]);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Enter a proposed expression.', 'error');
     }
@@ -753,20 +1037,30 @@
     if (!symbol || !Number.isFinite(value)) return;
     const offsets = {
       ...item.offsets,
-      [symbol]: { ...(item.offsets?.[symbol] ?? { x: 0, y: 0 }), [axis]: Math.max(-200, Math.min(200, value)) },
+      [symbol]: {
+        ...(item.offsets?.[symbol] ?? { x: 0, y: 0 }),
+        [axis]: Math.max(-200, Math.min(200, value)),
+      },
     };
-    commit({ ...project, items: project.items.map(current => current.id === item.id ? { ...item, offsets } : current) });
+    commit({
+      ...project,
+      items: project.items.map((current) => (current.id === item.id ? { ...item, offsets } : current)),
+    });
   }
 
   function halveRectangle(item: SpatialItem) {
-    const bound = expressionItems.find(expression => expression.id === item.spec.expressionId);
-    if (!bound) return;
+    const bound = expressionItems.find((expression) => expression.id === item.spec.expressionId);
+    const expression = bound?.expressions[0];
+    if (!bound || !expression) return;
 
     try {
-      const change = halveRectangleDimensions(item.spec.parameters, bound.expressions[0]);
-      commitStep(bound, bound.derivation?.head ?? 'original', [{
-        line: 0, change: legacyChange(change, 'halve-dimensions', true),
-      }]);
+      const change = halveRectangleDimensions(item.spec.parameters, expression);
+      commitStep(bound, bound.derivation?.head ?? 'original', [
+        {
+          line: 0,
+          change: legacyChange(change, 'halve-dimensions', true),
+        },
+      ]);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to scale this rectangle.', 'error');
     }
@@ -774,7 +1068,12 @@
 
   function renameItem(value: string) {
     if (!selected || !value.trim() || value.trim() === selected.name) return;
-    commit({ ...project, items: project.items.map(item => item.id === selected?.id ? { ...item, name: value.trim() } : item) });
+    commit({
+      ...project,
+      items: project.items.map((item) =>
+        item.id === selected?.id ? { ...item, name: value.trim() } : item,
+      ),
+    });
   }
 
   function updateParameter(item: SpatialItem, key: string, value: number | undefined) {
@@ -783,7 +1082,10 @@
       return;
     }
     if (key === 'parts' && value !== undefined && (!Number.isInteger(value) || value < 1)) {
-      notify('Enter a positive whole number of parts, or clear the field to use the denominator.', 'error');
+      notify(
+        'Enter a positive whole number of parts, or clear the field to use the denominator.',
+        'error',
+      );
       return;
     }
     if (value !== undefined && ['b', 'h', 'a', 'radius'].includes(key) && value <= 0) {
@@ -796,13 +1098,19 @@
     else parameters[key] = value;
 
     const updated = { ...item, spec: { ...item.spec, parameters } };
-    commit({ ...project, items: project.items.map(current => current.id === item.id ? updated : current) });
+    commit({
+      ...project,
+      items: project.items.map((current) => (current.id === item.id ? updated : current)),
+    });
     notice = '';
   }
 
   function followWrittenDenominator(item: SpatialItem, follow: boolean) {
     const spec = { ...item.spec, followWrittenDenominator: follow };
-    commit({ ...project, items: project.items.map(current => current.id === item.id ? { ...item, spec } : current) });
+    commit({
+      ...project,
+      items: project.items.map((current) => (current.id === item.id ? { ...item, spec } : current)),
+    });
   }
 
   function setBinding(item: SpatialItem, expressionId: string) {
@@ -810,20 +1118,30 @@
   }
 
   function moveNodes(nodes: { id: string; position: Point }[]) {
-    const positions = new Map(nodes.map(node => [node.id, node.position]));
+    const positions = new Map(nodes.map((node) => [node.id, node.position]));
     const deltas = new Map<string, Point>();
     let changed = false;
 
     for (const item of project.items) {
       const newPosition = positions.get(item.id);
-      if (item.group && newPosition && !deltas.has(item.group) && (item.position.x !== newPosition.x || item.position.y !== newPosition.y)) {
-        deltas.set(item.group, { x: newPosition.x - item.position.x, y: newPosition.y - item.position.y });
+      if (
+        item.group &&
+        newPosition &&
+        !deltas.has(item.group) &&
+        (item.position.x !== newPosition.x || item.position.y !== newPosition.y)
+      ) {
+        deltas.set(item.group, {
+          x: newPosition.x - item.position.x,
+          y: newPosition.y - item.position.y,
+        });
       }
     }
 
-    const items = project.items.map(item => {
+    const items = project.items.map((item) => {
       const group = item.group ? deltas.get(item.group) : undefined;
-      const position = group ? { x: item.position.x + group.x, y: item.position.y + group.y } : positions.get(item.id);
+      const position = group
+        ? { x: item.position.x + group.x, y: item.position.y + group.y }
+        : positions.get(item.id);
       if (!position || (position.x === item.position.x && position.y === item.position.y)) return item;
       changed = true;
       return { ...item, position };
@@ -835,20 +1153,39 @@
   function groupObjects() {
     if (selection.length < 2) return;
     const group = newId();
-    commit({ ...project, items: project.items.map(item => selection.includes(item.id) ? { ...item, group } : item) });
+    commit({
+      ...project,
+      items: project.items.map((item) => (selection.includes(item.id) ? { ...item, group } : item)),
+    });
     notify('Selected objects will move together.');
   }
 
   function ungroupObjects() {
-    const groups = new Set(project.items.filter(item => selection.includes(item.id)).map(item => item.group).filter(Boolean));
-    if (groups.size) commit({ ...project, items: project.items.map(item => groups.has(item.group) ? { ...item, group: undefined } : item) });
+    const groups = new Set(
+      project.items
+        .filter((item) => selection.includes(item.id))
+        .map((item) => item.group)
+        .filter(Boolean),
+    );
+    if (groups.size)
+      commit({
+        ...project,
+        items: project.items.map((item) =>
+          groups.has(item.group) ? { ...item, group: undefined } : item,
+        ),
+      });
   }
 
   function alignObjects() {
-    const items = project.items.filter(item => selection.includes(item.id));
+    const items = project.items.filter((item) => selection.includes(item.id));
     if (items.length < 2) return;
-    const x = Math.min(...items.map(item => item.position.x));
-    commit({ ...project, items: project.items.map(item => selection.includes(item.id) ? { ...item, position: { ...item.position, x } } : item) });
+    const x = Math.min(...items.map((item) => item.position.x));
+    commit({
+      ...project,
+      items: project.items.map((item) =>
+        selection.includes(item.id) ? { ...item, position: { ...item.position, x } } : item,
+      ),
+    });
   }
 
   function removeObjects(ids: string[], edges: string[] = []) {
@@ -863,7 +1200,9 @@
   }
 
   function exportFile() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(workspaceSnapshot(), null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(workspaceSnapshot(), null, 2)], { type: 'application/json' }),
+    );
     const link = document.createElement('a');
     link.href = url;
     link.download = `${project.name.replace(/[^\w -]/g, '_') || 'workspace'}.axiom.json`;
@@ -874,9 +1213,10 @@
 
   function openProject(next: Project) {
     views = next.views ?? {};
-    invalidDrafts = new Map();
+    invalidDrafts = new Map<string, string>();
     commit(next, { goToEnd: true });
-    setFocus(next.items.length ? [next.items[0].id] : []);
+    const first = next.items[0];
+    setFocus(first ? [first.id] : []);
     if (next.previewTime !== undefined) {
       seek(next.previewTime);
       persist(workspaceSnapshot());
@@ -885,7 +1225,8 @@
   }
 
   async function importFile(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement)) return;
     const file = input.files?.[0];
     if (!file) return;
 
@@ -907,7 +1248,7 @@
   }
 
   async function editExpression(id: string, firstKey?: string) {
-    const item = project.items.find(candidate => candidate.id === id);
+    const item = project.items.find((candidate) => candidate.id === id);
     if (item?.kind !== 'expression') return;
 
     if (selection.length !== 1 || selection[0] !== id) setFocus([id]);
@@ -936,7 +1277,7 @@
       applyDraft();
     } else if (event.key === 'Escape' && selectedMath) {
       clearInvalidDraft(selectedMath.id);
-      draft = selectedExpressions?.map(line => format(line)).join('\n') ?? sourceText(selectedMath);
+      draft = selectedExpressions?.map((line) => format(line)).join('\n') ?? sourceText(selectedMath);
       dirty = false;
       event.currentTarget.blur();
     } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -960,7 +1301,12 @@
     }
 
     const target = event.target instanceof Element ? event.target : undefined;
-    if (target?.closest('input, textarea, select, [contenteditable]') || event.defaultPrevented || event.isComposing) return;
+    if (
+      target?.closest('input, textarea, select, [contenteditable]') ||
+      event.defaultPrevented ||
+      event.isComposing
+    )
+      return;
     if (modified && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       if (event.shiftKey) redo();
@@ -989,28 +1335,42 @@
 
   function itemIcon(item: WorkspaceItem) {
     if (item.kind === 'expression') return FunctionSquare;
-    return spatialTools.find(tool => tool.kind === item.spec.kind)?.icon ?? Square;
+    return spatialTools.find((tool) => tool.kind === item.spec.kind)?.icon ?? Square;
   }
 
   function parameterFields(item: SpatialItem): { key: string; name: string; fallback?: number }[] {
     const { kind } = item.spec;
-    if (kind === 'rectangle') return [{ key: 'b', name: 'Base (b)', fallback: 8 }, { key: 'h', name: 'Height (h)', fallback: 6 }];
+    if (kind === 'rectangle')
+      return [
+        { key: 'b', name: 'Base (b)', fallback: 8 },
+        { key: 'h', name: 'Height (h)', fallback: 6 },
+      ];
     if (kind === 'square') return [{ key: 'b', name: 'Side (b)', fallback: 8 }];
     if (kind === 'circle') return [{ key: 'radius', name: 'Radius', fallback: 4 }];
     if (kind.startsWith('fraction')) return [{ key: 'parts', name: 'Parts override' }];
-    if (kind === 'algebra-area') return [{ key: 'a', name: 'a', fallback: 3 }, { key: 'b', name: 'b', fallback: 2 }];
+    if (kind === 'algebra-area')
+      return [
+        { key: 'a', name: 'a', fallback: 3 },
+        { key: 'b', name: 'b', fallback: 2 },
+      ];
 
     if (kind === 'graph' || kind === 'plane') {
       const fields = [
-        { key: 'xMin', name: 'x min', fallback: -2 }, { key: 'xMax', name: 'x max', fallback: 6 },
-        { key: 'yMin', name: 'y min' }, { key: 'yMax', name: 'y max' },
+        { key: 'xMin', name: 'x min', fallback: -2 },
+        { key: 'xMax', name: 'x max', fallback: 6 },
+        { key: 'yMin', name: 'y min' },
+        { key: 'yMax', name: 'y max' },
       ];
       if (item.spec.expressionId) {
         fields.unshift({ key: 'marker', name: 'Sample x', fallback: 2 });
-        const source = expressionItems.find(value => value.id === item.spec.expressionId);
+        const source = expressionItems.find((value) => value.id === item.spec.expressionId);
         const expression = source?.expressions[0];
         if (expression) {
-          const variables = new Set(walk(expression).flatMap(part => part.kind === 'symbol' && !['x', 'y', 'π', 'e'].includes(part.value) ? [part.value] : []));
+          const variables = new Set(
+            walk(expression).flatMap((part) =>
+              part.kind === 'symbol' && !['x', 'y', 'π', 'e'].includes(part.value) ? [part.value] : [],
+            ),
+          );
           for (const variable of variables) fields.push({ key: variable, name: variable });
         }
       }
@@ -1024,16 +1384,23 @@
     const signal = selectedVisual?.signal;
     if (!signal) return '';
     const tree = signal.trees.at(-1);
-    const value = invalidSources.has(item.id) ? signal.result : tree?.result ?? signal.result;
-    if (value.state !== 'unresolved' || tree === signal.trees[0] && signal.binding) return evaluationLabel(value);
+    const value = invalidSources.has(item.id) ? signal.result : (tree?.result ?? signal.result);
+    if (value.state !== 'unresolved' || (tree === signal.trees[0] && signal.binding))
+      return evaluationLabel(value);
 
     const view = selections[item.id];
     const state = item.derivation && stepAt(item.derivation, view?.step);
     const expressions = state?.expressions ?? item.expressions;
     const line = expressions.length - 1;
     const expression = tree?.expression ?? expressions[line];
+    if (!expression) return evaluationLabel(value);
     const root = ungroup(expression);
-    if (!signal.scope.blocked.size && !signal.scope.values.size && root.kind === 'operation' && (isRelation(root.op) || root.op === '∨')) {
+    if (
+      !signal.scope.blocked.size &&
+      !signal.scope.values.size &&
+      root.kind === 'operation' &&
+      (isRelation(root.op) || root.op === '∨')
+    ) {
       const anchor = projectionAnchor(item.derivation, line, view?.step);
       const summary = semanticLabel(anchor?.expression ?? expression, state?.conditions[line]);
       if (summary) return summary;
@@ -1041,7 +1408,6 @@
 
     return evaluationLabel(value);
   }
-
 </script>
 
 <svelte:window onkeydown={shortcut} />
@@ -1050,7 +1416,12 @@
   {#each ports ?? [] as port (port.id)}
     <div class="binding-connection" data-state={port.state} title={port.detail}>
       <span>{port.detail}</span>
-      <IconButton icon={X} label={'Disconnect signal · ' + port.detail} size={13} onclick={() => removeObjects([], [port.id])} />
+      <IconButton
+        icon={X}
+        label={'Disconnect signal · ' + port.detail}
+        size={13}
+        onclick={() => removeObjects([], [port.id])}
+      />
     </div>
   {/each}
 {/snippet}
@@ -1064,12 +1435,16 @@
       <span class="brand-caption">Math Studio</span>
     </div>
     <div class="document-heading">
-      <input aria-label="Workspace name" class="document-name" value={project.name}
+      <input
+        aria-label="Workspace name"
+        class="document-name"
+        value={project.name}
         onchange={(event) => {
           const name = event.currentTarget.value.trim();
           if (name && name !== project.name) commit({ ...project, name });
           else event.currentTarget.value = project.name;
-        }} />
+        }}
+      />
       <span class="save-status"><span class="status-dot"></span>{savedStatus}</span>
     </div>
     <div class="header-actions">
@@ -1079,48 +1454,89 @@
       </div>
       <span class="action-divider"></span>
       <div class="menu-anchor">
-        <IconButton icon={FolderOpen} label="Workspace files" onclick={() => showFiles = !showFiles} active={showFiles} />
+        <IconButton
+          icon={FolderOpen}
+          label="Workspace files"
+          onclick={() => (showFiles = !showFiles)}
+          active={showFiles}
+        />
         {#if showFiles}
           <div class="dropdown file-menu">
-            <button type="button" onclick={() => fileInput.click()}><FolderOpen size={16} /> Open workspace file</button>
+            <button type="button" onclick={() => fileInput.click()}
+              ><FolderOpen size={16} /> Open workspace file</button
+            >
             <button type="button" onclick={exportFile}><Save size={16} /> Export workspace</button>
-            <button type="button" onclick={() => {
-              const copy = deserialize(JSON.stringify(workspaceSnapshot()));
-              openProject({ ...copy, name: copy.name + ' copy' });
-              showFiles = false;
-            }}><Layers3 size={16} /> Duplicate workspace</button>
-            <button type="button" onclick={() => {
-              try {
-                const saved = openLocal();
-                if (saved) openProject(saved);
-                else notify('No locally saved workspace yet.');
-              } catch {
-                notify('The saved workspace could not be opened.', 'error');
-              }
-              showFiles = false;
-            }}><FolderOpen size={16} /> Reopen local workspace</button>
-            <button type="button" onclick={() => {
-              openProject({ version: 1, name: 'Untitled workspace', items: [], links: [], clips: [] });
-              showFiles = false;
-            }}><Plus size={16} /> New workspace</button>
-            <button type="button" onclick={() => {
-              openProject(demoProject());
-              seek(1.5);
-              showFiles = false;
-            }}><Sigma size={16} /> Load example workspace</button>
+            <button
+              type="button"
+              onclick={() => {
+                const copy = deserialize(JSON.stringify(workspaceSnapshot()));
+                openProject({ ...copy, name: copy.name + ' copy' });
+                showFiles = false;
+              }}><Layers3 size={16} /> Duplicate workspace</button
+            >
+            <button
+              type="button"
+              onclick={() => {
+                try {
+                  const saved = openLocal();
+                  if (saved) openProject(saved);
+                  else notify('No locally saved workspace yet.');
+                } catch {
+                  notify('The saved workspace could not be opened.', 'error');
+                }
+                showFiles = false;
+              }}><FolderOpen size={16} /> Reopen local workspace</button
+            >
+            <button
+              type="button"
+              onclick={() => {
+                openProject({ version: 1, name: 'Untitled workspace', items: [], links: [], clips: [] });
+                showFiles = false;
+              }}><Plus size={16} /> New workspace</button
+            >
+            <button
+              type="button"
+              onclick={() => {
+                openProject(demoProject());
+                seek(1.5);
+                showFiles = false;
+              }}><Sigma size={16} /> Load example workspace</button
+            >
           </div>
         {/if}
       </div>
-      <input type="file" accept=".json,application/json" bind:this={fileInput} onchange={importFile} hidden />
-      <IconButton icon={dark ? Sun : Moon} label={dark ? 'Use light theme' : 'Use dark theme'} onclick={toggleTheme} />
-      <button type="button" class="save-button" aria-label="Save workspace" onclick={() => persist(workspaceSnapshot())}><Save size={15} /> <span>Save</span></button>
+      <input
+        type="file"
+        accept=".json,application/json"
+        bind:this={fileInput}
+        onchange={importFile}
+        hidden
+      />
+      <IconButton
+        icon={dark ? Sun : Moon}
+        label={dark ? 'Use light theme' : 'Use dark theme'}
+        onclick={toggleTheme}
+      />
+      <button
+        type="button"
+        class="save-button"
+        aria-label="Save workspace"
+        onclick={() => persist(workspaceSnapshot())}><Save size={15} /> <span>Save</span></button
+      >
     </div>
   </header>
 
   <div class="studio-main" class:sidebar-hidden={!leftOpen}>
     {#if leftOpen}
       <aside class="library" aria-label="Workspace objects and tools">
-        <div class="panel-heading"><h2>Workspace</h2><IconButton icon={PanelLeftClose} label="Collapse workspace panel" onclick={() => leftOpen = false} /></div>
+        <div class="panel-heading">
+          <h2>Workspace</h2>
+          <IconButton
+            icon={PanelLeftClose}
+            label="Collapse workspace panel"
+            onclick={() => (leftOpen = false)}
+          />
+        </div>
         <div class="library-section tools-section">
           <p class="section-label">CREATE</p>
           <button type="button" class="library-tool add-expression" onclick={addExpression}>
@@ -1131,34 +1547,70 @@
               <tool.icon size={17} /> <span>{tool.name}</span><Plus size={14} class="trailing-icon" />
             </button>
           {/each}
-          <button type="button" class="library-tool more-tools" aria-expanded={showShapes} onclick={() => showShapes = !showShapes}>
-            <Grid2X2 size={17} /> <span>More objects</span><ChevronDown size={14} class={showShapes ? 'rotated' : ''} />
+          <button
+            type="button"
+            class="library-tool more-tools"
+            aria-expanded={showShapes}
+            onclick={() => (showShapes = !showShapes)}
+          >
+            <Grid2X2 size={17} /> <span>More objects</span><ChevronDown
+              size={14}
+              class={showShapes ? 'rotated' : ''}
+            />
           </button>
           {#if showShapes}
             <div class="spatial-menu">
               {#each spatialTools.slice(2) as tool (tool.kind)}
-                <button type="button" class="library-tool" onclick={() => addSpatial(tool)}><tool.icon size={16} /> <span>{tool.name}</span></button>
+                <button type="button" class="library-tool" onclick={() => addSpatial(tool)}
+                  ><tool.icon size={16} /> <span>{tool.name}</span></button
+                >
               {/each}
             </div>
           {/if}
         </div>
         <div class="library-section objects-section">
-          <div class="section-heading"><p class="section-label">OBJECTS</p><span>{project.items.length}</span></div>
+          <div class="section-heading">
+            <p class="section-label">OBJECTS</p>
+            <span>{project.items.length}</span>
+          </div>
           {#each project.items as item (item.id)}
             {@const Icon = itemIcon(item)}
-            <button type="button" class="object-row" class:active={selection.includes(item.id)}
-              aria-pressed={selection.includes(item.id)} onclick={(event) => choose(item, event.shiftKey || event.metaKey || event.ctrlKey)}>
+            <button
+              type="button"
+              class="object-row"
+              class:active={selection.includes(item.id)}
+              aria-pressed={selection.includes(item.id)}
+              onclick={(event) => choose(item, event.shiftKey || event.metaKey || event.ctrlKey)}
+            >
               <Icon size={17} strokeWidth={1.75} /> <span>{item.name}</span>
-              {#if item.kind === 'spatial' && item.spec.expressionId}<Link2 size={13} class="trailing-icon" />{/if}
+              {#if item.kind === 'spatial' && item.spec.expressionId}<Link2
+                  size={13}
+                  class="trailing-icon"
+                />{/if}
             </button>
           {:else}
             <p class="empty-copy">Add an object to start.</p>
           {/each}
         </div>
         <div class="library-footer">
-          <IconButton icon={Group} label="Group selected objects" onclick={groupObjects} disabled={selection.length < 2} />
-          <IconButton icon={AlignStartVertical} label="Align selected objects left" onclick={alignObjects} disabled={selection.length < 2} />
-          <IconButton icon={Trash2} label="Delete selected objects" onclick={() => removeObjects(selection)} disabled={!selection.length} />
+          <IconButton
+            icon={Group}
+            label="Group selected objects"
+            onclick={groupObjects}
+            disabled={selection.length < 2}
+          />
+          <IconButton
+            icon={AlignStartVertical}
+            label="Align selected objects left"
+            onclick={alignObjects}
+            disabled={selection.length < 2}
+          />
+          <IconButton
+            icon={Trash2}
+            label="Delete selected objects"
+            onclick={() => removeObjects(selection)}
+            disabled={!selection.length}
+          />
         </div>
       </aside>
     {/if}
@@ -1167,23 +1619,61 @@
       <div class="canvas-column">
         <div class="canvas-heading">
           {#if !leftOpen}
-            <IconButton icon={PanelLeftOpen} label="Expand workspace panel" onclick={() => leftOpen = true} />
+            <IconButton
+              icon={PanelLeftOpen}
+              label="Expand workspace panel"
+              onclick={() => (leftOpen = true)}
+            />
           {/if}
           <Layers3 size={16} strokeWidth={1.75} />
           <span>Canvas</span>
-          <span class="canvas-count">{project.items.length} {project.items.length === 1 ? 'object' : 'objects'}</span>
+          <span class="canvas-count"
+            >{project.items.length} {project.items.length === 1 ? 'object' : 'objects'}</span
+          >
           {#if !rightOpen}
-            <div class="expand-inspector"><IconButton icon={PanelRightOpen} label="Expand inspector" onclick={() => rightOpen = true} /></div>
+            <div class="expand-inspector">
+              <IconButton
+                icon={PanelRightOpen}
+                label="Expand inspector"
+                onclick={() => (rightOpen = true)}
+              />
+            </div>
           {/if}
         </div>
         <div class="canvas" aria-label="Mathematical workspace">
-          <WorkspaceCanvas {visuals} links={project.links} focused={selection} {symbol} {dark} {fitRequest} {centerRequest}
-            {playbackFocus} {presenting} onEdit={editExpression} onFocus={setFocus} onSymbol={focusSymbol} onMove={moveNodes} onConnect={connect} onDelete={removeObjects} onMathAction={runMathAction}
-            onInspectSubstitution={inspectSubstitution} onApplySubstitution={applySubstitution}
-            onBrowseStep={browseMathStep} onActivateBranch={activateMathBranch} onRenameBranch={renameBranch} onPinState={pinState} {explanations} onResizeMath={resizeMath} onToggleStructure={toggleStructure} />
+          <WorkspaceCanvas
+            {visuals}
+            links={project.links}
+            focused={selection}
+            {symbol}
+            {dark}
+            {fitRequest}
+            {centerRequest}
+            {playbackFocus}
+            {presenting}
+            onEdit={editExpression}
+            onFocus={setFocus}
+            onSymbol={focusSymbol}
+            onMove={moveNodes}
+            onConnect={connect}
+            onDelete={removeObjects}
+            onMathAction={runMathAction}
+            onInspectSubstitution={inspectSubstitution}
+            onApplySubstitution={applySubstitution}
+            onBrowseStep={browseMathStep}
+            onActivateBranch={activateMathBranch}
+            onRenameBranch={renameBranch}
+            onPinState={pinState}
+            {explanations}
+            onResizeMath={resizeMath}
+            onToggleStructure={toggleStructure}
+          />
           {#if !project.items.length}
-            <div class="empty-canvas"><Sigma size={29} /><strong>Your canvas is empty</strong>
-              <button type="button" class="primary-button" onclick={addExpression}><Plus size={15} /> Add expression</button>
+            <div class="empty-canvas">
+              <Sigma size={29} /><strong>Your canvas is empty</strong>
+              <button type="button" class="primary-button" onclick={addExpression}
+                ><Plus size={15} /> Add expression</button
+              >
             </div>
           {/if}
         </div>
@@ -1191,16 +1681,26 @@
 
       {#if rightOpen}
         <aside class="inspector" aria-label="Properties inspector">
-          <div class="panel-heading"><h2><Settings2 size={16} /> Inspector</h2>
-            <IconButton icon={PanelRightClose} label="Collapse inspector" onclick={() => rightOpen = false} /></div>
+          <div class="panel-heading">
+            <h2><Settings2 size={16} /> Inspector</h2>
+            <IconButton
+              icon={PanelRightClose}
+              label="Collapse inspector"
+              onclick={() => (rightOpen = false)}
+            />
+          </div>
           <div class="inspector-body">
             {#if selection.length > 1}
               <div class="inspector-section">
                 <p class="section-label">SELECTION</p>
                 <p class="empty-copy">{selection.length} objects selected</p>
                 <div class="selection-actions">
-                  <button type="button" class="secondary-button" onclick={groupObjects}><Group size={15} /> Group</button>
-                  <button type="button" class="secondary-button" onclick={alignObjects}><AlignStartVertical size={15} /> Align left</button>
+                  <button type="button" class="secondary-button" onclick={groupObjects}
+                    ><Group size={15} /> Group</button
+                  >
+                  <button type="button" class="secondary-button" onclick={alignObjects}
+                    ><AlignStartVertical size={15} /> Align left</button
+                  >
                 </div>
                 <button type="button" class="secondary-button" onclick={ungroupObjects}>Ungroup</button>
               </div>
@@ -1209,41 +1709,80 @@
               <div class="inspector-object">
                 <span class="inspector-object-icon"><Icon size={20} strokeWidth={1.65} /></span>
                 <div>
-                  <input class="item-name" aria-label="Object name" value={selected.name} onchange={(event) => renameItem(event.currentTarget.value)} />
-                  <div class="object-type">{selected.kind === 'expression' ? 'Mathematical expression' : 'Spatial representation'}</div>
+                  <input
+                    class="item-name"
+                    aria-label="Object name"
+                    value={selected.name}
+                    onchange={(event) => renameItem(event.currentTarget.value)}
+                  />
+                  <div class="object-type">
+                    {selected.kind === 'expression'
+                      ? 'Mathematical expression'
+                      : 'Spatial representation'}
+                  </div>
                 </div>
               </div>
               {#if selected.kind === 'expression'}
                 <div class="inspector-section source-section">
-                  <label class="field-title" for="expression-source">{previewing && time < duration ? 'Final expression' : 'Expression'}</label>
+                  <label class="field-title" for="expression-source"
+                    >{previewing && time < duration ? 'Final expression' : 'Expression'}</label
+                  >
                   <div class="expression-editor">
                     <Code2 size={15} />
-                    <textarea id="expression-source" rows="2" spellcheck="false" bind:this={sourceInput} bind:value={draft}
-                      oninput={() => dirty = true}
-                      onkeydown={expressionKeydown}></textarea>
+                    <textarea
+                      id="expression-source"
+                      rows="2"
+                      spellcheck="false"
+                      bind:this={sourceInput}
+                      bind:value={draft}
+                      oninput={() => (dirty = true)}
+                      onkeydown={expressionKeydown}
+                    ></textarea>
                   </div>
                   <p class="input-hint">Enter applies edits. Shift+Enter adds a line.</p>
-                  {#if dirty}<button type="button" class="secondary-button edit-button" onclick={applyDraft}>Apply expression</button>{/if}
+                  {#if dirty}<button
+                      type="button"
+                      class="secondary-button edit-button"
+                      onclick={applyDraft}>Apply expression</button
+                    >{/if}
                   {#if selectedGlyph}
                     <div class="symbol-detail">
                       <span>Selected symbol</span>
-                      <strong>{selectedGlyph.kind === 'text' ? selectedGlyph.text : selectedGlyph.label ?? 'Operator'}</strong>
-                      <IconButton icon={X} label="Clear symbol selection" onclick={() => symbol = undefined} size={13} />
+                      <strong
+                        >{selectedGlyph.kind === 'text'
+                          ? selectedGlyph.text
+                          : (selectedGlyph.label ?? 'Operator')}</strong
+                      >
+                      <IconButton
+                        icon={X}
+                        label="Clear symbol selection"
+                        onclick={() => (symbol = undefined)}
+                        size={13}
+                      />
                     </div>
                     <div class="fields-grid symbol-position">
-                      {#each ['x', 'y'] as axis}
-                        <label>{axis.toUpperCase()} offset
-                          <input type="number" step="1" min="-200" max="200"
-                            value={symbol && selected.offsets?.[symbol]?.[axis as 'x' | 'y'] || 0}
+                      {#each offsetAxes as axis}
+                        <label
+                          >{axis.toUpperCase()} offset
+                          <input
+                            type="number"
+                            step="1"
+                            min="-200"
+                            max="200"
+                            value={(symbol && selected.offsets?.[symbol]?.[axis]) || 0}
                             onchange={(event) => {
-                              if (selected?.kind === 'expression') offsetSymbol(selected, axis as 'x' | 'y', event.currentTarget.valueAsNumber);
-                            }} />
+                              if (selected?.kind === 'expression')
+                                offsetSymbol(selected, axis, event.currentTarget.valueAsNumber);
+                            }}
+                          />
                         </label>
                       {/each}
                     </div>
                   {/if}
                   {#if result(selected)}
-                    <div class="computed-result"><span>Value</span><strong>{result(selected)}</strong></div>
+                    <div class="computed-result">
+                      <span>Value</span><strong>{result(selected)}</strong>
+                    </div>
                   {/if}
                 </div>
                 {#if selectedVisual?.signal?.variables.length || selectedVisual?.inputs?.length}
@@ -1264,10 +1803,17 @@
                         {/if}
                         <label class="manual-binding">
                           Fallback
-                          <input class="field-input" aria-label={'Manual value for ' + binding.name}
-                            value={selected.manualBindings?.[binding.name] ?? ''} placeholder="Unassigned"
-                            onchange={(event) => selected && assignVariable(selected.id, binding.name, event.currentTarget)}
-                            onkeydown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+                          <input
+                            class="field-input"
+                            aria-label={'Manual value for ' + binding.name}
+                            value={selected.manualBindings?.[binding.name] ?? ''}
+                            placeholder="Unassigned"
+                            onchange={(event) =>
+                              selected && assignVariable(selected.id, binding.name, event.currentTarget)}
+                            onkeydown={(event) => {
+                              if (event.key === 'Enter') event.currentTarget.blur();
+                            }}
+                          />
                         </label>
                       </div>
                     {/each}
@@ -1278,33 +1824,74 @@
                   <h3>Transform</h3>
                   <label class="field-title" for="operation">Operation</label>
                   <div class="select-wrap">
-                    <select id="operation" value={operation} onchange={(event) => operationChoice = event.currentTarget.value}>
+                    <select
+                      id="operation"
+                      value={operation}
+                      onchange={(event) => (operationChoice = event.currentTarget.value)}
+                    >
                       {#each offered as action (action.id)}
                         <option value={action.id}>{action.name}</option>
                       {/each}
                       <option value="Propose rewrite">Propose rewrite</option>
                     </select><ChevronDown size={15} />
                   </div>
-                  {#if operation === 'Propose rewrite' || offered.find(action => action.id === operation)?.parameter}
-                    <label class="field-title argument-label" for="argument">{operation === 'Propose rewrite' ? 'Proposed expression' : 'Argument'}</label>
-                    <input id="argument" class="field-input" bind:value={argument}
-                      placeholder={offered.find(action => action.id === operation)?.parameter ?? 'Enter a replacement'} />
+                  {#if operation === 'Propose rewrite' || offered.find((action) => action.id === operation)?.parameter}
+                    <label class="field-title argument-label" for="argument"
+                      >{operation === 'Propose rewrite' ? 'Proposed expression' : 'Argument'}</label
+                    >
+                    <input
+                      id="argument"
+                      class="field-input"
+                      bind:value={argument}
+                      placeholder={offered.find((action) => action.id === operation)?.parameter ??
+                        'Enter a replacement'}
+                    />
                   {/if}
-                  <button type="button" class="primary-button apply-transform" onclick={() => String(operation) === 'Propose rewrite' ? experiment() : transform()}>
+                  <button
+                    type="button"
+                    class="primary-button apply-transform"
+                    onclick={() =>
+                      String(operation) === 'Propose rewrite' ? experiment() : transform()}
+                  >
                     <Sigma size={16} /> Apply transformation
                   </button>
                   <details class="animation-options">
                     <summary>Animation settings</summary>
                     <div class="fields-grid">
                       {#if selectedStep?.parent}
-                        <label>Selected clip (s)<input type="number" min="0.1" max="20" step="0.05"
-                          value={project.transitions?.[selected.id]?.[selectedStep.id]?.duration ?? stepDuration}
-                          onchange={(event) => updateTransition(event.currentTarget.valueAsNumber)} /></label>
+                        <label
+                          >Selected clip (s)<input
+                            type="number"
+                            min="0.1"
+                            max="20"
+                            step="0.05"
+                            value={project.transitions?.[selected.id]?.[selectedStep.id]?.duration ??
+                              stepDuration}
+                            onchange={(event) => updateTransition(event.currentTarget.valueAsNumber)}
+                          /></label
+                        >
                       {/if}
-                      <label>New clip (s)<input type="number" min="0.1" max="20" step="0.05" value={stepDuration}
-                        onchange={(event) => stepDuration = Math.min(20, Math.max(0.1, event.currentTarget.valueAsNumber || 1.25))} /></label>
-                      <label>Easing<select bind:value={easing}><option value="ease-in-out">Ease in/out</option>
-                        <option value="linear">Linear</option><option value="ease-in">Ease in</option><option value="ease-out">Ease out</option></select></label>
+                      <label
+                        >New clip (s)<input
+                          type="number"
+                          min="0.1"
+                          max="20"
+                          step="0.05"
+                          value={stepDuration}
+                          onchange={(event) =>
+                            (stepDuration = Math.min(
+                              20,
+                              Math.max(0.1, event.currentTarget.valueAsNumber || 1.25),
+                            ))}
+                        /></label
+                      >
+                      <label
+                        >Easing<select bind:value={easing}
+                          ><option value="ease-in-out">Ease in/out</option>
+                          <option value="linear">Linear</option><option value="ease-in">Ease in</option
+                          ><option value="ease-out">Ease out</option></select
+                        ></label
+                      >
                     </div>
                   </details>
                 </div>
@@ -1315,35 +1902,57 @@
                     <div class="arithmetic-binding" data-state={connection.state}>
                       <div class="binding-connection">
                         <strong>{connection.source}</strong>
-                        <IconButton icon={X} size={13} label={'Disconnect ' + arithmeticConnectionLabel(connection) + ' from ' + connection.source}
+                        <IconButton
+                          icon={X}
+                          size={13}
+                          label={'Disconnect ' +
+                            arithmeticConnectionLabel(connection) +
+                            ' from ' +
+                            connection.source}
                           onclick={() => {
-                            if (connection.legacy && selected?.kind === 'spatial') setBinding(selected, '');
+                            if (connection.legacy && selected?.kind === 'spatial')
+                              setBinding(selected, '');
                             else removeObjects([], [connection.id]);
-                          }} />
+                          }}
+                        />
                       </div>
                       {#if connection.expression && (connection.type === 'component' || format(connection.expression) !== connection.source)}
                         <div class="arithmetic-source">
                           <SvgScene scene={layoutInlineNotation(connection.expression, 17)} fit />
                         </div>
                       {/if}
-                      <p class="input-hint">{arithmeticConnectionLabel(connection)}{connection.detail ? ' · ' + connection.detail : ''}</p>
+                      <p class="input-hint">
+                        {arithmeticConnectionLabel(connection)}{connection.detail
+                          ? ' · ' + connection.detail
+                          : ''}
+                      </p>
                     </div>
                   {/each}
                   <label class="field-title" for="arithmetic-binding">Add resolved value</label>
                   <div class="select-wrap">
-                    <select id="arithmetic-binding" onchange={(event) => {
-                      const source = event.currentTarget.value;
-                      if (!source || selected?.kind !== 'spatial') return;
-                      connect({
-                        source, target: selected.id, sourceHandle: branchOutput(mainBranch),
-                        targetHandle: vacantInput(selected),
-                      });
-                      event.currentTarget.value = '';
-                    }}>
+                    <select
+                      id="arithmetic-binding"
+                      onchange={(event) => {
+                        const source = event.currentTarget.value;
+                        if (!source || selected?.kind !== 'spatial') return;
+                        connect({
+                          source,
+                          target: selected.id,
+                          sourceHandle: branchOutput(mainBranch),
+                          targetHandle: vacantInput(selected),
+                        });
+                        event.currentTarget.value = '';
+                      }}
+                    >
                       <option value="">Choose an expression</option>
                       {#each expressionItems as item (item.id)}
-                        <option value={item.id} disabled={selectedVisual?.arithmetic?.connections.some(connection =>
-                          connection.sourceId === item.id && connection.type === 'value')}>{item.name}</option>
+                        <option
+                          value={item.id}
+                          disabled={selectedVisual?.arithmetic?.connections.some(
+                            (connection) =>
+                              connection.sourceId === item.id && connection.type === 'value',
+                          )}>{item.name}</option
+                        >
                       {/each}
                     </select>
                     <ChevronDown size={15} />
@@ -1358,50 +1967,77 @@
                       <input
                         type="checkbox"
                         checked={selected.spec.followWrittenDenominator !== false}
-                        onchange={(event) => selected?.kind === 'spatial'
-                          && followWrittenDenominator(selected, event.currentTarget.checked)}
+                        onchange={(event) =>
+                          selected?.kind === 'spatial' &&
+                          followWrittenDenominator(selected, event.currentTarget.checked)}
                       />
                       Follow written denominator
                     </label>
                   {/if}
                   <div class="select-wrap">
-                    <select id="binding" value={selected.spec.expressionId ?? ''} onchange={(event) => {
-                      if (selected?.kind === 'spatial') setBinding(selected, event.currentTarget.value);
-                    }}>
+                    <select
+                      id="binding"
+                      value={selected.spec.expressionId ?? ''}
+                      onchange={(event) => {
+                        if (selected?.kind === 'spatial')
+                          setBinding(selected, event.currentTarget.value);
+                      }}
+                    >
                       <option value="">Unbound</option>
-                      {#each expressionItems as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+                      {#each expressionItems as item (item.id)}<option value={item.id}
+                          >{item.name}</option
+                        >{/each}
                     </select><ChevronDown size={15} />
                   </div>
                   <div class="fields-grid">
                     {#each parameterFields(selected) as field (field.key)}
-                      <label>{field.name}
-                        <input type="number" step={field.key === 'parts' ? '1' : 'any'}
+                      <label
+                        >{field.name}
+                        <input
+                          type="number"
+                          step={field.key === 'parts' ? '1' : 'any'}
                           min={field.key === 'parts' ? 1 : undefined}
                           placeholder={field.fallback === undefined ? 'Auto' : undefined}
                           value={selected.spec.parameters[field.key] ?? field.fallback ?? ''}
                           onchange={(event) => {
                             if (selected?.kind !== 'spatial') return;
                             const input = event.currentTarget;
-                            const automatic = field.fallback === undefined && !input.value && !input.validity.badInput;
-                            updateParameter(selected, field.key, automatic ? undefined : input.valueAsNumber);
-                          }} />
+                            const automatic =
+                              field.fallback === undefined && !input.value && !input.validity.badInput;
+                            updateParameter(
+                              selected,
+                              field.key,
+                              automatic ? undefined : input.valueAsNumber,
+                            );
+                          }}
+                        />
                       </label>
                     {/each}
                   </div>
                   {#if selected.spec.kind === 'rectangle' && selected.spec.expressionId}
-                    <button type="button" class="secondary-button edit-button" onclick={() => {
-                      if (selected?.kind === 'spatial') halveRectangle(selected);
-                    }}>Halve both dimensions</button>
+                    <button
+                      type="button"
+                      class="secondary-button edit-button"
+                      onclick={() => {
+                        if (selected?.kind === 'spatial') halveRectangle(selected);
+                      }}>Halve both dimensions</button
+                    >
                   {/if}
                   {@render signalLinks(selectedVisual?.inputs)}
                   {#if selectedVisual?.error}<p class="input-hint">{selectedVisual.error}</p>{/if}
                 </div>
               {/if}
               {#if selected.group}
-                <div class="inspector-section"><button type="button" class="secondary-button" onclick={ungroupObjects}>Ungroup object</button></div>
+                <div class="inspector-section">
+                  <button type="button" class="secondary-button" onclick={ungroupObjects}
+                    >Ungroup object</button
+                  >
+                </div>
               {/if}
             {:else}
-              <div class="inspector-section"><p class="empty-copy">Select an object to edit its properties.</p></div>
+              <div class="inspector-section">
+                <p class="empty-copy">Select an object to edit its properties.</p>
+              </div>
             {/if}
             {#if notice}
               <div class="notice notice-{statusKind}" role="status">
@@ -1413,13 +2049,38 @@
         </aside>
       {/if}
 
-      <Timeline tracks={plan.tracks} extent={plan.extent} {duration} {time} {playing} playingSteps={activeSteps}
-        {canAdvance} collapsed={timelineClosed} selection={mathView} focused={selection[0]}
-        {participants} bind:mode bind:speed bind:explanations bind:scope bind:restartOnSettingsChange
+      <Timeline
+        tracks={plan.tracks}
+        extent={plan.extent}
+        {duration}
+        {time}
+        {playing}
+        playingSteps={activeSteps}
+        {canAdvance}
+        collapsed={timelineClosed}
+        selection={mathView}
+        focused={selection[0]}
+        {participants}
+        bind:mode
+        bind:speed
+        bind:explanations
+        bind:scope
+        bind:restartOnSettingsChange
         {onPlaybackSettingsChange}
-        onParticipants={(id, ids) => { participants = { ...participants, [id]: ids }; onPlaybackSettingsChange(true); }}
-        onBranch={activateMathBranch} {previous} {stop} restart={() => startPlayback(0, 1)}
-        toggleCollapsed={() => timelineClosed = !timelineClosed} {seek} {play} {playClip} {playNext} />
+        onParticipants={(id: string, ids: string[]) => {
+          participants = { ...participants, [id]: ids };
+          onPlaybackSettingsChange(true);
+        }}
+        onBranch={activateMathBranch}
+        {previous}
+        {stop}
+        restart={() => startPlayback(0, 1)}
+        toggleCollapsed={() => (timelineClosed = !timelineClosed)}
+        {seek}
+        {play}
+        {playClip}
+        {playNext}
+      />
     </div>
   </div>
 </div>

@@ -3,15 +3,17 @@ import { coefficients } from './polynomial';
 import { Rational } from './rational';
 import { freshIdentities, operation, rationalTree } from './structure';
 
-export type Solutions =
-  | { kind: 'all' | 'none' }
-  | { kind: 'finite'; values: Expr[] };
+export type Solutions = { kind: 'all' | 'none' } | { kind: 'finite'; values: Expr[] };
 
 export function quadraticDiscriminant(a: Rational, b: Rational, c: Rational): Rational {
   return b.multiply(b).subtract(new Rational(4n).multiply(a).multiply(c));
 }
 
-export function rationalQuadraticRoots(a: Rational, b: Rational, c: Rational): [Rational, Rational] | undefined {
+export function rationalQuadraticRoots(
+  a: Rational,
+  b: Rational,
+  c: Rational,
+): [Rational, Rational] | undefined {
   const discriminant = quadraticDiscriminant(a, b, c);
   if (discriminant.n < 0n) return;
   const radical = discriminant.root();
@@ -22,7 +24,8 @@ export function rationalQuadraticRoots(a: Rational, b: Rational, c: Rational): [
 }
 
 export function solveEquation(expression: Expr, variable = 'x'): Solutions {
-  if (variable === 'π' || variable === 'e') throw new Error('Expected a variable, not a mathematical constant');
+  if (variable === 'π' || variable === 'e')
+    throw new Error('Expected a variable, not a mathematical constant');
   const node = ungroup(expression);
   if (node.kind !== 'operation' || node.op !== '=') throw new Error('Expected an equation');
   const [c, b, a] = coefficients(node, variable);
@@ -45,11 +48,15 @@ export function solveEquation(expression: Expr, variable = 'x'): Solutions {
   }
 
   const divisor = new Rational(2n).multiply(a);
-  const values = ['-', '+'].map(token => {
+  const values = ['-', '+'].map((token) => {
     const radical = operation(allocate(), 'sqrt', rationalTree(discriminant, allocate));
     const numerator = operation(allocate(), token, rationalTree(b.negate(), allocate), radical);
-    return operation(allocate(), '/', operation(allocate(), 'group', numerator),
-      operation(allocate(), 'group', rationalTree(divisor, allocate)));
+    return operation(
+      allocate(),
+      '/',
+      operation(allocate(), 'group', numerator),
+      operation(allocate(), 'group', rationalTree(divisor, allocate)),
+    );
   });
   return { kind: 'finite', values };
 }

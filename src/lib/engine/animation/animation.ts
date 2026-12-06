@@ -11,7 +11,7 @@ export interface SceneTrack {
   key: string;
   duplicate?: boolean;
   highlight?: boolean;
-  phase?: 'leave' | 'arrive';
+  phase?: 'leave' | 'arrive' | undefined;
 }
 
 export interface AnimationPlan {
@@ -37,7 +37,8 @@ export function ease(time: number, easing: Easing): number {
 }
 
 function anchor(primitive: Primitive): Point {
-  if (primitive.kind === 'path') return primitive.points.find(point => point !== null) ?? { x: 0, y: 0 };
+  if (primitive.kind === 'path')
+    return primitive.points.find((point) => point !== null) ?? { x: 0, y: 0 };
   return { x: primitive.x, y: primitive.y };
 }
 
@@ -46,14 +47,22 @@ function translateTo(element: Primitive, point: Point): Primitive {
   const dx = point.x - origin.x;
   const dy = point.y - origin.y;
   if (element.kind === 'path') {
-    return { ...element, points: element.points.map(point => point && { x: point.x + dx, y: point.y + dy }) };
+    return {
+      ...element,
+      points: element.points.map((point) => point && { x: point.x + dx, y: point.y + dy }),
+    };
   }
   if (element.kind === 'line') return { ...element, ...point, x2: element.x2 + dx, y2: element.y2 + dy };
   return { ...element, ...point };
 }
 
-export function planAnimation(before: Scene, after: Scene, provenance: Correspondence[] = [], easing: Easing = 'ease-in-out'): AnimationPlan {
-  const origins = new Map(before.elements.map(element => [element.id, element]));
+export function planAnimation(
+  before: Scene,
+  after: Scene,
+  provenance: Correspondence[] = [],
+  easing: Easing = 'ease-in-out',
+): AnimationPlan {
+  const origins = new Map(before.elements.map((element) => [element.id, element]));
   const relationships = new Map<string, string>();
   for (const { from, to } of provenance) {
     if (!relationships.has(to) || from === to) relationships.set(to, from);
@@ -65,7 +74,10 @@ export function planAnimation(before: Scene, after: Scene, provenance: Correspon
     const originOwner = to.owner && relationships.get(to.owner);
     const originId = originOwner && to.owner ? originOwner + to.id.slice(to.owner.length) : to.id;
     const from = origins.get(originId);
-    if (from?.kind === to.kind && (from.kind !== 'text' || to.kind !== 'text' || from.text === to.text)) {
+    if (
+      from?.kind === to.kind &&
+      (from.kind !== 'text' || to.kind !== 'text' || from.text === to.text)
+    ) {
       tracks.push({ from, to, key: to.id, duplicate: claimed.has(from.id) });
       claimed.add(from.id);
     } else if (from && originOwner) {
@@ -78,9 +90,10 @@ export function planAnimation(before: Scene, after: Scene, provenance: Correspon
 
   for (const from of before.elements) {
     if (claimed.has(from.id)) continue;
-    const related = provenance.find(item => item.from === from.owner);
-    const destination = related && after.elements.find(item => item.owner === related.to);
-    const exit = destination ?? after.elements.find(item => item.kind === from.kind && item.id === from.id);
+    const related = provenance.find((item) => item.from === from.owner);
+    const destination = related && after.elements.find((item) => item.owner === related.to);
+    const exit =
+      destination ?? after.elements.find((item) => item.kind === from.kind && item.id === from.id);
     const digit = from.id.includes(':digit:');
     const key = `exit-${from.id}`;
     if (!exit || digit || from.kind === 'pending-shift') {
@@ -98,8 +111,10 @@ function shiftScene(scene: Scene, width: number, height: number): Scene {
   const dx = (width - scene.width) / 2;
   const dy = (height - scene.height) / 2;
   return {
-    ...scene, width, height,
-    elements: scene.elements.map(element => {
+    ...scene,
+    width,
+    height,
+    elements: scene.elements.map((element) => {
       const point = anchor(element);
       return translateTo(element, { x: point.x + dx, y: point.y + dy });
     }),
@@ -119,13 +134,21 @@ export function planNotationAnimation(before: Scene, after: Scene): AnimationPla
 
 type ExplainedChange = Transformation & {
   rule?: string;
-  request?: { source: string; target?: string };
-  affected?: { before: string[]; after: string[] };
+  request?: { source: string; target?: string | undefined } | undefined;
+  affected?: { before: string[]; after: string[] } | undefined;
 };
 
 const displayMath = (expression: Expr) => format(expression).replaceAll('*', ' × ').replaceAll('-', '−');
 
-export function describeAnimationChange(change: ExplainedChange) {
+interface AnimationDescription {
+  title: string;
+  clip: string;
+  text: string;
+  action?: string;
+  focus?: Expr[];
+}
+
+export function describeAnimationChange(change: ExplainedChange): AnimationDescription {
   const sourceId = change.request?.source ?? change.affected?.before[0];
   const before = indexExpression(change.before);
   const after = indexExpression(change.after);
@@ -149,7 +172,10 @@ export function describeAnimationChange(change: ExplainedChange) {
       return {
         title: 'Balance the factors',
         clip: change.label,
-        action: [source, target].map(displayMath).join(' × ') + ' → ' + [result, successor].map(displayMath).join(' × '),
+        action:
+          [source, target].map(displayMath).join(' × ') +
+          ' → ' +
+          [result, successor].map(displayMath).join(' × '),
         text: change.verdict.reason,
         focus: [source, target],
       };
@@ -160,10 +186,12 @@ export function describeAnimationChange(change: ExplainedChange) {
 }
 
 export function planMathematicalAnimation(
-  before: Scene, after: Scene, change: Transformation & {
+  before: Scene,
+  after: Scene,
+  change: Transformation & {
     rule: string;
-    request?: { source: string };
-    affected?: { before: string[]; after: string[] };
+    request?: { source: string } | undefined;
+    affected?: { before: string[]; after: string[] } | undefined;
   },
   easing: Easing = 'ease-in-out',
   explanations = true,
@@ -174,18 +202,33 @@ export function planMathematicalAnimation(
   const afterIndex = indexExpression(change.after);
   const sourceId = change.request?.source ?? change.affected?.before[0];
   const selected = sourceId ? beforeIndex.get(sourceId)?.node : undefined;
-  const shiftExecution = change.rule === 'execute' && selected?.kind === 'operation' && ['<<', '>>'].includes(selected.op);
-  const shifted = change.rule.startsWith('shift-') || change.rule.startsWith('compensate-')
-    || change.rule.startsWith('defer-') || change.rule === 'consume-shift'
-    || change.rule === 'translate-percent' || change.rule === 'normalize'
-    || shiftExecution;
+  const shiftExecution =
+    change.rule === 'execute' && selected?.kind === 'operation' && ['<<', '>>'].includes(selected.op);
+  const shifted =
+    change.rule.startsWith('shift-') ||
+    change.rule.startsWith('compensate-') ||
+    change.rule.startsWith('defer-') ||
+    change.rule === 'consume-shift' ||
+    change.rule === 'translate-percent' ||
+    change.rule === 'normalize' ||
+    shiftExecution;
 
   if (shifted) {
     for (const pair of change.provenance) {
-      const source = before.elements.find(element => element.owner === pair.from && element.kind === 'text');
-      const destination = after.elements.find(element => element.owner === pair.to && element.kind === 'text');
-      if (source?.kind !== 'text' || destination?.kind !== 'text' || source.text === destination.text
-        || !/^\d+(?:\.\d+)?$/.test(source.text) || !/^\d+(?:\.\d+)?$/.test(destination.text)) continue;
+      const source = before.elements.find(
+        (element) => element.owner === pair.from && element.kind === 'text',
+      );
+      const destination = after.elements.find(
+        (element) => element.owner === pair.to && element.kind === 'text',
+      );
+      if (
+        source?.kind !== 'text' ||
+        destination?.kind !== 'text' ||
+        source.text === destination.text ||
+        !/^\d+(?:\.\d+)?$/.test(source.text) ||
+        !/^\d+(?:\.\d+)?$/.test(destination.text)
+      )
+        continue;
       beforeOwners.add(pair.from);
       afterOwners.add(pair.to);
     }
@@ -205,7 +248,7 @@ export function planMathematicalAnimation(
             ...element,
             id: element.owner + ':digit:' + character + ':' + occurrence,
             text: character,
-            x: element.x + width * index / element.text.length,
+            x: element.x + (width * index) / element.text.length,
             hit: undefined,
           };
         });
@@ -219,17 +262,25 @@ export function planMathematicalAnimation(
   const result = sourceId ? afterIndex.get(sourceId)?.node : undefined;
   const evaluationTracks: SceneTrack[] = [];
   if (change.rule === 'execute' && !shiftExecution && selected && result) {
-    const operands = new Set(walk(selected).map(node => node.id));
-    const resultOwners = new Set(walk(result).map(node => node.id));
-    const inRegion = (element: Primitive, owners: Set<string>) => !!element.owner && owners.has(element.owner);
-    const departing = fromScene.elements.filter(element => inRegion(element, operands));
-    const arriving = toScene.elements.filter(element => inRegion(element, resultOwners));
-    const unchanged = result.kind === 'number' && selected.kind === 'operation'
-      ? selected.args.map(ungroup).find(operand => operand.kind === 'number' && operand.value === result.value)
-      : undefined;
-    const survivor = unchanged && departing.find(element => element.owner === unchanged.id && element.kind === 'text');
-    const destination = survivor && arriving.length === 1 && arriving[0].kind === 'text' ? arriving[0] : undefined;
-    if (survivor && destination) evaluationTracks.push({ from: survivor, to: destination, key: destination.id });
+    const operands = new Set(walk(selected).map((node) => node.id));
+    const resultOwners = new Set(walk(result).map((node) => node.id));
+    const inRegion = (element: Primitive, owners: Set<string>) =>
+      !!element.owner && owners.has(element.owner);
+    const departing = fromScene.elements.filter((element) => inRegion(element, operands));
+    const arriving = toScene.elements.filter((element) => inRegion(element, resultOwners));
+    const unchanged =
+      result.kind === 'number' && selected.kind === 'operation'
+        ? selected.args
+            .map(ungroup)
+            .find((operand) => operand.kind === 'number' && operand.value === result.value)
+        : undefined;
+    const survivor =
+      unchanged &&
+      departing.find((element) => element.owner === unchanged.id && element.kind === 'text');
+    const destination =
+      survivor && arriving.length === 1 && arriving[0]?.kind === 'text' ? arriving[0] : undefined;
+    if (survivor && destination)
+      evaluationTracks.push({ from: survivor, to: destination, key: destination.id });
 
     for (const from of departing) {
       if (from === survivor && destination) continue;
@@ -239,41 +290,70 @@ export function planMathematicalAnimation(
       if (to === destination) continue;
       evaluationTracks.push({ to, key: to.id, phase: 'arrive' });
     }
-    fromScene = { ...fromScene, elements: fromScene.elements.filter(element => !inRegion(element, operands)) };
-    toScene = { ...toScene, elements: toScene.elements.filter(element => !inRegion(element, resultOwners)) };
+    fromScene = {
+      ...fromScene,
+      elements: fromScene.elements.filter((element) => !inRegion(element, operands)),
+    };
+    toScene = {
+      ...toScene,
+      elements: toScene.elements.filter((element) => !inRegion(element, resultOwners)),
+    };
   }
   const plan = planAnimation(fromScene, toScene, change.provenance, easing);
   plan.tracks.push(...evaluationTracks);
-  const affected = new Set((change.affected?.before ?? []).flatMap(id => {
-    const node = beforeIndex.get(id)?.node;
-    return node ? walk(node).map(part => part.id) : [id];
-  }));
+  const affected = new Set(
+    (change.affected?.before ?? []).flatMap((id) => {
+      const node = beforeIndex.get(id)?.node;
+      return node ? walk(node).map((part) => part.id) : [id];
+    }),
+  );
   const cancellation = change.verdict.reason === 'Opposite terms cancel.';
-  const exits = plan.tracks.filter(track => track.from?.owner && affected.has(track.from.owner) && !track.to);
+  const exits = plan.tracks.flatMap((track) => {
+    const from = track.from;
+    return from?.owner && affected.has(from.owner) && !track.to ? [{ track, from }] : [];
+  });
   if (cancellation && exits.length) {
-    const points = exits.map(track => anchor(track.from!));
-    const middle = points.reduce((sum, point) => ({ x: sum.x + point.x / points.length, y: sum.y + point.y / points.length }), { x: 0, y: 0 });
-    for (const track of exits) track.to = { ...translateTo(track.from!, middle), opacity: 0 };
+    const points = exits.map(({ from }) => anchor(from));
+    const middle = points.reduce(
+      (sum, point) => ({ x: sum.x + point.x / points.length, y: sum.y + point.y / points.length }),
+      { x: 0, y: 0 },
+    );
+    for (const { track, from } of exits) track.to = { ...translateTo(from, middle), opacity: 0 };
   }
   for (const track of plan.tracks) {
     if (track.from?.owner && affected.has(track.from.owner)) track.highlight = true;
   }
   if (explanations) {
     const description = describeAnimationChange(change);
-    const targets = description.focus?.flatMap(node => {
-      const ids = new Set(walk(node).map(part => part.id));
-      const glyphs = start.elements.filter(element => element.kind === 'text' && element.owner && ids.has(element.owner));
-      const boxes = glyphs.flatMap(glyph => glyph.kind === 'text' && glyph.hit ? [{
-        x: glyph.x - 2, y: glyph.y - glyph.size * 0.76, width: glyph.hit.width + 4, height: glyph.size,
-      }] : []);
-      if (!boxes.length) return [];
-      const x = Math.min(...boxes.map(box => box.x));
-      const y = Math.min(...boxes.map(box => box.y));
-      const right = Math.max(...boxes.map(box => box.x + box.width));
-      const bottom = Math.max(...boxes.map(box => box.y + box.height));
-      return [{ x, y, width: right - x, height: bottom - y }];
-    }) ?? [];
-    if (targets.length || before.elements.some(element => element.owner && affected.has(element.owner))) {
+    const targets =
+      description.focus?.flatMap((node) => {
+        const ids = new Set(walk(node).map((part) => part.id));
+        const glyphs = start.elements.filter(
+          (element) => element.kind === 'text' && element.owner && ids.has(element.owner),
+        );
+        const boxes = glyphs.flatMap((glyph) =>
+          glyph.kind === 'text' && glyph.hit
+            ? [
+                {
+                  x: glyph.x - 2,
+                  y: glyph.y - glyph.size * 0.76,
+                  width: glyph.hit.width + 4,
+                  height: glyph.size,
+                },
+              ]
+            : [],
+        );
+        if (!boxes.length) return [];
+        const x = Math.min(...boxes.map((box) => box.x));
+        const y = Math.min(...boxes.map((box) => box.y));
+        const right = Math.max(...boxes.map((box) => box.x + box.width));
+        const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+        return [{ x, y, width: right - x, height: bottom - y }];
+      }) ?? [];
+    if (
+      targets.length ||
+      before.elements.some((element) => element.owner && affected.has(element.owner))
+    ) {
       plan.annotation = { ...description, targets };
     }
   }
@@ -283,31 +363,39 @@ export function planMathematicalAnimation(
 function trackFrame(track: SceneTrack, time: number): Primitive {
   const { from, to, key } = track;
   const lerp = (a: number, b: number) => a + (b - a) * time;
-  if (!from && to) return {
-    ...to, id: key, opacity: (to.opacity ?? 1) * (track.phase === 'arrive' ? Math.max(0, (time - 0.5) * 2) : time),
-  };
-  if (from && !to) return {
-    ...from, id: key, opacity: (from.opacity ?? 1) * (track.phase === 'leave' ? Math.max(0, 1 - time * 2) : 1 - time),
-  };
+  if (!from && to)
+    return {
+      ...to,
+      id: key,
+      opacity: (to.opacity ?? 1) * (track.phase === 'arrive' ? Math.max(0, (time - 0.5) * 2) : time),
+    };
+  if (from && !to)
+    return {
+      ...from,
+      id: key,
+      opacity: (from.opacity ?? 1) * (track.phase === 'leave' ? Math.max(0, 1 - time * 2) : 1 - time),
+    };
   if (!from || !to) throw new Error('Animation track is empty');
 
   const start = anchor(from);
   const finish = anchor(to);
   const position = { x: lerp(start.x, finish.x), y: lerp(start.y, finish.y) };
-  const opacity = lerp(track.duplicate ? 0 : from.opacity ?? 1, to.opacity ?? 1);
+  const opacity = lerp(track.duplicate ? 0 : (from.opacity ?? 1), to.opacity ?? 1);
   const base = { id: key, opacity };
 
   if (from.kind === 'path' && to.kind === 'path') {
     const points = to.points.map((point, index) => {
       const previous = from.points[index];
       if (point && previous) return { x: lerp(previous.x, point.x), y: lerp(previous.y, point.y) };
-      return time < 0.5 ? previous ?? null : point;
+      return time < 0.5 ? (previous ?? null) : point;
     });
     return { ...to, ...base, points };
   }
   if (from.kind === 'pending-shift' && to.kind === 'pending-shift') {
     return {
-      ...to, ...base, ...position,
+      ...to,
+      ...base,
+      ...position,
       width: lerp(from.width, to.width),
       height: lerp(from.height, to.height),
       count: time < 0.5 ? from.count : to.count,
@@ -315,7 +403,13 @@ function trackFrame(track: SceneTrack, time: number): Primitive {
   }
 
   if (from.kind === 'rect' && to.kind === 'rect') {
-    return { ...to, ...base, ...position, width: lerp(from.width, to.width), height: lerp(from.height, to.height) };
+    return {
+      ...to,
+      ...base,
+      ...position,
+      width: lerp(from.width, to.width),
+      height: lerp(from.height, to.height),
+    };
   }
   if (from.kind === 'circle' && to.kind === 'circle') {
     return { ...to, ...base, ...position, radius: lerp(from.radius, to.radius) };
@@ -339,7 +433,7 @@ export function animationFrame(plan: AnimationPlan, progress: number): Scene {
   if (progress <= 0) return plan.before;
   if (progress >= 1) return plan.after;
   const time = ease(progress, plan.easing);
-  const elements = plan.tracks.map(track => {
+  const elements = plan.tracks.map((track) => {
     const element = trackFrame(track, time);
     return track.highlight ? { ...element, tone: 'accent' as const } : element;
   });
@@ -351,12 +445,22 @@ export function animationFrame(plan: AnimationPlan, progress: number): Scene {
   if (plan.annotation) {
     const { targets, text, title, action } = plan.annotation;
     const boxes = targets.slice().sort((first, second) => first.x - second.x);
-    if (progress < 0.5 && boxes.length === 2) {
+    const [left, right] = boxes;
+    if (progress < 0.5 && boxes.length === 2 && left && right) {
       const emphasis = Math.min(1, (0.5 - progress) * 8);
       for (const [index, box] of boxes.entries()) {
-        elements.unshift({ ...box, id: 'rule-highlight-' + index, kind: 'rect', tone: 'region', strokeTone: 'accent', radius: 5, opacity: emphasis });
+        elements.unshift({
+          ...box,
+          id: 'rule-highlight-' + index,
+          kind: 'rect',
+          tone: 'region',
+          strokeTone: 'accent',
+          radius: 5,
+          opacity: emphasis,
+        });
       }
-      const [first, second] = boxes.map(box => ({ x: box.x + box.width / 2, y: box.y - 2 }));
+      const first = { x: left.x + left.width / 2, y: left.y - 2 };
+      const second = { x: right.x + right.width / 2, y: right.y - 2 };
       const height = Math.min(31, Math.max(15, Math.abs(second.x - first.x) * 0.38));
       const arch = Array.from({ length: 21 }, (_, index) => {
         const t = index / 20;
@@ -366,10 +470,21 @@ export function animationFrame(plan: AnimationPlan, progress: number): Scene {
         };
       });
       elements.push({
-        id: 'rule-arrow', kind: 'path', tone: 'accent', stroke: 2.3, opacity: emphasis,
+        id: 'rule-arrow',
+        kind: 'path',
+        tone: 'accent',
+        stroke: 2.3,
+        opacity: emphasis,
         points: [
-          ...arch, null, { x: first.x - 4, y: first.y - 7 }, first, { x: first.x + 8, y: first.y - 5 },
-          null, { x: second.x - 8, y: second.y - 5 }, second, { x: second.x + 4, y: second.y - 7 },
+          ...arch,
+          null,
+          { x: first.x - 4, y: first.y - 7 },
+          first,
+          { x: first.x + 8, y: first.y - 5 },
+          null,
+          { x: second.x - 8, y: second.y - 5 },
+          second,
+          { x: second.x + 4, y: second.y - 7 },
         ],
       });
     }

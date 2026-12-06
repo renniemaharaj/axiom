@@ -12,7 +12,7 @@ const keypad: Record<string, string> = {
 export function keypadCharacter(code: string): string | undefined {
   const digit = /^Numpad([0-9])$/.exec(code)?.[1];
   if (digit !== undefined) return digit;
-  if (Object.hasOwn(keypad, code)) return keypad[code];
+  return Object.hasOwn(keypad, code) ? keypad[code] : undefined;
 }
 
 export function expressionCharacter(key: string, code: string): string | undefined {

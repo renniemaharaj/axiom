@@ -1,18 +1,7 @@
-import type { MathematicalChange, RuleRequest } from '../../engine/transformations/registry';
+import type { RuleRequest } from '../../engine/transformations/registry';
 
-export interface CrossTileDrop {
-  tile: string;
-  step: string;
-  element: string;
-  targetTile: string;
-  targetStep: string;
-  targetElement: string;
-}
-
-export interface CrossTilePreview {
-  drop: CrossTileDrop;
-  change: MathematicalChange;
-}
+import type { CrossTileDrop, CrossTilePreview } from '../../workspace/substitution';
+export type { CrossTileDrop, CrossTilePreview } from '../../workspace/substitution';
 
 export interface MathInteraction {
   action: (id: string, base: string, line: number, request: RuleRequest) => string | undefined;

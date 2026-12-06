@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.browser.ts',
@@ -7,7 +9,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5180',
     viewport: { width: 1440, height: 900 },
-    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined },
+    launchOptions: executablePath ? { executablePath } : {},
   },
   webServer: {
     command: 'npm run dev -- --host 127.0.0.1 --port 5180 --strictPort',

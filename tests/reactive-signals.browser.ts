@@ -1,3 +1,5 @@
+import { savedWorkspace } from './workspace-fixture';
+import { required } from '../src/lib/invariant';
 import { expect, test, type Page } from '@playwright/test';
 import { parse } from '../src/lib/engine/mathematics/expression';
 import type { ExpressionItem, Project, SpatialItem } from '../src/lib/workspace/project';
@@ -14,19 +16,18 @@ function node(page: Page, id: string) {
   return page.locator('.svelte-flow__node[data-id="' + id + '"]');
 }
 
-async function saved(page: Page): Promise<Project> {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('axiom.workspace.v1')!));
-}
-
 async function open(page: Page, items: Project['items']) {
-  await page.addInitScript(items => {
+  await page.addInitScript((items) => {
     if (!localStorage.getItem('axiom.workspace.v1')) {
-      localStorage.setItem('axiom.workspace.v1', JSON.stringify({ version: 1, name: 'Signals', items, links: [], clips: [] }));
+      localStorage.setItem(
+        'axiom.workspace.v1',
+        JSON.stringify({ version: 1, name: 'Signals', items, links: [], clips: [] }),
+      );
     }
   }, items);
   await page.goto('/');
   await expect(page.locator('.svelte-flow__node')).toHaveCount(items.length);
-  await expect(node(page, items[0].id)).toBeInViewport();
+  await expect(node(page, required(items[0], 'Expected items[0]').id)).toBeInViewport();
 }
 
 async function connect(page: Page, source: string, selector: string, target: string) {
@@ -43,9 +44,11 @@ async function edit(page: Page, id: string, source: string) {
   await editor.press('Enter');
 }
 
-test('connects named sources and both arithmetic outputs, then edits, removes and restores live inputs', async ({ page }) => {
+test('connects named sources and both arithmetic outputs, then edits, removes and restores live inputs', async ({
+  page,
+}) => {
   const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, [
     expression('Source X', 'x=3', 0, 0),
@@ -60,16 +63,26 @@ test('connects named sources and both arithmetic outputs, then edits, removes an
   await connect(page, 'Source X', main, 'Sum');
   await connect(page, 'Source Y', '[data-handleid="structure"]', 'Sum');
   await expect(page.getByTestId('object-Sum').getByText('Value 10')).toBeVisible();
-  const inputs = (await saved(page)).links.filter(link => link.target === 'Sum');
+  const inputs = (await savedWorkspace(page)).links.filter((link) => link.target === 'Sum');
 
   await connect(page, 'Sum', '[data-handleid="structure"]', 'Structure');
   await connect(page, 'Sum', main, 'Quantity');
-  await expect(page.getByTestId('object-Structure').locator('[data-scene-id*=":total:value:notation:"] text')).toHaveText('10');
-  await expect(page.getByTestId('object-Structure').locator('[data-scene-id*=":caption:expression:notation:"] text').filter({ hasText: /^x$/ })).toBeVisible();
+  await expect(
+    page.getByTestId('object-Structure').locator('[data-scene-id*=":total:value:notation:"] text'),
+  ).toHaveText('10');
+  await expect(
+    page
+      .getByTestId('object-Structure')
+      .locator('[data-scene-id*=":caption:expression:notation:"] text')
+      .filter({ hasText: /^x$/ }),
+  ).toBeVisible();
   await expect(page.getByTestId('object-Quantity').locator('svg rect.geometry')).toHaveCount(10);
 
   await edit(page, 'Sum', '2x+z');
-  await expect(node(page, 'Sum').locator('[data-state="unused"]')).toHaveAttribute('title', 'Variable y is not used in this expression.');
+  await expect(node(page, 'Sum').locator('[data-state="unused"]')).toHaveAttribute(
+    'title',
+    'Variable y is not used in this expression.',
+  );
   await expect(page.getByLabel('Variable bindings').getByText('missing', { exact: true })).toBeVisible();
   await expect(page.getByTestId('object-Quantity').getByText('Awaiting value for z')).toBeVisible();
 
@@ -79,7 +92,9 @@ test('connects named sources and both arithmetic outputs, then edits, removes an
   await expect(page.getByTestId('object-Quantity').locator('svg rect.geometry')).toHaveCount(14);
   await connect(page, 'Source Z', main, 'Sum');
   await expect(page.getByTestId('object-Quantity').locator('svg rect.geometry')).toHaveCount(9);
-  expect((await saved(page)).links.filter(link => link.target === 'Sum').slice(0, 2)).toEqual(inputs);
+  expect((await savedWorkspace(page)).links.filter((link) => link.target === 'Sum').slice(0, 2)).toEqual(
+    inputs,
+  );
 
   await edit(page, 'Source Z', 'z=');
   await expect(page.getByTestId('object-Quantity').getByText('Invalid source expression')).toBeVisible();
@@ -87,14 +102,28 @@ test('connects named sources and both arithmetic outputs, then edits, removes an
   await expect(page.getByTestId('object-Quantity').locator('svg rect.geometry')).toHaveCount(11);
 
   await page.getByRole('button', { name: 'Sum', exact: true }).click();
-  await page.getByRole('button', { name: 'Disconnect signal · Variable y is not used in this expression.' }).click();
-  expect((await saved(page)).links.some(link => link.id === inputs[1].id)).toBe(false);
+  await page
+    .getByRole('button', { name: 'Disconnect signal · Variable y is not used in this expression.' })
+    .click();
+  expect(
+    (await savedWorkspace(page)).links.some(
+      (link) => link.id === required(inputs[1], 'Expected inputs[1]').id,
+    ),
+  ).toBe(false);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  expect((await saved(page)).links.find(link => link.id === inputs[1].id)).toEqual(inputs[1]);
+  expect(
+    (await savedWorkspace(page)).links.find(
+      (link) => link.id === required(inputs[1], 'Expected inputs[1]').id,
+    ),
+  ).toEqual(inputs[1]);
 
   await page.getByRole('button', { name: 'Source Y', exact: true }).click();
   await page.getByRole('button', { name: 'Delete selected objects' }).click();
-  expect((await saved(page)).links.filter(link => link.target === 'Sum').map(link => link.source)).toEqual(['Source X', 'Source Z']);
+  expect(
+    (await savedWorkspace(page)).links
+      .filter((link) => link.target === 'Sum')
+      .map((link) => link.source),
+  ).toEqual(['Source X', 'Source Z']);
   await expect(node(page, 'Sum').locator('[data-state="available"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
 
@@ -103,24 +132,40 @@ test('connects named sources and both arithmetic outputs, then edits, removes an
   const prior = await page.getByTestId('object-Quantity').boundingBox();
   await resize.focus();
   await resize.press('ArrowRight');
-  expect((await saved(page)).items.find(item => item.id === 'Quantity')?.dimensions?.width).toBeGreaterThan(318);
-  await expect.poll(async () => (await page.getByTestId('object-Quantity').boundingBox())!.width).toBeGreaterThan(prior!.width);
+  expect(
+    (await savedWorkspace(page)).items.find((item) => item.id === 'Quantity')?.dimensions?.width,
+  ).toBeGreaterThan(318);
+  await expect
+    .poll(
+      async () =>
+        required(
+          await page.getByTestId('object-Quantity').boundingBox(),
+          "Expected await page.getByTestId('object-Quantity').boundingBox()",
+        ).width,
+    )
+    .toBeGreaterThan(required(prior, 'Expected prior').width);
   await resize.hover();
-  const corner = (await resize.boundingBox())!;
+  const corner = required(await resize.boundingBox(), 'Expected await resize.boundingBox()');
   await page.mouse.down();
   await page.mouse.move(corner.x + 36, corner.y + 25, { steps: 6 });
   await page.mouse.up();
-  const dimensions = (await saved(page)).items.find(item => item.id === 'Quantity')?.dimensions;
+  const dimensions = (await savedWorkspace(page)).items.find(
+    (item) => item.id === 'Quantity',
+  )?.dimensions;
 
   await page.getByRole('button', { name: 'Save workspace' }).click();
   await page.reload();
   await expect(node(page, 'Sum').locator('[data-state="unused"]')).toBeVisible();
   await expect(page.getByTestId('object-Quantity').locator('svg rect.geometry')).toHaveCount(11);
-  expect((await saved(page)).items.find(item => item.id === 'Quantity')?.dimensions).toEqual(dimensions);
+  expect((await savedWorkspace(page)).items.find((item) => item.id === 'Quantity')?.dimensions).toEqual(
+    dimensions,
+  );
   expect(errors).toEqual([]);
 });
 
-test('expands structural ports, keeps a missing component wired and reactivates it on rewind', async ({ page }) => {
+test('expands structural ports, keeps a missing component wired and reactivates it on rewind', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, [
     { ...expression('Expression', '2x+3x', 0, 40), manualBindings: { x: '1' } },
@@ -129,48 +174,78 @@ test('expands structural ports, keeps a missing component wired and reactivates 
   ]);
   const tile = page.getByTestId('object-Expression');
   await tile.getByRole('button', { name: 'Expand structural outputs' }).click();
-  const component = node(page, 'Expression').locator('.svelte-flow__handle[title^="Connect component 3x"]');
+  const component = node(page, 'Expression').locator(
+    '.svelte-flow__handle[title^="Connect component 3x"]',
+  );
   // Scroll to the component's row while keeping the collective connector fixed.
-  await node(page, 'Expression').locator('.signal-rail.right .signal-scroll').evaluate(element => {
-    element.scrollTop = 60;
-  });
+  await node(page, 'Expression')
+    .locator('.signal-rail.right .signal-scroll')
+    .evaluate((element) => {
+      element.scrollTop = 60;
+    });
   await connect(page, 'Expression', '.svelte-flow__handle[title^="Connect component 3x"]', 'Component');
   await connect(page, 'Expression', '[data-handleid="structure"]', 'Structure');
-  await expect(page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text')).toHaveText('3');
+  await expect(
+    page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text'),
+  ).toHaveText('3');
   await tile.getByRole('button', { name: 'Collapse structural outputs' }).click();
   await expect(component).toBeVisible();
-  const componentLink = (await saved(page)).links.find(link => link.target === 'Component');
+  const componentLink = (await savedWorkspace(page)).links.find((link) => link.target === 'Component');
 
   await page.getByLabel('Operation', { exact: true }).selectOption('simplify');
   await page.getByRole('button', { name: 'Apply transformation', exact: true }).click();
-  await expect(node(page, 'Expression').locator('.svelte-flow__handle[title="Component unavailable"]')).toBeVisible();
+  await expect(
+    node(page, 'Expression').locator('.svelte-flow__handle[title="Component unavailable"]'),
+  ).toBeVisible();
   await expect(page.getByTestId('object-Component').getByText('Component unavailable')).toBeVisible();
-  await expect(page.getByTestId('object-Structure').locator('[data-scene-id*=":total:value:notation:"] text')).toHaveText('5');
-  expect((await saved(page)).links.find(link => link.target === 'Component')).toEqual(componentLink);
+  await expect(
+    page.getByTestId('object-Structure').locator('[data-scene-id*=":total:value:notation:"] text'),
+  ).toHaveText('5');
+  expect((await savedWorkspace(page)).links.find((link) => link.target === 'Component')).toEqual(
+    componentLink,
+  );
 
   await page.getByRole('button', { name: 'Go to start', exact: true }).click();
-  await expect(page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text')).toHaveText('3');
+  await expect(
+    page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text'),
+  ).toHaveText('3');
   await page.getByRole('button', { name: 'Go to end', exact: true }).click();
   await expect(page.getByTestId('object-Component').getByText('Component unavailable')).toBeVisible();
-  await page.locator('.objects-section').getByRole('button', { name: 'Expression', exact: true }).click();
+  await page
+    .locator('.objects-section')
+    .getByRole('button', { name: 'Expression', exact: true })
+    .click();
   await tile.getByRole('button', { name: 'Previous solution step' }).click();
   await expect(component).toBeVisible();
-  await expect(page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text')).toHaveText('3');
+  await expect(
+    page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text'),
+  ).toHaveText('3');
   await page.getByRole('button', { name: 'Save workspace' }).click();
   await page.reload();
-  await expect(page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text')).toHaveText('3');
+  await expect(
+    page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text'),
+  ).toHaveText('3');
 
   await page.getByRole('button', { name: 'Workspace files' }).click();
   await page.getByRole('button', { name: 'Duplicate workspace' }).click();
   await expect(page.getByRole('textbox', { name: 'Workspace name' })).toHaveValue('Signals copy');
-  expect((await saved(page)).links.find(link => link.target === 'Component')).toEqual(componentLink);
-  await expect(page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text')).toHaveText('3');
+  expect((await savedWorkspace(page)).links.find((link) => link.target === 'Component')).toEqual(
+    componentLink,
+  );
+  await expect(
+    page.getByTestId('object-Component').locator('[data-scene-id*=":total:value:notation:"] text'),
+  ).toHaveText('3');
 });
 
-test('plots only defined values after exact decimal cancellation and recovers when the expression changes', async ({ page }) => {
+test('plots only defined values after exact decimal cancellation and recovers when the expression changes', async ({
+  page,
+}) => {
   const formula = expression('Formula', 'y=((0.1+0.2-0.3)/(0.1+0.2-0.3))*x', 0, 0);
   const graph: SpatialItem = {
-    id: 'graph', name: 'Graph', kind: 'spatial', position: { x: 395, y: 0 },
+    id: 'graph',
+    name: 'Graph',
+    kind: 'spatial',
+    position: { x: 395, y: 0 },
     spec: { kind: 'graph', expressionId: formula.id, parameters: { marker: 2 } },
   };
   await open(page, [formula, graph]);

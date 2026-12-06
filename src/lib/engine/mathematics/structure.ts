@@ -1,13 +1,14 @@
-import { ungroup, walk, type Expr } from './expression';
+import { operation, ungroup, walk, type Expr } from './expression';
 import { one, Rational } from './rational';
 
 export interface ElementLocation {
   node: Expr;
-  parent?: Extract<Expr, { kind: 'operation' }>;
-  argument?: number;
+  parent?: Extract<Expr, { kind: 'operation' }> | undefined;
+  argument?: number | undefined;
 }
 
-export const product = (node: Expr) => node.kind === 'operation' && ['*', '·'].includes(node.op);
+export const product = (node: Expr): boolean =>
+  node.kind === 'operation' && ['*', '·'].includes(node.op);
 
 const indexes = new WeakMap<Expr, Map<string, ElementLocation>>();
 
@@ -28,19 +29,20 @@ export function indexExpression(root: Expr): Map<string, ElementLocation> {
   return index;
 }
 
-export function operation(id: string, op: string, ...args: Expr[]): Expr {
-  return { kind: 'operation', id, op, args };
-}
+export { operation } from './expression';
 
 export function rationalTree(value: Rational, allocate: () => string, id = allocate()): Expr {
   const magnitude = value.n < 0n ? -value.n : value.n;
   const number = (digits: bigint, identity: string): Expr => ({
-    kind: 'number', id: identity, value: String(digits),
+    kind: 'number',
+    id: identity,
+    value: String(digits),
   });
   const numerator = number(magnitude, value.d === 1n && value.n >= 0n ? id : allocate());
-  const absolute = value.d === 1n
-    ? numerator
-    : operation(value.n >= 0n ? id : allocate(), '/', numerator, number(value.d, allocate()));
+  const absolute =
+    value.d === 1n
+      ? numerator
+      : operation(value.n >= 0n ? id : allocate(), '/', numerator, number(value.d, allocate()));
 
   return value.n < 0n ? operation(id, 'neg', absolute) : absolute;
 }
@@ -62,7 +64,9 @@ export function decimalTree(value: Rational, allocate: () => string, id: string)
 
   const whole = String(magnitude / value.d);
   const literal: Expr = {
-    kind: 'number', id: value.n < 0n ? allocate() : id, value: digits ? whole + '.' + digits : whole,
+    kind: 'number',
+    id: value.n < 0n ? allocate() : id,
+    value: digits ? whole + '.' + digits : whole,
   };
   return value.n < 0n ? operation(id, 'neg', literal) : literal;
 }
@@ -72,19 +76,21 @@ export function replaceNodes(root: Expr, changes: ReadonlyMap<string, Expr>): Ex
   if (replacement) return replacement;
   if (root.kind !== 'operation') return root;
 
-  const args = root.args.map(node => replaceNodes(node, changes));
-  return args.every((arg, index) => arg === root.args[index]) ? root : { ...root, args };
+  const args = root.args.map((node) => replaceNodes(node, changes));
+  return args.every((arg, index) => arg === root.args[index])
+    ? root
+    : operation(root.id, root.op, ...args);
 }
 
 export function copyTree(root: Expr, allocate: () => string): Expr {
   const id = allocate();
   return root.kind === 'operation'
-    ? { ...root, id, args: root.args.map(arg => copyTree(arg, allocate)) }
+    ? operation(id, root.op, ...root.args.map((arg) => copyTree(arg, allocate)))
     : { ...root, id };
 }
 
 export function freshIdentities(root: Expr, prefix: string): () => string {
-  const used = new Set(walk(root).map(node => node.id));
+  const used = new Set(walk(root).map((node) => node.id));
   let next = 0;
   return () => {
     let id: string;
@@ -97,7 +103,9 @@ export function freshIdentities(root: Expr, prefix: string): () => string {
 }
 
 export function substituteSymbols(
-  root: Expr, values: ReadonlyMap<string, Expr>, allocate: () => string = freshIdentities(root, root.id + '/substitution'),
+  root: Expr,
+  values: ReadonlyMap<string, Expr>,
+  allocate: () => string = freshIdentities(root, root.id + '/substitution'),
 ): Expr {
   const replacements = new Map<string, Expr>();
   for (const node of walk(root)) {
@@ -112,18 +120,33 @@ export function sameExpression(first: Expr, second: Expr): boolean {
   const left = ungroup(first);
   const right = ungroup(second);
   if (left.kind === 'operation' && right.kind === 'operation') {
-    return (left.op === right.op || product(left) && product(right))
-      && left.args.length === right.args.length
-      && left.args.every((child, index) => sameExpression(child, right.args[index]));
+    return (
+      (left.op === right.op || (product(left) && product(right))) &&
+      left.args.length === right.args.length &&
+      left.args.every((child, index) => {
+        const counterpart = right.args[index];
+        return counterpart !== undefined && sameExpression(child, counterpart);
+      })
+    );
   }
-  return left.kind !== 'operation' && right.kind !== 'operation'
-    && left.kind === right.kind && left.value === right.value;
+  return (
+    left.kind !== 'operation' &&
+    right.kind !== 'operation' &&
+    left.kind === right.kind &&
+    left.value === right.value
+  );
 }
 
-export function operationChain(items: Expr[], token: string, allocate: () => string, finalId?: string): Expr {
-  if (!items.length) return rationalTree(one, allocate);
-  return items.slice(1).reduce((left, right, index) => {
+export function operationChain(
+  items: Expr[],
+  token: string,
+  allocate: () => string,
+  finalId?: string,
+): Expr {
+  const [first, ...rest] = items;
+  if (!first) return rationalTree(one, allocate);
+  return rest.reduce((left, right, index) => {
     const id = index === items.length - 2 && finalId ? finalId : allocate();
     return operation(id, token, left, right);
-  }, items[0]);
+  }, first);
 }

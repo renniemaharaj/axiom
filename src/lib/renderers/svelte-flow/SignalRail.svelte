@@ -3,27 +3,47 @@
   import { Handle, Position, useUpdateNodeInternals } from '@xyflow/svelte';
   import type { ConnectionState } from '../../workspace/signals';
 
-  let { id, side, ports }: {
+  const {
+    id,
+    side,
+    ports,
+  }: {
     id: string;
     side: 'left' | 'right';
-    ports: { handle: string; label?: string; detail: string; state: ConnectionState; connectable: boolean; occupied?: boolean }[];
+    ports: {
+      handle: string;
+      label?: string | undefined;
+      detail: string;
+      state: ConnectionState;
+      connectable: boolean;
+      occupied?: boolean;
+    }[];
   } = $props();
 
   let scroll = $state(0);
   let height = $state(0);
   const rowHeight = 21;
   const update = useUpdateNodeInternals();
-  const rows = $derived(ports.map((port, index) => {
-    const top = index * rowHeight;
-    return { port, top, center: top + rowHeight / 2 - scroll };
-  }));
-  const visible = $derived(rows.filter(row => row.center > -rowHeight && row.center < height + rowHeight));
-  const handles = $derived(rows.filter(row => row.port.occupied || row.port.state === 'available'
-    || row.center >= 5 && row.center <= height - 5));
-
+  const rows = $derived(
+    ports.map((port, index) => {
+      const top = index * rowHeight;
+      return { port, top, center: top + rowHeight / 2 - scroll };
+    }),
+  );
+  const visible = $derived(
+    rows.filter((row) => row.center > -rowHeight && row.center < height + rowHeight),
+  );
+  const handles = $derived(
+    rows.filter(
+      (row) =>
+        row.port.occupied ||
+        row.port.state === 'available' ||
+        (row.center >= 5 && row.center <= height - 5),
+    ),
+  );
 
   $effect(() => {
-    handles.map(row => row.port.handle).join('|');
+    handles.map((row) => row.port.handle).join('|');
     scroll;
     height;
     void tick().then(() => update(id));
@@ -31,9 +51,12 @@
 </script>
 
 <div class="signal-rail {side}">
-  <div class="signal-scroll nodrag nopan nowheel" bind:clientHeight={height}
-    onscroll={(event) => scroll = event.currentTarget.scrollTop}
-    aria-label={side === 'left' ? 'Incoming signal connectors' : 'Component output connectors'}>
+  <div
+    class="signal-scroll nodrag nopan nowheel"
+    bind:clientHeight={height}
+    onscroll={(event) => (scroll = event.currentTarget.scrollTop)}
+    aria-label={side === 'left' ? 'Incoming signal connectors' : 'Component output connectors'}
+  >
     <div class="signal-track" style:height={rows.length * rowHeight + 'px'}>
       {#each visible as { port, top } (port.handle)}
         <div class="signal-row" style:top={top + 'px'} title={port.detail}>{port.label ?? ''}</div>
