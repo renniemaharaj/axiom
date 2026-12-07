@@ -57,7 +57,7 @@
 }
 
 .timecode span {
-  color: var(--faint);
+  color: var(--muted);
   font-weight: var(--weight-normal);
 }
 

@@ -74,7 +74,7 @@ export class StudioEditing {
       y: item.position.y + 75,
       request: Date.now(),
     };
-    this.studio.layout.rightOpen = true;
+    this.studio.layout.revealInspector();
     await tick();
     this.sourceInput?.select();
     this.sourceInput?.focus();
@@ -267,9 +267,13 @@ export class StudioEditing {
 
     if (this.studio.selection.selection.length !== 1 || this.studio.selection.selection[0] !== id)
       this.studio.selection.setFocus([id]);
-    this.studio.layout.rightOpen = true;
+    this.studio.layout.revealInspector();
     await tick();
 
+    if (firstKey !== undefined) {
+      this.draft = firstKey;
+      this.dirty = true;
+    }
     if (!this.sourceInput) return;
     this.sourceInput.focus();
     if (firstKey === undefined) {
@@ -278,8 +282,6 @@ export class StudioEditing {
       return;
     }
 
-    this.draft = firstKey;
-    this.dirty = true;
     await tick();
     this.sourceInput?.setSelectionRange(firstKey.length, firstKey.length);
   };

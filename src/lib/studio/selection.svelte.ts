@@ -58,11 +58,20 @@ export class StudioSelection {
   );
 
   constructor(private readonly studio: Studio) {
-    const firstItem = this.studio.document.firstItem;
-    this.selection = $state<string[]>(firstItem ? [firstItem.id] : []);
-    this.views = $state.raw<Record<string, MathSelection>>(
-      this.studio.document.startup.project.views ?? {},
-    );
+    const playback = studio.embed?.settings.playback;
+    const focus = playback?.branch?.tile ?? playback?.focusedExpression ?? studio.document.firstItem?.id;
+    const views = { ...studio.document.startup.project.views };
+    const branch = playback?.branch;
+    if (branch) {
+      const item = studio.document.startup.project.items.find((item) => item.id === branch.tile);
+      if (item?.kind === 'expression' && item.derivation) {
+        const tip = solutionBranches(item.derivation).find((entry) => entry.id === branch.id)?.tip;
+        if (tip) views[item.id] = { tile: item.id, branch: branch.id, step: tip };
+      }
+    }
+
+    this.selection = $state<string[]>(focus ? [focus] : []);
+    this.views = $state.raw(views);
   }
 
   bringIntoView = (item: ExpressionItem): void => {

@@ -74,7 +74,7 @@ export class StudioFormulas {
 
     if (this.studio.selection.selection.length !== 1 || this.studio.selection.selection[0] !== id)
       this.studio.selection.setFocus([id]);
-    this.studio.layout.leftOpen = true;
+    this.studio.layout.revealFormula();
     this.studio.geometry.dimensionTarget = undefined;
     this.formulaTarget = { id, output, side, trigger };
     void tick().then(() => {
@@ -221,7 +221,7 @@ export class StudioFormulas {
       items: [...this.studio.document.project.items, item],
     });
     this.studio.selection.setFocus([item.id]);
-    this.studio.layout.rightOpen = true;
+    this.studio.layout.revealInspector();
     this.studio.layout.centerRequest = {
       x: item.position.x + 152,
       y: item.position.y + 75,

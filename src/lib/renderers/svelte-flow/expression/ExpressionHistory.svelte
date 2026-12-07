@@ -10,6 +10,9 @@
   } from '../../../workspace/derivations';
   import { getExpressionInteraction } from './expression-interaction.svelte';
 
+  import { useCanvasAccess } from '../canvas-access';
+
+  const access = useCanvasAccess();
   const interaction = getExpressionInteraction();
   const folded = $derived(interaction.history.folded);
   const derivation = $derived(interaction.history.derivation);
@@ -50,11 +53,13 @@
         aria-expanded={!folded[lane.id]}
         onclick={() => (folded[lane.id] = !folded[lane.id])}>{folded[lane.id] ? '▸' : '▾'}</button
       >
-      <input
-        aria-label={'Rename ' + lane.name}
-        value={lane.name}
-        onchange={(event) => session.rename(item.id, lane.id, event.currentTarget.value)}
-      />
+      {#if access.edit}
+        <input
+          aria-label={'Rename ' + lane.name}
+          value={lane.name}
+          onchange={(event) => session.rename(item.id, lane.id, event.currentTarget.value)}
+        />
+      {:else}<span>{lane.name}</span>{/if}
     </header>
     {#if !folded[lane.id]}
       {#each groupDerivationSteps(ownedSteps(derivation, lane), (entry) => entry.group) as group (group.id)}
@@ -84,8 +89,10 @@
 {#if step.conditions.some((line) => line.length)}<p>
     Conditions {step.conditions.flat().join(', ')}
   </p>{/if}
-<div class="panel-actions">
-  <button type="button" class="text-button" onclick={() => session.pin(item.id, branch.id, step.id)}
-    >Pin this state as an output</button
-  >
-</div>
+{#if access.edit}
+  <div class="panel-actions">
+    <button type="button" class="text-button" onclick={() => session.pin(item.id, branch.id, step.id)}
+      >Pin this state as an output</button
+    >
+  </div>
+{/if}

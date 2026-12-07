@@ -23,6 +23,8 @@
   import { referencesFor } from '../../workspace/references/registry';
   import { referenceInteraction, type ReferenceInteraction } from './references/interaction';
 
+  import { useCanvasAccess } from './canvas-access';
+  const access = useCanvasAccess();
   const { id, data }: { id: string; data: MathFlowNode['data'] } = $props();
   const interaction = getContext<MathInteraction>(mathInteraction);
   const references = getContext<ReferenceInteraction>(referenceInteraction);
@@ -48,7 +50,7 @@
     {#if data.geometry}<GeometryIcon shape={data.geometry.state.shape} size={19} />
     {:else}<Icon size={16} strokeWidth={1.8} />{/if}
   {/snippet}
-  {#if supported && references}
+  {#if supported && references && access.help && access.edit}
     <span class="nodrag nopan">
       <IconButton
         icon={BookOpen}
@@ -59,7 +61,7 @@
       />
     </span>
   {/if}
-  {#if data.item.kind === 'reference' && data.item.parentId && references}
+  {#if data.item.kind === 'reference' && data.item.parentId && references && access.edit}
     <span class="nodrag nopan">
       <IconButton
         icon={Unlink}
@@ -68,7 +70,7 @@
       />
     </span>
   {/if}
-  {#if expression && !data.geometry}
+  {#if expression && !data.geometry && access.edit}
     <button
       type="button"
       class="structure-toggle nodrag nopan"
@@ -90,14 +92,16 @@
         {triangleStatusLabels[status]}
       </span>
     {/if}
-    <button
-      type="button"
-      class="structure-toggle nodrag nopan"
-      aria-label="Geometry inspector"
-      title="Geometry inspector"
-      onclick={() => interaction.geometryInspect(id)}><Ellipsis size={17} /></button
-    >
-  {:else}
+    {#if access.edit}
+      <button
+        type="button"
+        class="structure-toggle nodrag nopan"
+        aria-label="Geometry inspector"
+        title="Geometry inspector"
+        onclick={() => interaction.geometryInspect(id)}><Ellipsis size={17} /></button
+      >
+    {/if}
+  {:else if access.move}
     <GripHorizontal class="node-grip" size={17} />
   {/if}
 </TileHeader>

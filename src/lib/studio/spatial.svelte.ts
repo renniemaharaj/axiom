@@ -59,7 +59,7 @@ export class StudioSpatial {
       request: Date.now(),
     };
     this.studio.layout.showShapes = false;
-    this.studio.layout.rightOpen = true;
+    this.studio.layout.revealInspector();
   };
 
   halveRectangle = (item: SpatialItem): void => {

@@ -1,12 +1,12 @@
 <script lang="ts">
   import { BookOpen, Maximize2, Minimize2, Pin, PinOff } from 'lucide-svelte';
   import { getContext } from 'svelte';
+  import type { ReferenceOptions } from '../../../workspace/references/model';
   import { cubicOut } from 'svelte/easing';
   import { MediaQuery } from 'svelte/reactivity';
   import { fade, fly } from 'svelte/transition';
   import IconButton from '../../../components/IconButton.svelte';
   import { motion } from '../../../components/ui/motion';
-  import type { ReferenceOptions } from '../../../workspace/references/model';
   import type { VisualItem } from '../../../workspace/project';
   import type { AssessedReference } from '../../../workspace/references/registry';
   import TileSurface from '../TileSurface.svelte';
@@ -30,13 +30,15 @@
     temporary: boolean;
     onMeasure: (width: number, height: number) => void;
   } = $props();
+  import { useCanvasAccess } from '../canvas-access';
+  const access = useCanvasAccess();
   const commands = getContext<ReferenceInteraction>(referenceInteraction);
   const id = $derived(parent.item.id);
   const help = $derived(parent.item.help);
   const definition = $derived(reference.definition);
   const expanded = $derived(help?.expanded?.includes(definition.id) ?? false);
   const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)');
-  const animate = $derived(help?.animate !== false && !reducedMotion.current);
+  const animate = $derived(help?.animate !== false && !reducedMotion.current && access.visible());
   const duration = $derived(animate ? motion.normal : 0);
   const bounds = $derived({ x: 0, y: 0, width: owner.width, height: owner.height });
   const from = $derived(attachment(bounds, center(box)));
@@ -45,10 +47,8 @@
   const travel = $derived(Math.max(1, Math.hypot(vector.x, vector.y) / 18));
   let element: HTMLDivElement;
   let previousContext: string | undefined;
-
   let width = $state(0);
   let height = $state(0);
-
   $effect(() => {
     if (width && height) onMeasure(width, height);
   });
@@ -69,12 +69,13 @@
     previousContext = context;
     if (!changed || !animate) return;
 
-    // Refresh the content in place so scroll, focus and proof controls survive.
     const animation = element
       .querySelector('.reference-content')
       ?.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: motion.fast, easing: 'ease-out' });
     return () => animation?.cancel();
   });
+
+  const setOptions = (patch: ReferenceOptions) => commands.setOptions(id, definition.id, patch);
 
   function pin(linked: boolean) {
     commands.pin(definition.id, id, linked, {
@@ -121,25 +122,27 @@
     <TileSurface id={`help-${id}-${definition.id}`} kind="help" selected={false} experimental={false}>
       <TileHeader title={definition.title}>
         {#snippet icon()}<BookOpen size={15} aria-hidden="true" />{/snippet}
-        <IconButton
-          icon={expanded ? Minimize2 : Maximize2}
-          label={expanded ? 'Collapse reference' : 'Expand reference'}
-          size={14}
-          pressed={expanded}
-          onclick={toggleExpanded}
-        />
-        <IconButton icon={Pin} label="Pin linked reference" size={14} onclick={() => pin(true)} />
-        <IconButton
-          icon={PinOff}
-          label="Pin independent reference"
-          size={14}
-          onclick={() => pin(false)}
-        />
+        {#if access.edit}
+          <IconButton
+            icon={expanded ? Minimize2 : Maximize2}
+            label={expanded ? 'Collapse reference' : 'Expand reference'}
+            size={14}
+            pressed={expanded}
+            onclick={toggleExpanded}
+          />
+          <IconButton icon={Pin} label="Pin linked reference" size={14} onclick={() => pin(true)} />
+          <IconButton
+            icon={PinOff}
+            label="Pin independent reference"
+            size={14}
+            onclick={() => pin(false)}
+          />
+        {/if}
       </TileHeader>
       <ReferenceContent
         {definition}
         context={{ parent, options: help?.options?.[definition.id] ?? {} }}
-        onOptions={(patch: ReferenceOptions) => commands.setOptions(id, definition.id, patch)}
+        onOptions={access.edit ? setOptions : undefined}
       />
     </TileSurface>
   </div>

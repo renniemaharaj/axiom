@@ -24,7 +24,7 @@
     targetQualities?: Record<string, 'high' | 'moderate' | 'low'>;
     activeTarget?: string | undefined;
     onSymbol?: ((id: string, event: MouseEvent | KeyboardEvent) => void) | undefined;
-    onNavigate?: (event: KeyboardEvent, id: string) => void;
+    onNavigate?: ((event: KeyboardEvent, id: string) => void) | undefined;
     featureKeys?: ReadonlyMap<string, readonly string[]> | undefined;
     activeFeatures?: readonly string[] | undefined;
     decorative?: boolean;

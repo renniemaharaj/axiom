@@ -40,20 +40,29 @@
   />
   <PanelHeading title="Inspector">
     {#snippet leading()}<Settings2 size={16} />{/snippet}
-    <IconButton
-      icon={PanelRightClose}
-      label="Collapse inspector"
-      onclick={() => (studio.layout.rightOpen = false)}
-    />
+    {#if studio.embed?.settings.interface.toolbar ?? true}
+      <IconButton
+        icon={PanelRightClose}
+        label="Collapse inspector"
+        onclick={() => (studio.layout.rightOpen = false)}
+      />
+    {/if}
   </PanelHeading>
   <ScrollArea class="inspector-body">
-    {#if selection.length > 1}
+    {#if selected && !studio.canEdit}
+      <div class="inspector-section">
+        <h3>{selected.name}</h3>
+        <p>Read-only workspace</p>
+      </div>
+    {:else if selection.length > 1}
       <div class="inspector-section">
         <p class="section-label">SELECTION</p>
         <p class="empty-copy">{selection.length} objects selected</p>
         <div class="selection-actions">
-          <Button tone="secondary" onclick={groupObjects}><Group size={15} /> Group</Button>
-          <Button tone="secondary" onclick={alignObjects}
+          <Button tone="secondary" onclick={groupObjects} disabled={!studio.canMove}
+            ><Group size={15} /> Group</Button
+          >
+          <Button tone="secondary" onclick={alignObjects} disabled={!studio.canMove}
             ><AlignStartVertical size={15} /> Align left</Button
           >
         </div>
@@ -87,7 +96,7 @@
           </div>
         </div>
       </div>
-      {#if selectedVisual && (referencesFor(selectedVisual).length || selected.help?.enabled)}
+      {#if (studio.embed?.settings.interface.help ?? true) && selectedVisual && (referencesFor(selectedVisual).length || selected.help?.enabled)}
         <HelpInspector parent={selectedVisual} />
       {/if}
       {#if selectedVisual?.geometry && selected.kind === 'expression'}

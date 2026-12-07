@@ -1,35 +1,68 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { getStudio } from './studio.svelte';
-  import StudioHeader from './StudioHeader.svelte';
-  import WorkspacePane from './WorkspacePane.svelte';
   import CanvasPane from './CanvasPane.svelte';
-  import InspectorPane from './InspectorPane.svelte';
-  import TimelinePane from './TimelinePane.svelte';
+
+  const {
+    header,
+    footer,
+    workspace,
+    inspector,
+    timeline,
+  }: {
+    header?: Snippet;
+    footer?: Snippet;
+    workspace?: Snippet;
+    inspector?: Snippet;
+    timeline?: Snippet;
+  } = $props();
   const studio = getStudio();
-  const dark = $derived(studio.layout.dark);
-  const leftOpen = $derived(studio.layout.leftOpen);
-  const rightOpen = $derived(studio.layout.rightOpen);
-  const paneSize = studio.layout.paneSize;
+  const settings = studio.embed?.settings;
+  const { layout } = studio;
+  const transparent = settings?.presentation.background === 'transparent';
 </script>
 
-<div class="studio" class:dark>
-  <StudioHeader />
+<div class="studio" class:dark={layout.dark} class:embedded={!!settings} class:transparent>
+  {@render header?.()}
   <div
     class="studio-main"
-    class:sidebar-hidden={!leftOpen}
-    style:--workspace-size={paneSize('workspace')}
-    style:--inspector-size={paneSize('inspector')}
-    style:--timeline-size={paneSize('timeline')}
-    style:--timeline-limit={paneSize('timeline') ? 'none' : undefined}
+    class:sidebar-hidden={!layout.leftOpen}
+    style:--workspace-size={layout.paneSize('workspace')}
+    style:--inspector-size={layout.paneSize('inspector')}
+    style:--timeline-size={layout.paneSize('timeline')}
+    style:--timeline-limit={layout.paneSize('timeline') ? 'none' : undefined}
   >
-    {#if leftOpen}
-      <WorkspacePane />
+    {#if layout.leftOpen}
+      {#if workspace}
+        {@render workspace()}
+      {:else}
+        {#await import('./WorkspacePane.svelte') then { default: WorkspacePane }}
+          <WorkspacePane />
+        {/await}
+      {/if}
     {/if}
 
-    <div class="work-area" class:inspector-hidden={!rightOpen}>
+    <div class="work-area" class:inspector-hidden={!layout.rightOpen}>
       <CanvasPane />
-      {#if rightOpen}<InspectorPane />{/if}
-      <TimelinePane />
+      {#if layout.rightOpen}
+        {#if inspector}
+          {@render inspector()}
+        {:else}
+          {#await import('./InspectorPane.svelte') then { default: InspectorPane }}
+            <InspectorPane />
+          {/await}
+        {/if}
+      {/if}
+      {#if !settings || settings.interface.timeline}
+        {#if timeline}
+          {@render timeline()}
+        {:else}
+          {#await import('./TimelinePane.svelte') then { default: TimelinePane }}
+            <TimelinePane />
+          {/await}
+        {/if}
+      {/if}
     </div>
   </div>
+  {@render footer?.()}
 </div>

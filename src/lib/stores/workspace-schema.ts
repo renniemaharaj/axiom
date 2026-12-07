@@ -335,6 +335,9 @@ const workspace = z.object({
       change: transformation,
     }),
   ),
+  viewport: z.optional(
+    z.object({ ...point.shape, zoom: z.number().check(z.minimum(0.035), z.maximum(2.5)) }),
+  ),
   previewTime: z.optional(z.number().check(z.minimum(0))),
   views: z.optional(z.record(text, z.object({ tile: text, branch: text, step: text }))),
   transitions: z.optional(
@@ -351,7 +354,7 @@ const workspace = z.object({
   ),
 });
 
-function checkDepth(source: string): void {
+export function checkDepth(source: string): void {
   const maximumDepth = 180;
   let depth = 0;
   let inString = false;

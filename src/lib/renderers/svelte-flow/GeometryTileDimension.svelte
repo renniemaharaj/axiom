@@ -2,6 +2,7 @@
   import { getContext } from 'svelte';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
   import { geometryVisible, type GeometryPresentation } from '../../engine/geometry/presentation';
+  import GeometrySurveyFeature from './GeometrySurveyFeature.svelte';
   import GeometryDimension from './GeometryDimension.svelte';
   import { mathInteraction, type MathInteraction } from './mathInteraction';
 
@@ -24,6 +25,7 @@
   } = $props();
 
   const interaction = getContext<MathInteraction>(mathInteraction);
+  const survey = $derived(geometry.triangle?.surveyMeasurements.find((reading) => reading.key === key));
   const field = $derived(geometry.definition.fields.find((field) => field.key === key));
   const showValue = $derived(
     (geometry.triangle
@@ -35,7 +37,9 @@
   );
 </script>
 
-{#if field}
+{#if survey}
+  <GeometrySurveyFeature reading={survey} {presentation} lengthUnit={geometry.measurementBase} />
+{:else if field}
   <GeometryDimension
     {field}
     {geometry}

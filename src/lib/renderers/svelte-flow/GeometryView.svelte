@@ -9,7 +9,6 @@
   import type { InputPort } from '../../workspace/signals';
   import GeometryDrawing from './GeometryDrawing.svelte';
   import GeometryOutputRows from './GeometryOutputRows.svelte';
-  import GeometrySurveyFeature from './GeometrySurveyFeature.svelte';
   import GeometryTileDimension from './GeometryTileDimension.svelte';
   import { observeGeometryHandles, visibleGeometryPorts } from './geometry-handles.svelte';
   import GeometryDetails from './GeometryDetails.svelte';
@@ -40,6 +39,9 @@
     visualScale?: number | undefined;
   } = $props();
 
+  import { useCanvasAccess } from './canvas-access';
+  const access = useCanvasAccess();
+  const editingDisabled = $derived(playing || !access.edit);
   const interaction = getContext<MathInteraction>(mathInteraction);
   let body = $state<HTMLDivElement>();
   let tileWidth = $state(320);
@@ -90,20 +92,15 @@
 </script>
 
 {#snippet dimensionLabel(key: string, aliases: string[] = [])}
-  {@const survey = geometry.triangle?.surveyMeasurements.find((reading) => reading.key === key)}
-  {#if survey}
-    <GeometrySurveyFeature reading={survey} {presentation} lengthUnit={geometry.measurementBase} />
-  {:else}
-    <GeometryTileDimension
-      {id}
-      {key}
-      {aliases}
-      {geometry}
-      {presentation}
-      active={dimensionKey === key}
-      disabled={playing}
-    />
-  {/if}
+  <GeometryTileDimension
+    {id}
+    {key}
+    {aliases}
+    {geometry}
+    {presentation}
+    active={dimensionKey === key}
+    disabled={editingDisabled}
+  />
 {/snippet}
 
 <div
@@ -134,8 +131,20 @@
     onPreview={(value: number) => (scalePreview = value)}
     onFinish={finishResize}
   />
-  {#if geometry.triangle}<TriangleTileDetails {id} {geometry} {presentation} {playing} />{/if}
+  {#if geometry.triangle}<TriangleTileDetails
+      {id}
+      {geometry}
+      {presentation}
+      playing={editingDisabled}
+    />{/if}
   <GeometryDetails {geometry} {mode} {diagram} {presentation} {dimensionLabel} bind:section />
 
-  <GeometryOutputRows {geometry} {presentation} {outputs} {playing} width={tileWidth} {openFormula} />
+  <GeometryOutputRows
+    {geometry}
+    {presentation}
+    {outputs}
+    playing={editingDisabled}
+    width={tileWidth}
+    {openFormula}
+  />
 </div>

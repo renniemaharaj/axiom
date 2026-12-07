@@ -1,3 +1,4 @@
+import type { EmbedDefinition } from '../embed/definition';
 import { getContext, setContext } from 'svelte';
 import { StudioFormulas } from './formulas.svelte';
 import { StudioSpatial } from './spatial.svelte';
@@ -16,20 +17,39 @@ import { StudioReferences } from './references.svelte';
 const studioContext = Symbol('Studio');
 
 export class Studio {
-  readonly document = new StudioDocument(this);
-  readonly selection = new StudioSelection(this);
-  readonly playback = new StudioPlayback(this);
-  readonly presentation = new StudioPresentation(this);
-  readonly layout = new StudioLayout(this);
-  readonly geometry = new StudioGeometry(this);
-  readonly editing = new StudioEditing(this);
-  readonly derivations = new StudioDerivations(this);
-  readonly references = new StudioReferences(this);
-  readonly objects = new StudioObjects(this);
+  readonly document: StudioDocument;
+  readonly selection: StudioSelection;
+  readonly playback: StudioPlayback;
+  readonly presentation: StudioPresentation;
+  readonly layout: StudioLayout;
+  readonly geometry: StudioGeometry;
+  readonly editing: StudioEditing;
+  readonly derivations: StudioDerivations;
+  readonly references: StudioReferences;
+  readonly objects: StudioObjects;
+  readonly spatial: StudioSpatial;
+  readonly formulas: StudioFormulas;
 
-  readonly spatial = new StudioSpatial(this);
+  readonly canEdit: boolean;
+  readonly canMove: boolean;
 
-  readonly formulas = new StudioFormulas(this);
+  constructor(readonly embed?: EmbedDefinition) {
+    const interaction = embed?.settings.interaction;
+    this.canEdit = !interaction || (interaction.mode === 'interactive' && interaction.edit);
+    this.canMove = !interaction || (interaction.mode === 'interactive' && interaction.move);
+    this.document = new StudioDocument(this);
+    this.selection = new StudioSelection(this);
+    this.playback = new StudioPlayback(this);
+    this.presentation = new StudioPresentation(this);
+    this.layout = new StudioLayout(this);
+    this.geometry = new StudioGeometry(this);
+    this.editing = new StudioEditing(this);
+    this.derivations = new StudioDerivations(this);
+    this.references = new StudioReferences(this);
+    this.objects = new StudioObjects(this);
+    this.spatial = new StudioSpatial(this);
+    this.formulas = new StudioFormulas(this);
+  }
 
   connect(): void {
     this.playback.connect();
@@ -39,8 +59,8 @@ export class Studio {
   }
 }
 
-export function provideStudio(): Studio {
-  const model = new Studio();
+export function provideStudio(embed?: EmbedDefinition): Studio {
+  const model = new Studio(embed);
   setContext(studioContext, model);
   model.connect();
   return model;

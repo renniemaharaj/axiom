@@ -56,6 +56,10 @@ export class Rational {
       throw new RangeError('Unsupported exponent');
     }
 
+    const power = Number(exponent < 0n ? -exponent : exponent);
+    const baseBits = Math.max(this.n.toString(2).length, this.d.toString(2).length);
+    if (baseBits * power > 262_144) throw new RangeError('Exact power exceeds the studio limit.');
+
     if (exponent < 0n) {
       return new Rational(this.d ** -exponent, this.n ** -exponent);
     }

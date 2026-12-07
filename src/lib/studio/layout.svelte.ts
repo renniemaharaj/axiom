@@ -1,27 +1,52 @@
 import { loadPaneSizes, savePaneSizes, type Pane, type PaneSizes } from '../resize/panes';
 import { expressionCharacter } from '../workspace/keyboard';
+import type { WorkspaceViewport } from '../workspace/project';
 import type { Studio } from './studio.svelte';
 
 export class StudioLayout {
-  dark = $state(localStorage.getItem('axiom.theme') === 'dark');
+  dark: boolean;
   compact = window.matchMedia('(max-width: 590px)').matches;
   leftOpen: boolean;
   rightOpen: boolean;
   timelineClosed = $state(false);
-  paneSizes = $state(loadPaneSizes());
+  paneSizes: PaneSizes;
+  viewport: WorkspaceViewport | undefined;
+  viewportTarget: WorkspaceViewport | undefined;
   panePreview = $state<PaneSizes>({});
   workspacePane = $state<HTMLElement>();
   inspectorPane = $state<HTMLElement>();
   timelinePane = $state<HTMLDivElement>();
   showShapes = $state(false);
   showGeometry = $state(false);
+  editPanel = $state<'inspector' | 'formula'>();
   fitRequest = $state(0);
   centerRequest = $state<{ x: number; y: number; request: number; preserveZoom?: boolean }>();
 
   constructor(private readonly studio: Studio) {
-    this.leftOpen = $state(!this.compact);
-    this.rightOpen = $state(!this.compact);
+    const settings = studio.embed?.settings;
+    const theme = settings?.presentation.theme;
+    this.dark = $state(
+      settings
+        ? theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        : localStorage.getItem('axiom.theme') === 'dark',
+    );
+    this.paneSizes = $state(settings ? {} : loadPaneSizes());
+    this.leftOpen = $state(settings ? settings.interface.left : !this.compact);
+    this.rightOpen = $state(settings ? settings.interface.right : !this.compact);
+    this.viewportTarget = $state(
+      settings?.presentation.viewport === 'fit' ? undefined : studio.document.project.viewport,
+    );
   }
+
+  revealInspector = (): void => {
+    if (this.studio.embed && !this.studio.embed.settings.interface.right) this.editPanel = 'inspector';
+    else this.rightOpen = true;
+  };
+
+  revealFormula = (): void => {
+    if (this.studio.embed && !this.studio.embed.settings.interface.left) this.editPanel = 'formula';
+    else this.leftOpen = true;
+  };
 
   paneSize = (pane: Pane): string | undefined => {
     const size = this.panePreview[pane] ?? this.paneSizes[pane];
@@ -32,12 +57,12 @@ export class StudioLayout {
     delete this.panePreview[pane];
     if (size === undefined) return;
     this.paneSizes[pane] = size;
-    savePaneSizes(this.paneSizes);
+    if (!this.studio.embed) savePaneSizes(this.paneSizes);
   };
 
   toggleTheme = (): void => {
     this.dark = !this.dark;
-    localStorage.setItem('axiom.theme', this.dark ? 'dark' : 'light');
+    if (!this.studio.embed) localStorage.setItem('axiom.theme', this.dark ? 'dark' : 'light');
   };
 
   shortcut = (event: KeyboardEvent): void => {
@@ -54,7 +79,7 @@ export class StudioLayout {
     const modified = event.metaKey || event.ctrlKey;
     if (modified && event.key.toLowerCase() === 's') {
       event.preventDefault();
-      this.studio.document.persist();
+      if (!this.studio.embed) this.studio.document.saveWorkspace();
       return;
     }
 
@@ -73,6 +98,7 @@ export class StudioLayout {
     }
 
     if (
+      this.studio.canEdit &&
       !modified &&
       !event.altKey &&
       this.studio.selection.selection.length === 1 &&
@@ -98,7 +124,12 @@ export class StudioLayout {
       }
     }
 
-    if (event.code === 'Space' && !modified && !target?.closest('button, [role="button"]')) {
+    if (
+      event.code === 'Space' &&
+      (!this.studio.embed || this.studio.embed.settings.interface.transport) &&
+      !modified &&
+      !target?.closest('button, [role="button"]')
+    ) {
       event.preventDefault();
       this.studio.playback.play(1);
     }

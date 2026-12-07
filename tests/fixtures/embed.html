@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Axiom embed integration</title>
+  <main style="max-width:800px;margin:1rem auto">
+    <h1>Axiom embed integration</h1>
+    <!-- embed:start -->
+<iframe title="Axiom workspace" loading="lazy"
+  width="800" height="480" style="border:0;width:100%;height:auto;aspect-ratio:800/480;min-height:120px;"
+  sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe>
+<script>
+  (function attachEmbed(frame, runtime, instructions, channel, version2) {
+  const url = new URL(runtime);
+  if (location.origin === "null") {
+    frame.title = "Axiom embeds require an HTTP or HTTPS page";
+    return () => {
+    };
+  }
+  const controller = new AbortController();
+  let requestId;
+  window.addEventListener(
+    "message",
+    (event) => {
+      if (event.source !== frame.contentWindow || event.origin !== url.origin) return;
+      const message = event.data;
+      if (typeof message !== "object" || message === null || message.channel !== channel || message.version !== version2)
+        return;
+      if (message.type === "ready" && typeof message.requestId === "string") {
+        requestId = message.requestId;
+        frame.dataset.axiomStatus = "initializing";
+        frame.contentWindow?.postMessage(
+          { channel, version: version2, type: "initialize", requestId, instructions },
+          url.origin
+        );
+      } else if (requestId && message.requestId === requestId) {
+        if (message.type === "initialized") frame.dataset.axiomStatus = "ready";
+        if (message.type === "error") frame.dataset.axiomStatus = "error";
+      }
+    },
+    { signal: controller.signal }
+  );
+  const observer = new MutationObserver(() => {
+    if (!frame.isConnected) dispose();
+  });
+  function dispose() {
+    controller.abort();
+    observer.disconnect();
+  }
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  url.searchParams.set("parent", location.origin);
+  frame.src = url.href;
+  return dispose;
+})(document.currentScript.previousElementSibling, "https://axiom.thewriterco.com/embed", "{\"version\":1,\"settings\":{\"interaction\":{\"mode\":\"read-only\",\"edit\":true,\"move\":true,\"navigate\":false},\"interface\":{\"toolbar\":false,\"left\":false,\"right\":false,\"timeline\":false,\"transport\":true,\"help\":true,\"open\":false},\"presentation\":{\"theme\":\"system\",\"background\":\"standard\",\"viewport\":\"fit\",\"padding\":0.14,\"responsive\":true,\"width\":800,\"height\":480},\"playback\":{\"autoplay\":\"off\",\"loop\":false,\"speed\":1,\"mode\":\"active\",\"scope\":\"workspace\",\"participants\":{},\"easing\":\"ease-in-out\",\"stepDuration\":1.25,\"explanations\":true}},\"workspace\":{\"version\":1,\"name\":\"Axiom parabola\",\"items\":[{\"id\":\"quadratic\",\"name\":\"Quadratic expression\",\"kind\":\"expression\",\"expressions\":[{\"kind\":\"operation\",\"id\":\"polynomial:11\",\"op\":\"=\",\"args\":[{\"id\":\"polynomial:1\",\"kind\":\"symbol\",\"value\":\"y\"},{\"kind\":\"operation\",\"id\":\"polynomial:10\",\"op\":\"+\",\"args\":[{\"kind\":\"operation\",\"id\":\"polynomial:8\",\"op\":\"-\",\"args\":[{\"kind\":\"operation\",\"id\":\"polynomial:4\",\"op\":\"^\",\"args\":[{\"id\":\"polynomial:2\",\"kind\":\"symbol\",\"value\":\"x\"},{\"id\":\"polynomial:3\",\"kind\":\"number\",\"value\":\"2\"}]},{\"kind\":\"operation\",\"id\":\"polynomial:7\",\"op\":\"·\",\"args\":[{\"id\":\"polynomial:5\",\"kind\":\"number\",\"value\":\"4\"},{\"id\":\"polynomial:6\",\"kind\":\"symbol\",\"value\":\"x\"}]}]},{\"id\":\"polynomial:9\",\"kind\":\"number\",\"value\":\"3\"}]}]}],\"position\":{\"x\":0,\"y\":65}},{\"id\":\"plane\",\"name\":\"Coordinate plane\",\"kind\":\"spatial\",\"position\":{\"x\":390,\"y\":0},\"spec\":{\"kind\":\"plane\",\"expressionId\":\"quadratic\",\"parameters\":{\"marker\":2}}}],\"links\":[{\"id\":\"parabola-binding\",\"source\":\"quadratic\",\"target\":\"plane\",\"binding\":true}],\"clips\":[{\"id\":\"expand\",\"objectId\":\"quadratic\",\"line\":0,\"start\":0,\"duration\":3,\"easing\":\"ease-in-out\",\"change\":{\"label\":\"Expand the quadratic\",\"before\":{\"kind\":\"operation\",\"id\":\"factored:11\",\"op\":\"=\",\"args\":[{\"id\":\"factored:1\",\"kind\":\"symbol\",\"value\":\"y\"},{\"kind\":\"operation\",\"id\":\"factored:10\",\"op\":\"·\",\"args\":[{\"kind\":\"operation\",\"id\":\"factored:5\",\"op\":\"group\",\"args\":[{\"kind\":\"operation\",\"id\":\"factored:4\",\"op\":\"-\",\"args\":[{\"id\":\"factored:2\",\"kind\":\"symbol\",\"value\":\"x\"},{\"id\":\"factored:3\",\"kind\":\"number\",\"value\":\"1\"}]}]},{\"kind\":\"operation\",\"id\":\"factored:9\",\"op\":\"group\",\"args\":[{\"kind\":\"operation\",\"id\":\"factored:8\",\"op\":\"-\",\"args\":[{\"id\":\"factored:6\",\"kind\":\"symbol\",\"value\":\"x\"},{\"id\":\"factored:7\",\"kind\":\"number\",\"value\":\"3\"}]}]}]}]},\"after\":{\"kind\":\"operation\",\"id\":\"factored:11\",\"op\":\"=\",\"args\":[{\"id\":\"factored:1\",\"kind\":\"symbol\",\"value\":\"y\"},{\"kind\":\"operation\",\"id\":\"polynomial:10\",\"op\":\"+\",\"args\":[{\"kind\":\"operation\",\"id\":\"factored:4\",\"op\":\"-\",\"args\":[{\"kind\":\"operation\",\"id\":\"polynomial:4\",\"op\":\"^\",\"args\":[{\"id\":\"factored:2\",\"kind\":\"symbol\",\"value\":\"x\"},{\"id\":\"polynomial:3\",\"kind\":\"number\",\"value\":\"2\"}]},{\"kind\":\"operation\",\"id\":\"factored:10\",\"op\":\"·\",\"args\":[{\"id\":\"polynomial:5\",\"kind\":\"number\",\"value\":\"4\"},{\"id\":\"factored:6\",\"kind\":\"symbol\",\"value\":\"x\"}]}]},{\"id\":\"factored:7\",\"kind\":\"number\",\"value\":\"3\"}]}]},\"verdict\":{\"status\":\"valid\",\"reason\":\"Verified by exact symbolic arithmetic.\"},\"provenance\":[{\"from\":\"factored:11\",\"to\":\"factored:11\"},{\"from\":\"factored:1\",\"to\":\"factored:1\"},{\"from\":\"factored:4\",\"to\":\"factored:4\"},{\"from\":\"factored:2\",\"to\":\"factored:2\"},{\"from\":\"factored:10\",\"to\":\"factored:10\"},{\"from\":\"factored:6\",\"to\":\"factored:6\"},{\"from\":\"factored:7\",\"to\":\"factored:7\"}]}}]}}", "axiom.embed", 1);
+</script>
+    <!-- embed:end -->
+  </main>
+</html>

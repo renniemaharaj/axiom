@@ -1,12 +1,23 @@
 import type { Connection } from '@xyflow/svelte';
 import type { Point } from '../../engine/scene/model';
 import type { PlaybackFocus } from '../../workspace/timeline';
-import type { Link, VisualItem } from '../../workspace/project';
+import type { Link, VisualItem, WorkspaceViewport } from '../../workspace/project';
 import type { MathInteraction } from './mathInteraction';
 
 import type { ReferenceInteraction } from './references/interaction';
 
 export interface CanvasProps {
+  edit?: boolean;
+  movable?: boolean;
+  navigate?: boolean;
+  showTools?: boolean;
+  showHelp?: boolean;
+  transparent?: boolean;
+  responsiveFit?: boolean;
+  padding?: number | undefined;
+  authoredViewport?: WorkspaceViewport | undefined;
+  onViewport?: (viewport: WorkspaceViewport) => void;
+  visible?: () => boolean;
   references: ReferenceInteraction;
   visuals: VisualItem[];
   links: Link[];

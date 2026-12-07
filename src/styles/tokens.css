@@ -59,11 +59,11 @@
   --layer-controls: 2;
   --layer-indicator: 3;
   --layer-connector: 4;
-  --layer-header: 5;
   --layer-canvas-tools: 6;
   --layer-mobile-workspace: 7;
   --layer-mobile-inspector: 8;
   --layer-dropdown: 10;
+  --layer-header: 11;
   --layer-popover: 30;
   --layer-drag: 45;
 

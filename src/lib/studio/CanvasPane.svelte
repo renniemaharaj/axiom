@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { WorkspaceViewport } from '../workspace/project';
   import Button from '../components/ui/Button.svelte';
   import EmptyState from '../components/ui/EmptyState.svelte';
   import { Layers3, PanelLeftOpen, PanelRightOpen, Plus, Sigma } from 'lucide-svelte';
@@ -7,6 +8,7 @@
   import { getStudio } from './studio.svelte';
 
   const studio = getStudio();
+  const settings = studio.embed?.settings;
   const project = $derived(studio.document.project);
   const selection = $derived(studio.selection.selection);
   const symbol = $derived(studio.selection.symbol);
@@ -45,32 +47,46 @@
 </script>
 
 <div class="canvas-column">
-  <div class="canvas-heading">
-    {#if !leftOpen}
-      <IconButton
-        icon={PanelLeftOpen}
-        label="Expand workspace panel"
-        onclick={() => (studio.layout.leftOpen = true)}
-      />
-    {/if}
-    <Layers3 size={16} strokeWidth={1.75} />
-    <span>Canvas</span>
-    <span class="canvas-count"
-      >{project.items.length} {project.items.length === 1 ? 'object' : 'objects'}</span
-    >
-    {#if !rightOpen}
-      <div class="expand-inspector">
+  {#if !settings || settings.interface.toolbar}
+    <div class="canvas-heading">
+      {#if !leftOpen && (!settings || settings.interface.left)}
         <IconButton
-          icon={PanelRightOpen}
-          label="Expand inspector"
-          onclick={() => (studio.layout.rightOpen = true)}
+          icon={PanelLeftOpen}
+          label="Expand workspace panel"
+          onclick={() => (studio.layout.leftOpen = true)}
         />
-      </div>
-    {/if}
-  </div>
+      {/if}
+      <Layers3 size={16} strokeWidth={1.75} />
+      <span>Canvas</span>
+      <span class="canvas-count"
+        >{project.items.length} {project.items.length === 1 ? 'object' : 'objects'}</span
+      >
+      {#if !rightOpen && (!settings || settings.interface.right)}
+        <div class="expand-inspector">
+          <IconButton
+            icon={PanelRightOpen}
+            label="Expand inspector"
+            onclick={() => (studio.layout.rightOpen = true)}
+          />
+        </div>
+      {/if}
+    </div>
+  {/if}
   <div class="canvas" aria-label="Mathematical workspace">
     <WorkspaceCanvas
       {visuals}
+      edit={studio.canEdit}
+      movable={studio.canMove}
+      navigate={settings?.interaction.navigate ?? true}
+      showTools={settings?.interface.toolbar ?? true}
+      showHelp={settings?.interface.help ?? true}
+      transparent={settings?.presentation.background === 'transparent'}
+      responsiveFit={settings?.presentation.viewport === 'fit' ||
+        (!!settings && !studio.layout.viewportTarget)}
+      authoredViewport={studio.layout.viewportTarget}
+      padding={settings?.presentation.padding}
+      onViewport={(viewport: WorkspaceViewport) => (studio.layout.viewport = viewport)}
+      visible={() => studio.playback.visible}
       references={studio.references}
       links={project.links}
       focused={selection}
@@ -107,7 +123,9 @@
     {#if !project.items.length}
       <EmptyState message="Your canvas is empty">
         {#snippet icon()}<Sigma size={29} />{/snippet}
-        <Button tone="primary" onclick={addExpression}><Plus size={15} /> Add expression</Button>
+        {#if studio.canEdit}<Button tone="primary" onclick={addExpression}
+            ><Plus size={15} /> Add expression</Button
+          >{/if}
       </EmptyState>
     {/if}
   </div>

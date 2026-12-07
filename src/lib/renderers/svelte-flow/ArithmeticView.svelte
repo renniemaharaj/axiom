@@ -10,6 +10,8 @@
   import type { Scene } from '../../engine/scene/model';
   import SvgScene from './SvgScene.svelte';
 
+  import { useCanvasAccess } from './canvas-access';
+  const access = useCanvasAccess();
   const { frame }: { frame: ArithmeticFrame } = $props();
   let width = $state(0);
   let height = $state(0);
@@ -26,6 +28,11 @@
 
   $effect(() => {
     const next = layout;
+    if (!access.visible()) {
+      cancelAnimationFrame(animation);
+      rendered = next;
+      return;
+    }
     const playback = frame.playback;
     if (next === previous && playback === previousPlayback) return;
 

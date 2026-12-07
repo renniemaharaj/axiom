@@ -4,8 +4,9 @@
   let {
     open = $bindable(false),
     title,
+    class: className,
     children,
-  }: { open?: boolean; title: string; children: Snippet<[() => void]> } = $props();
+  }: { open?: boolean; title: string; class?: string; children: Snippet<[() => void]> } = $props();
   const titleId = $props.id();
   let dialog = $state<HTMLDialogElement>();
 
@@ -21,7 +22,7 @@
 </script>
 
 <dialog
-  class="ui-dialog"
+  class={['ui-dialog', className]}
   bind:this={dialog}
   aria-labelledby={titleId}
   onclose={() => {

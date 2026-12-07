@@ -1,7 +1,6 @@
 <script lang="ts">
   import PanelHeading from '../components/ui/PanelHeading.svelte';
-  import GeometryFormula from '../renderers/svelte-flow/GeometryFormula.svelte';
-  import { type GeometryFormulaAction } from '../workspace/geometry-formula';
+  import GeometryFormulaPanel from './GeometryFormulaPanel.svelte';
   import { PanelLeftClose } from 'lucide-svelte';
   import PaneResizer from '../components/PaneResizer.svelte';
   import IconButton from '../components/IconButton.svelte';
@@ -13,37 +12,21 @@
   const workspacePane = $derived(studio.layout.workspacePane);
   const finishPaneResize = studio.layout.finishPaneResize;
   const formulaPanel = $derived(studio.formulas.formulaPanel);
-  const closeGeometryFormula = studio.formulas.closeGeometryFormula;
-  const applyGeometryFormula = studio.formulas.applyGeometryFormula;
-  const openGeometryCalculation = studio.formulas.openGeometryCalculation;
 </script>
 
 <aside class="library" aria-label="Workspace objects and tools" bind:this={studio.layout.workspacePane}>
   <PanelHeading title="Workspace">
-    <IconButton
-      icon={PanelLeftClose}
-      label="Collapse workspace panel"
-      onclick={() => (studio.layout.leftOpen = false)}
-    />
+    {#if studio.embed?.settings.interface.toolbar ?? true}
+      <IconButton
+        icon={PanelLeftClose}
+        label="Collapse workspace panel"
+        onclick={() => (studio.layout.leftOpen = false)}
+      />
+    {/if}
   </PanelHeading>
   {#if formulaPanel}
-    {@const panel = formulaPanel}
-    {@const { id, output: key, side } = panel.target}
-    {@const unit = panel.output.measurement?.unit}
-    <div class="library-section library-formula" bind:this={studio.formulas.formulaSidebar}>
-      {#key id + ':' + key + ':' + side}
-        <GeometryFormula
-          geometry={panel.geometry}
-          output={panel.output}
-          {side}
-          onAction={(action: GeometryFormulaAction) => applyGeometryFormula(id, key, side, action)}
-          onCalculation={(text?: string) =>
-            openGeometryCalculation(id, key, text !== undefined && unit ? { text, unit } : undefined)}
-          onClose={closeGeometryFormula}
-        />
-      {/key}
-    </div>
-  {:else}
+    <GeometryFormulaPanel />
+  {:else if studio.canEdit}
     <CreationTools />
   {/if}
   <WorkspaceObjects />

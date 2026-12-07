@@ -7,6 +7,8 @@
   import ReferenceContent from './ReferenceContent.svelte';
   import { referenceInteraction, type ReferenceInteraction } from './interaction';
 
+  import { useCanvasAccess } from '../canvas-access';
+  const access = useCanvasAccess();
   const { item }: { item: ReferenceItem } = $props();
   const commands = getContext<ReferenceInteraction>(referenceInteraction);
   const definition = $derived(referenceById(item.reference));
@@ -17,7 +19,9 @@
   <ReferenceContent
     {definition}
     context={{ parent, options: item.options ?? {} }}
-    onOptions={(patch: ReferenceOptions) => commands?.setOptions(item.id, item.reference, patch)}
+    onOptions={access.edit
+      ? (patch: ReferenceOptions) => commands?.setOptions(item.id, item.reference, patch)
+      : undefined}
   />
 {:else}
   <StatusMessage message="This reference is unavailable in this version of Axiom." />

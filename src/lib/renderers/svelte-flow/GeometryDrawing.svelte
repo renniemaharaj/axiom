@@ -18,6 +18,8 @@
   import GeometryNotation from './GeometryNotation.svelte';
   import SvgScene from './SvgScene.svelte';
 
+  import { useCanvasAccess } from './canvas-access';
+  const access = useCanvasAccess();
   let {
     diagramWidth = $bindable(),
     diagramHeight = $bindable(),
@@ -69,7 +71,7 @@
   data-schematic={diagram.schematic}
 >
   <SvgScene scene={diagram.scene} activeFeatures={highlight?.active} decorative />
-  {#if !playing && diagram.outline}
+  {#if access.move && !playing && diagram.outline}
     <GeometryOutline {diagram} {onPreview} {onFinish} />
   {/if}
   {#if primary && primaryFormula && diagram.formulaAnchor && geometryVisible(presentation, 'overlay')}
@@ -80,7 +82,7 @@
       style:left={(diagram.formulaAnchor.x / diagram.scene.width) * 100 + '%'}
       style:top={(diagram.formulaAnchor.y / diagram.scene.height) * 100 + '%'}
       aria-label={'Formula overlay for ' + primary.definition.label}
-      disabled={playing}
+      disabled={playing || !access.edit}
       onclick={(event) => openFormula(primary.definition.key, 'formula', event.currentTarget)}
     >
       <GeometryNotation expression={formulaEquation(primary, primaryFormula)} role="display" fit />
@@ -89,7 +91,13 @@
   {#if geometry.triangle}
     <GeometryFeatureLabels {diagram} {dimensionLabel} bind:overflow />
   {:else}
-    <GeometryLegacyLabels {diagram} {geometry} {playing} {dimensionLabel} {openFormula} />
+    <GeometryLegacyLabels
+      {diagram}
+      {geometry}
+      playing={playing || !access.edit}
+      {dimensionLabel}
+      {openFormula}
+    />
   {/if}
   <GeometryInputPorts {geometry} {connected} {presentation} />
   {#if diagram.schematic}<span class="schematic">Schematic</span>{/if}

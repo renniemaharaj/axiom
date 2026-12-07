@@ -87,6 +87,14 @@
   background: var(--status-saved);
 }
 
+.save-failed {
+  color: var(--danger);
+}
+
+.save-failed .status-dot {
+  background: currentColor;
+}
+
 .header-actions {
   justify-content: flex-end;
   gap: var(--space-5);

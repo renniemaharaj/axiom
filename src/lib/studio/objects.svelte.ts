@@ -31,7 +31,7 @@ export class StudioObjects {
           current.id === id ? { ...item, dimensions, position } : current,
         ),
       },
-      { preservePlayback: true },
+      { preservePlayback: true, movement: true },
     );
   };
 
@@ -43,7 +43,7 @@ export class StudioObjects {
           item.id === id && item.kind === 'expression' ? { ...item, geometryScale: scale } : item,
         ),
       },
-      { preservePlayback: true },
+      { preservePlayback: true, movement: true },
     );
   };
 
@@ -155,12 +155,12 @@ export class StudioObjects {
     if (changed)
       this.studio.document.commit(
         { ...this.studio.document.project, items },
-        { preservePlayback: true },
+        { preservePlayback: true, movement: true },
       );
   };
 
   groupObjects = (): void => {
-    if (this.studio.selection.selection.length < 2) return;
+    if (!this.studio.canMove || this.studio.selection.selection.length < 2) return;
     const group = this.studio.document.newId();
     this.studio.document.commit({
       ...this.studio.document.project,
@@ -188,6 +188,7 @@ export class StudioObjects {
   };
 
   alignObjects = (): void => {
+    if (!this.studio.canMove) return;
     const items = this.studio.document.project.items.filter((item) =>
       this.studio.selection.selection.includes(item.id),
     );

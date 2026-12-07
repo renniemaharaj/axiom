@@ -6,6 +6,8 @@
   import type { ReferenceBlock } from '../../../workspace/references/model';
   import ReferenceDiagram from './ReferenceDiagram.svelte';
 
+  import { useCanvasAccess } from '../canvas-access';
+  const access = useCanvasAccess();
   const { block }: { block: Extract<ReferenceBlock, { kind: 'sequence' }> } = $props();
   let current = $state(0);
   let playing = $state(false);
@@ -43,7 +45,7 @@
   }
 
   $effect(() => {
-    if (driven) pause();
+    if (driven || !access.visible()) pause();
   });
 
   onDestroy(pause);

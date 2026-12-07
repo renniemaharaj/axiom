@@ -103,7 +103,7 @@ export class StudioGeometry {
     if (this.studio.selection.selection.length !== 1 || this.studio.selection.selection[0] !== id)
       this.studio.selection.setFocus([id]);
     this.studio.formulas.formulaTarget = undefined;
-    this.studio.layout.rightOpen = true;
+    this.studio.layout.revealInspector();
     const target = { id, key, trigger };
     this.dimensionTarget = target;
     if (edit) {
@@ -117,7 +117,7 @@ export class StudioGeometry {
 
   focusDimensionEditor = async (firstKey?: string): Promise<void> => {
     const target = this.dimensionTarget;
-    this.studio.layout.rightOpen = true;
+    this.studio.layout.revealInspector();
     await tick();
     if (!this.dimensionInput || !this.dimensionPanel || this.dimensionTarget !== target) return;
 
@@ -162,7 +162,7 @@ export class StudioGeometry {
 
   inspectGeometry = (id: string): void => {
     this.studio.selection.setFocus([id]);
-    this.studio.layout.rightOpen = true;
+    this.studio.layout.revealInspector();
   };
 
   updateGeometryView = (id: string, settings: GeometryPresentation): void => {

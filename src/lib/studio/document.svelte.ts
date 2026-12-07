@@ -1,3 +1,4 @@
+import { randomUuid } from '../browser-uuid';
 import { deserialize, openLocal, saveLocal } from '../stores/storage';
 import { demoProject, type Project, type WorkspaceItem } from '../workspace/project';
 import type { Studio } from './studio.svelte';
@@ -23,35 +24,54 @@ export class StudioDocument {
   redoStack = $state.raw<Project[]>([]);
   notice: string;
   savedStatus: string;
+  saveFailed = $state(false);
   statusKind = $state<'neutral' | 'error' | 'valid' | 'invalid' | 'unverified'>('neutral');
 
   constructor(private readonly studio: Studio) {
-    this.startup = this.initial();
+    this.startup = studio.embed
+      ? { project: studio.embed.workspace, loaded: true, error: '' }
+      : this.initial();
     this.firstItem = this.startup.project.items[0];
     this.project = $state.raw(this.startup.project);
     this.notice = $state(this.startup.error);
-    this.savedStatus = $state(this.startup.loaded ? 'Saved locally' : 'Local workspace');
+    this.savedStatus = $state(
+      studio.embed ? 'Embedded workspace' : this.startup.loaded ? 'Saved locally' : 'Local workspace',
+    );
   }
 
   newId = (): string => {
-    return crypto.randomUUID();
+    return randomUuid();
   };
 
   workspaceSnapshot = (): Project => {
     return {
       ...this.project,
+      viewport: this.studio.layout.viewport ?? this.project.viewport,
       views: { ...this.studio.selection.selections },
       previewTime: this.studio.playback.previewing ? this.studio.playback.time : undefined,
     };
   };
 
-  persist = (snapshot = this.project): void => {
+  persist = (snapshot = this.project): boolean => {
+    if (this.studio.embed) return false;
     try {
       saveLocal(snapshot);
+      this.saveFailed = false;
       this.savedStatus = 'Saved locally';
+      return true;
     } catch {
+      this.saveFailed = true;
+      this.savedStatus = 'Local save failed';
       this.notify('Browser storage is unavailable. Export this workspace to keep a copy.', 'error');
+      return false;
     }
+  };
+
+  saveWorkspace = (): void => {
+    if (!this.persist(this.workspaceSnapshot())) return;
+
+    const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format(new Date());
+    this.savedStatus = 'Saved locally at ' + time;
   };
 
   notify = (message: string, kind: typeof this.statusKind = 'neutral'): void => {
@@ -59,8 +79,11 @@ export class StudioDocument {
     this.statusKind = kind;
   };
 
-  commit = (next: Project, { goToEnd = false, preservePlayback = false } = {}): void => {
-    if (next === this.project) return;
+  commit = (
+    next: Project,
+    { goToEnd = false, preservePlayback = false, movement = false } = {},
+  ): void => {
+    if (next === this.project || !(movement ? this.studio.canMove : this.studio.canEdit)) return;
     if (!preservePlayback) {
       this.studio.playback.stop();
       this.studio.playback.commitAnimation = undefined;
@@ -139,6 +162,8 @@ export class StudioDocument {
     this.studio.formulas.formulaTarget = undefined;
     this.studio.selection.views = next.views ?? {};
     this.studio.editing.invalidDrafts = new Map<string, string>();
+    this.studio.layout.viewport = next.viewport;
+    this.studio.layout.viewportTarget = next.viewport;
     this.commit(next, { goToEnd: true });
     const first = next.items[0];
     this.studio.selection.setFocus(first ? [first.id] : []);

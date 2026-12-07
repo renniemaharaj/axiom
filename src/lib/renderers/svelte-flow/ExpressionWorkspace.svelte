@@ -5,6 +5,8 @@
   import ExpressionOverlay from './expression/ExpressionOverlay.svelte';
   import { provideExpressionInteraction } from './expression/expression-interaction.svelte';
   import type { ExpressionProps } from './expression/expression-types';
+  import { useCanvasAccess } from './canvas-access';
+  const access = useCanvasAccess();
   const props: ExpressionProps = $props();
   const interaction = provideExpressionInteraction(() => props);
   const hoverTarget = $derived(interaction.gestures.hoverTarget);
@@ -46,8 +48,8 @@
     bind:this={interaction.viewport.viewport}
     role="group"
     aria-label="Expression workspace"
-    onpointerdown={startPointer}
-    onpointerover={inspectFactor}
+    onpointerdown={access.edit ? startPointer : undefined}
+    onpointerover={access.edit && access.help ? inspectFactor : undefined}
     onlostpointercapture={(event) => endPointer(event, true)}
   >
     <div class="notation" class:animating={!!animated}>
@@ -58,8 +60,8 @@
         {targets}
         {targetQualities}
         activeTarget={hoverTarget}
-        onSymbol={select}
-        onNavigate={navigate}
+        onSymbol={access.edit ? select : undefined}
+        onNavigate={access.edit ? navigate : undefined}
       />
       {#if animated}
         <div class="transition-layer">

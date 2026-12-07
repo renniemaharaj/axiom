@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { useCanvasAccess } from './canvas-access';
+  const access = useCanvasAccess();
   import { Settings2 } from 'lucide-svelte';
   import type { Scene } from '../../engine/scene/model';
 
@@ -6,7 +8,7 @@
   import { positionMathHint } from './math-hint-position';
 </script>
 
-{#if scene.explanation}
+{#if access.help && scene.explanation}
   <aside
     class="math-callout"
     data-hint-for={tile}

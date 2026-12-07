@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { useCanvasAccess } from './canvas-access';
+  const access = useCanvasAccess();
   import { tileNotationSize } from '../../engine/layout/notation-typography';
   import { getContext, type Snippet } from 'svelte';
   import TileSurface from './TileSurface.svelte';
@@ -70,13 +72,15 @@
       {/if}
     </TileSurface>
 
-    <TileResizer
-      item={data.item}
-      card={cardElement}
-      geometry={!!data.geometry}
-      onPreview={(box?: TileBox) => (resizePreview = box)}
-      onFinish={(box: TileBox) => interaction.resize(id, box.width, box.height, box.position)}
-    />
+    {#if access.move}
+      <TileResizer
+        item={data.item}
+        card={cardElement}
+        geometry={!!data.geometry}
+        onPreview={(box?: TileBox) => (resizePreview = box)}
+        onFinish={(box: TileBox) => interaction.resize(id, box.width, box.height, box.position)}
+      />
+    {/if}
     <MathNodePorts {id} {data} {blocks} />
     {#if expression}
       {@render branchPorts()}

@@ -111,12 +111,17 @@ export interface Clip {
   solutionStep?: string | undefined;
 }
 
+export interface WorkspaceViewport extends Point {
+  zoom: number;
+}
+
 export interface Project {
   version: 1;
   name: string;
   items: WorkspaceItem[];
   links: Link[];
   clips: Clip[];
+  viewport?: WorkspaceViewport | undefined;
   previewTime?: number | undefined;
   views?: Record<string, import('./timeline').MathSelection> | undefined;
   transitions?: Record<string, Record<string, { duration: number; easing: Easing }>> | undefined;

@@ -1,3 +1,4 @@
+import { useCanvasAccess } from '../canvas-access';
 import { onDestroy } from 'svelte';
 import { animationFrame, planMathematicalAnimation } from '../../../engine/animation/animation';
 import { layoutNotation } from '../../../engine/layout/notation';
@@ -12,9 +13,10 @@ export class ExpressionAnimation {
   constructor(private readonly interaction: ExpressionInteraction) {}
 
   connect(): void {
+    const access = useCanvasAccess();
     $effect(() => {
       const trace = this.interaction.props.committedTrace;
-      if (!trace) {
+      if (!access.visible() || !trace) {
         cancelAnimationFrame(this.animationId);
         this.animated = undefined;
         return;

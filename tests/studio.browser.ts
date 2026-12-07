@@ -516,3 +516,21 @@ test('keeps the final 11-second ruler label inside the timeline viewport', async
   );
   expect(label.x + label.width).toBeLessThanOrEqual(viewport.x + viewport.width - 8);
 });
+
+test('reports toolbar saves and storage failures with the inspector closed', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Collapse inspector' }).click();
+  const save = page.getByRole('button', { name: 'Save workspace' });
+  const status = page.locator('.save-status');
+  await save.click();
+  await expect(status).toHaveText(/^Saved locally at /);
+  expect(await page.evaluate(() => localStorage.getItem('axiom.workspace.v1'))).toBeTruthy();
+
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('Storage blocked', 'SecurityError');
+    };
+  });
+  await save.click();
+  await expect(status).toHaveText('Local save failed');
+});

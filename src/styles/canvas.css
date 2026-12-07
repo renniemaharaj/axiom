@@ -188,7 +188,10 @@
   right: 7px;
   border-radius: 3px;
   background: var(--panel);
-  color: var(--faint);
+}
+
+.canvas .svelte-flow__attribution a {
+  color: var(--muted);
 }
 
 .math-card.expression {

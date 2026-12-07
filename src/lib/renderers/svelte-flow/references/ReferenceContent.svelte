@@ -26,7 +26,7 @@
   }: {
     definition: ReferenceDefinition;
     context: ReferenceContext;
-    onOptions: (patch: ReferenceOptions) => void;
+    onOptions?: ((patch: ReferenceOptions) => void) | undefined;
   } = $props();
 
   let description: HTMLParagraphElement;
@@ -34,7 +34,7 @@
   const active = $derived((related && referenceById(related)) || definition);
   const assessment = $derived(context.parent && active.applicability?.(context.parent));
   let relatedOptions = $state<Record<string, ReferenceOptions>>({});
-  const options = $derived(related ? (relatedOptions[related] ?? {}) : context.options);
+  const options = $derived(relatedOptions[active.id] ?? (related ? {} : context.options));
   const blocks = $derived(
     assessment && assessment.state !== 'applies' ? [] : active.content({ ...context, options }),
   );
@@ -45,7 +45,8 @@
   }
 
   function changeOptions(patch: ReferenceOptions) {
-    if (related) relatedOptions = { ...relatedOptions, [related]: { ...options, ...patch } };
+    if (related || !onOptions)
+      relatedOptions = { ...relatedOptions, [active.id]: { ...options, ...patch } };
     else onOptions(patch);
   }
 </script>

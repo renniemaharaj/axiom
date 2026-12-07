@@ -13,6 +13,16 @@ npm ci
 npm run dev
 ```
 
+## Embed a workspace
+
+Select **Export embed** beside **Save**. Adjust the workspace controls, appearance and playback in the live preview, then copy **Embed HTML** into an external page. **Embed URL** fits smaller workspaces into an iframe URL. **Workspace instructions** contains the versioned JSON for custom integrations.
+
+The [external HTML fixture](tests/fixtures/embed.html) shows the actual Axiom parabola linked to its expression. Serve the fixture over HTTP or HTTPS. The Chromium integration tests serve the fixture and Axiom on separate origins.
+
+The runtime at `/embed` reconstructs the workspace in memory. A URL embed carries its instructions in `#workspace=` followed by URI-encoded JSON. A script embed sets the runtime's `parent` query parameter to the embedding page's exact origin. It waits for `ready`, sends `initialize` with the same `requestId` and an `instructions` JSON string, then receives `initialized` or `error`. Every message carries `channel: "axiom.embed"` and `version: 1`. The generated HTML handles this exchange.
+
+Production hosts should serve `embed.html` at `/embed` and apply the route-specific framing policy in [public/_headers](public/_headers). Keep the main studio protected from framing.
+
 ## Verify changes
 
 Install the Playwright browser once after installing the dependencies.

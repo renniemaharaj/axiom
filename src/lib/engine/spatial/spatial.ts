@@ -35,6 +35,10 @@ export function registerSpatial(kind: string, build: SpatialBuilder): void {
   builders.set(kind, build);
 }
 
+export function hasSpatial(kind: string): boolean {
+  return builders.has(kind);
+}
+
 export function spatialScene(
   spec: SpatialSpec,
   expression?: Expr,

@@ -5,7 +5,7 @@
   import TimelineTracks from './TimelineTracks.svelte';
   import TimelineTransport from './TimelineTransport.svelte';
   import { getStudio } from '../studio.svelte';
-  const { layout } = getStudio();
+  const { layout, embed } = getStudio();
   const collapsed = $derived(layout.timelineClosed);
   const folded = $state<Record<string, boolean>>({});
 </script>
@@ -16,8 +16,10 @@
       <Clapperboard size={16} />
       <h2>Timeline</h2>
     </div>
-    <TimelineTransport />
-    <PlaybackSettings />
+    {#if !embed || embed.settings.interface.transport}
+      <TimelineTransport />
+      <PlaybackSettings />
+    {/if}
     <IconButton
       icon={collapsed ? ChevronUp : ChevronDown}
       label={collapsed ? 'Expand timeline' : 'Collapse timeline'}
