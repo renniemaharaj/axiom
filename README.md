@@ -1,8 +1,21 @@
 # <img src="public/favicon.svg" alt="" width="32" height="32"> Axiom Math Studio
 
-Axiom is a browser-based workspace for exploring algebra and geometry. Arrange expressions, shapes, and graphs on a canvas, link equations to plots, and replay algebraic transformations on a timeline. Workspaces save locally and can be exported and reopened as JSON.
+Axiom is a browser-based math workspace for exploring arithmetic, symbolic algebra, graphing, geometry, and trigonometry. Arrange expressions, graphs, and diagrams on a shared canvas, connect them so changes flow between tiles, and replay your work step by step.
+
+[Open Axiom Math Studio](https://axiom.thewriterco.com/)
 
 ![Axiom workspace with a quadratic expression linked to its graph, alongside the inspector and timeline](docs/axiom-studio.png)
+
+## What you can do
+
+- **Work through algebra.** Simplify, expand, factor, substitute, and balance expressions and equations. Solve real single-variable linear and quadratic equations, and keep alternate derivations in separate branches.
+- **Graph live equations.** Link equations and functions to a coordinate plane. Edit the expression or its inputs and watch the plot update. Plot trigonometric functions in degrees or radians.
+- **Visualize arithmetic.** Use number lines, arithmetic blocks, fraction bars and circles, and algebraic area models. Explore multiplication with an interactive chart and rectangular arrays.
+- **Measure shapes and solids.** Explore polygons, composite regions, prisms, and pyramids. Work with symbolic dimensions, inspect formulas for perimeter, area, surface area, and volume, and convert compatible units.
+- **Solve triangles.** Find missing sides and angles from known measurements using Pythagoras, the sine rule, and the cosine rule. Explore bearings and inclines, and compare both solutions when two triangles fit the given measurements.
+- **Connect and replay your work.** Feed expression values and geometry measurements into other tiles. Scrub or replay algebraic and geometric changes on the timeline, or play derivation branches side by side.
+- **Explore interactive references.** Open contextual help alongside a tile or pin a reference to the canvas. Explore triangle classifications and a visual proof of the Pythagorean theorem.
+- **Save and share.** Save workspaces in the browser, export and reopen them as JSON, or [embed an interactive workspace](#embed-a-workspace) on another site.
 
 ## Run locally
 
@@ -55,3 +68,7 @@ npm run quality
 The [engine architecture and verification report](docs/architecture.md) describes the shared contracts and geometry integration points.
 
 See the [UI architecture and component showcase](docs/ui-architecture.md) for frontend development conventions.
+
+## License
+
+Axiom Math Studio is available under the [MIT License](LICENSE).
