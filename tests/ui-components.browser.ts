@@ -62,6 +62,15 @@ test('showcase exercises focus, unavailable actions, confirmation, and both them
   await expect(page.getByRole('tab', { name: 'Typography' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('textbox', { name: 'Example expression' })).toBeVisible();
   await page.keyboard.press('End');
+  await expect(page.getByRole('tab', { name: 'Reference help' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const reference = page.getByTestId('object-showcase-proof');
+  await expect(reference.getByRole('img')).toBeVisible();
+  await page.getByRole('button', { name: 'Hide help space' }).press('Enter');
+  await expect(reference).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Reference help' }).press('ArrowLeft');
   await expect(page.getByRole('tab', { name: 'Canvas tile' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('Right triangle', { exact: true })).toBeVisible();
   await expect(page.locator('[data-annotation="c"]')).toBeVisible();

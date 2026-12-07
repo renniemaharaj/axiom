@@ -121,6 +121,9 @@
   --scene-guide: #aaa0c9;
   --scene-negative: #bd3e54;
   --scene-negative-region: #ffe0e7;
+  --scene-reference-a: #b6ddcf;
+  --scene-reference-b: #bacff2;
+  --scene-reference-c: #f3d0a2;
   --brand-surface: #6250d5;
   --on-brand: #fff;
   --on-accent: #fff;
@@ -164,6 +167,9 @@
   --scene-guide: #8475ab;
   --scene-negative: #ff8ca0;
   --scene-negative-region: #643746;
+  --scene-reference-a: #30675b;
+  --scene-reference-b: #405b86;
+  --scene-reference-c: #805d35;
   --on-accent: #1d163c;
   --shadow-popover: 0 12px 36px #0005, var(--shadow);
 }

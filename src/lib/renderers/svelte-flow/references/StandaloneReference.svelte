@@ -1,0 +1,24 @@
+<script lang="ts">
+  import { getContext } from 'svelte';
+  import type { ReferenceOptions } from '../../../workspace/references/model';
+  import type { ReferenceItem } from '../../../workspace/project';
+  import { referenceById } from '../../../workspace/references/registry';
+  import StatusMessage from '../../../components/ui/StatusMessage.svelte';
+  import ReferenceContent from './ReferenceContent.svelte';
+  import { referenceInteraction, type ReferenceInteraction } from './interaction';
+
+  const { item }: { item: ReferenceItem } = $props();
+  const commands = getContext<ReferenceInteraction>(referenceInteraction);
+  const definition = $derived(referenceById(item.reference));
+  const parent = $derived(item.parentId ? commands?.find(item.parentId) : undefined);
+</script>
+
+{#if definition}
+  <ReferenceContent
+    {definition}
+    context={{ parent, options: item.options ?? {} }}
+    onOptions={(patch: ReferenceOptions) => commands?.setOptions(item.id, item.reference, patch)}
+  />
+{:else}
+  <StatusMessage message="This reference is unavailable in this version of Axiom." />
+{/if}

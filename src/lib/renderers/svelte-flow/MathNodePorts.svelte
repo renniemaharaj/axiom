@@ -81,6 +81,6 @@
   {#if components.length}
     <SignalRail {id} side="right" ports={components} />
   {/if}
-{:else}
+{:else if data.item.kind === 'spatial'}
   <NodeConnector type="source" position={Position.Bottom} />
 {/if}

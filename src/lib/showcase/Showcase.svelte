@@ -6,12 +6,14 @@
   import ShowcaseControls from './ShowcaseControls.svelte';
   import ShowcaseTypography from './ShowcaseTypography.svelte';
   import ShowcaseTile from './ShowcaseTile.svelte';
+  import ShowcaseReference from './ShowcaseReference.svelte';
   import './showcase.css';
 
   const examples = [
     { id: 'controls', label: 'Controls' },
     { id: 'typography', label: 'Typography' },
     { id: 'tile', label: 'Canvas tile' },
+    { id: 'help', label: 'Reference help' },
   ] as const;
 
   let selected = $state<(typeof examples)[number]['id']>('controls');
@@ -34,8 +36,10 @@
           <ShowcaseControls />
         {:else if tab === 'typography'}
           <ShowcaseTypography />
-        {:else}
+        {:else if tab === 'tile'}
           <ShowcaseTile />
+        {:else}
+          <ShowcaseReference />
         {/if}
       {/snippet}
     </Tabs>

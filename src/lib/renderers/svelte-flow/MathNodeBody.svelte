@@ -7,6 +7,8 @@
   import MathHint from './MathHint.svelte';
   import ArithmeticView from './ArithmeticView.svelte';
 
+  import StandaloneReference from './references/StandaloneReference.svelte';
+
   const {
     id,
     data,
@@ -24,7 +26,9 @@
 </script>
 
 <div class="node-body" class:playback-notation={expression && data.timeline}>
-  {#if data.error}
+  {#if data.item.kind === 'reference'}
+    <StandaloneReference item={data.item} />
+  {:else if data.error}
     <p class="node-error">{data.error}</p>
   {:else if data.geometry}
     <GeometryView

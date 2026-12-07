@@ -1,0 +1,264 @@
+.help-layer,
+.help-owner,
+.help-attachments,
+.help-card-slot {
+  position: absolute;
+  pointer-events: none;
+}
+
+.help-layer,
+.help-attachments {
+  inset: 0;
+}
+
+.help-attachments {
+  overflow: visible;
+  stroke: var(--accent-stroke);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+
+.help-attachments circle {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-dasharray: none;
+}
+
+.help-attachments line,
+.help-attachments circle {
+  transition: all var(--duration-normal) ease-out;
+}
+
+.help-card-slot {
+  transition:
+    left var(--duration-normal) ease-out,
+    top var(--duration-normal) ease-out;
+}
+
+.help-card-slot.static-help,
+.help-owner.static-help .help-attachments line,
+.help-owner.static-help .help-attachments circle {
+  transition: none;
+}
+
+.help-card {
+  pointer-events: auto;
+  width: 290px;
+}
+
+.help-card.expanded {
+  width: 390px;
+}
+
+.math-card.help {
+  min-width: 0;
+  width: 100%;
+  border-color: var(--accent-stroke);
+}
+
+.math-card.help .card-heading {
+  cursor: default;
+  gap: var(--space-3);
+}
+
+.math-card.help .icon-button {
+  width: var(--space-24);
+  height: var(--space-24);
+}
+
+.math-card.help .reference-content {
+  max-height: 270px;
+}
+
+.help-card:not(.expanded) .reference-diagram > svg {
+  max-height: 138px;
+}
+
+.help-card.expanded .reference-content {
+  max-height: 555px;
+}
+
+.math-card.reference .node-body {
+  min-height: 0;
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+
+.reference-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  overflow: auto;
+}
+
+.reference-content > * {
+  flex-shrink: 0;
+}
+
+.reference-content p,
+.reference-content h3,
+.reference-content h4,
+.reference-content figure {
+  margin: 0;
+}
+
+.reference-description,
+.reference-step,
+.reference-formula > span {
+  color: var(--muted);
+}
+
+.reference-list ul {
+  margin: var(--space-4) 0 0;
+  padding-inline-start: var(--space-18);
+}
+
+.reference-list li + li {
+  margin-top: var(--space-4);
+}
+
+.reference-formula {
+  display: flex;
+  gap: var(--space-4) var(--space-8);
+  flex-wrap: wrap;
+  align-items: center;
+  padding: var(--space-4) var(--space-8);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+}
+
+.reference-diagram {
+  display: grid;
+  place-items: center;
+  padding-block: var(--space-4);
+}
+
+.reference-diagram > svg {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+}
+
+.reference-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+.reference-numbers .ui-input {
+  width: 100%;
+}
+
+.reference-table-scroll {
+  max-width: 100%;
+  max-height: 230px;
+  overflow: auto;
+}
+
+.reference-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.reference-table-scroll caption {
+  text-align: left;
+  font-weight: 600;
+}
+
+.reference-table-scroll th,
+.reference-table-scroll td {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border);
+  white-space: normal;
+}
+
+.reference-table-scroll .reference-highlight {
+  background: var(--accent-soft);
+}
+
+.reference-table-scroll td:has([data-cell]) {
+  padding: 0;
+}
+
+.reference-table-scroll [data-cell] {
+  width: 100%;
+  min-width: 32px;
+  justify-content: center;
+}
+
+.reference-table-scroll [aria-pressed='true'] {
+  color: var(--accent-ink);
+  font-weight: 700;
+  outline: 1px solid var(--accent-stroke);
+  outline-offset: -2px;
+}
+
+.reference-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.reference-related button {
+  white-space: normal;
+  text-align: left;
+}
+
+.reference-sequence p {
+  margin-top: var(--space-8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help-card-slot,
+  .help-attachments line,
+  .help-attachments circle {
+    transition: none;
+  }
+}
+
+.reference-inspector {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.reference-inspector label {
+  display: flex;
+  gap: var(--space-6);
+  align-items: center;
+}
+
+.reference-inspector-entry {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: var(--space-6);
+  border-top: 1px solid var(--border);
+}
+
+.reference-inspector-entry small {
+  color: var(--muted);
+  font-size: var(--text-detail);
+}
+
+.reference-library summary {
+  cursor: pointer;
+  padding: var(--space-6) var(--space-4);
+  color: var(--muted);
+}
+
+.reference-library .library-tool {
+  white-space: normal;
+  text-align: left;
+}
+
+.reference-swatch {
+  display: inline-block;
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: var(--radius-xs);
+  margin-inline-end: var(--space-4);
+}

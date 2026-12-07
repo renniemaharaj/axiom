@@ -15,7 +15,7 @@
     children,
   }: {
     id: string;
-    kind: 'expression' | 'geometry' | 'graph' | 'blocks' | 'spatial';
+    kind: 'expression' | 'geometry' | 'graph' | 'blocks' | 'spatial' | 'reference' | 'help';
     width?: number | undefined;
     height?: number | undefined;
     selected: boolean;
@@ -29,7 +29,8 @@
 <article
   bind:this={element}
   transition:fade|global={{
-    duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : motion.fast,
+    duration:
+      kind === 'help' || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : motion.fast,
   }}
   class="math-card {kind}"
   class:chosen={selected}

@@ -13,7 +13,10 @@ export type Tone =
   | 'axis'
   | 'guide'
   | 'negative'
-  | 'negative-region';
+  | 'negative-region'
+  | 'reference-a'
+  | 'reference-b'
+  | 'reference-c';
 
 interface PrimitiveBase {
   id: string;

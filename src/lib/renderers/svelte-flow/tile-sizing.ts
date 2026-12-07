@@ -26,6 +26,7 @@ export function tileMinimum(
   card?: HTMLElement,
   geometry = false,
 ): { width: number; height: number } {
+  if (item.kind === 'reference') return { width: 250, height: 200 };
   if (geometry) {
     const diagram = card?.querySelector<HTMLElement>('.diagram');
     const triangle =

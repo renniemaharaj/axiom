@@ -74,7 +74,19 @@ const mathematicalChange = z.extend(transformation, {
   animation: z.optional(text),
 });
 
+const referenceOptions = z.record(text, z.union([finite, z.boolean()]));
+
 const item = z.object({
+  help: z.optional(
+    z.object({
+      enabled: z.boolean(),
+      selected: z.optional(z.record(text, z.boolean())),
+      expanded: z.optional(names),
+      options: z.optional(z.record(text, referenceOptions)),
+      layout: z.optional(z.enum(['auto', 'columns'])),
+      animate: z.optional(z.boolean()),
+    }),
+  ),
   id: text,
   name: text,
   position: point,
@@ -289,10 +301,17 @@ const spatialItem = z.extend(item, {
   }),
 });
 
+const referenceItem = z.extend(item, {
+  kind: z.literal('reference'),
+  reference: text,
+  parentId: z.optional(text),
+  options: z.optional(referenceOptions),
+});
+
 const workspace = z.object({
   version: z.literal(1),
   name: text,
-  items: z.array(z.discriminatedUnion('kind', [expressionItem, spatialItem])),
+  items: z.array(z.discriminatedUnion('kind', [expressionItem, spatialItem, referenceItem])),
   links: z.array(
     z.object({
       id: text,

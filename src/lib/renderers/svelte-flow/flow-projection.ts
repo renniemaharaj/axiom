@@ -107,7 +107,8 @@ export function canConnect(
 ): boolean {
   if (connection.source === connection.target) return false;
   const target = visuals.find((visual) => visual.item.id === connection.target)?.item;
-  if (!target) return false;
+  const source = visuals.find((visual) => visual.item.id === connection.source)?.item;
+  if (!target || target.kind === 'reference' || source?.kind === 'reference') return false;
   if (target.kind === 'expression') {
     return (
       connection.targetHandle === vacantInput(target) ||

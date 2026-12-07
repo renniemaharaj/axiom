@@ -11,6 +11,8 @@ import { StudioEditing } from './editing.svelte';
 import { StudioDerivations } from './derivations.svelte';
 import { StudioObjects } from './objects.svelte';
 
+import { StudioReferences } from './references.svelte';
+
 const studioContext = Symbol('Studio');
 
 export class Studio {
@@ -22,6 +24,7 @@ export class Studio {
   readonly geometry = new StudioGeometry(this);
   readonly editing = new StudioEditing(this);
   readonly derivations = new StudioDerivations(this);
+  readonly references = new StudioReferences(this);
   readonly objects = new StudioObjects(this);
 
   readonly spatial = new StudioSpatial(this);

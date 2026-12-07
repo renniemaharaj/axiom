@@ -27,6 +27,33 @@
   const store = useStore();
 
   let fitted = false;
+  let tools: HTMLDivElement;
+
+  function fitWorkspace(duration: number) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) duration = 0;
+    const cards = tools?.closest('.svelte-flow')?.querySelectorAll('.help-card');
+    if (!cards?.length) return flow.fitView({ duration, padding: 0.14, maxZoom: 1.04 });
+
+    const objects = flow.getNodesBounds(store.nodes);
+    let left = objects.x;
+    let top = objects.y;
+    let right = objects.x + objects.width;
+    let bottom = objects.y + objects.height;
+    for (const card of cards) {
+      const box = card.getBoundingClientRect();
+      const start = flow.screenToFlowPosition({ x: box.left, y: box.top });
+      const end = flow.screenToFlowPosition({ x: box.right, y: box.bottom });
+      left = Math.min(left, start.x);
+      top = Math.min(top, start.y);
+      right = Math.max(right, end.x);
+      bottom = Math.max(bottom, end.y);
+    }
+
+    return flow.fitBounds(
+      { x: left, y: top, width: right - left, height: bottom - top },
+      { duration, padding: 0.12 },
+    );
+  }
   $effect(() => {
     if (!fitted && store.nodes.length && store.nodesInitialized && store.width && store.height) {
       fitted = true;
@@ -40,8 +67,7 @@
   });
 
   $effect(() => {
-    if (fitRequest)
-      untrack(() => void flow.fitView({ duration: motion.normal, padding: 0.14, maxZoom: 1.04 }));
+    if (fitRequest) untrack(() => void fitWorkspace(motion.normal));
   });
 
   $effect(() => {
@@ -58,7 +84,7 @@
   });
 </script>
 
-<div class="viewport-tools" aria-label="Canvas tools">
+<div bind:this={tools} class="viewport-tools" aria-label="Canvas tools">
   <ActionGroup class="tool-segment" label="Canvas interaction mode">
     <IconButton
       icon={MousePointer2}
@@ -90,7 +116,7 @@
       icon={Maximize}
       size={15}
       label="Fit all objects"
-      onclick={() => flow.fitView({ duration: 200, padding: 0.14, maxZoom: 1.04 })}
+      onclick={() => fitWorkspace(motion.normal)}
     />
   </ActionGroup>
 </div>

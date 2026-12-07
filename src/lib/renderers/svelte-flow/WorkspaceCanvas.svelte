@@ -7,8 +7,10 @@
   import { minimumZoom, symbolSelection, type MathFlowNode } from './types';
   import type { CanvasProps } from './canvas-props';
   import { canConnect, projectEdges, projectNodes } from './flow-projection';
-
+  import { referenceInteraction } from './references/interaction';
+  import HelpSpaces from './references/HelpSpaces.svelte';
   const {
+    references,
     visuals,
     links,
     focused,
@@ -42,7 +44,6 @@
     onResizeGeometry,
     onToggleStructure,
   }: CanvasProps = $props();
-
   let nodes = $state.raw<MathFlowNode[]>([]);
   let edges = $state.raw<Edge[]>([]);
   let pan = $state(false);
@@ -65,6 +66,10 @@
     resize: (...args) => onResizeMath(...args),
     resizeGeometry: (...args) => onResizeGeometry(...args),
   });
+  setContext(
+    referenceInteraction,
+    untrack(() => references),
+  );
   const nodeTypes = { math: MathNode };
 
   $effect.pre(() => {
@@ -82,7 +87,6 @@
       },
     );
   });
-
   $effect.pre(() => {
     edges = projectEdges(links, visuals, focused);
   });
@@ -133,6 +137,7 @@
     )}
 >
   <Background gap={20} size={1.05} patternColor="var(--dot)" bgColor="var(--canvas)" />
+  <HelpSpaces {visuals} />
   <ViewportTools
     {pan}
     setPan={(value: boolean) => {

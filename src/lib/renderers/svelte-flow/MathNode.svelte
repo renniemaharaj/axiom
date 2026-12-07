@@ -40,6 +40,7 @@
   const graph = $derived(data.item.kind === 'spatial' && data.item.spec.kind === 'graph');
   const blocks = $derived(data.item.kind === 'spatial' && data.item.spec.kind === 'blocks');
   const kind = $derived.by(() => {
+    if (data.item.kind === 'reference') return 'reference';
     if (data.geometry) return 'geometry';
     if (expression) return 'expression';
     if (graph) return 'graph';

@@ -1,3 +1,4 @@
+import type { HelpPreferences, ReferenceOptions } from './references/model';
 import type { GeometryTransition } from '../engine/geometry/geometry-animation';
 import { tileNotationSize } from '../engine/layout/notation-typography';
 import type { GeometryPresentation } from '../engine/geometry/presentation';
@@ -60,6 +61,7 @@ interface Item {
   group?: string | undefined;
   dimensions?: { width: number; height: number } | undefined;
   vacantInput?: string | undefined;
+  help?: HelpPreferences | undefined;
 }
 
 export interface ExpressionItem extends Item {
@@ -79,7 +81,14 @@ export interface SpatialItem extends Item {
   spec: SpatialSpec;
 }
 
-export type WorkspaceItem = ExpressionItem | SpatialItem;
+export interface ReferenceItem extends Item {
+  kind: 'reference';
+  reference: string;
+  parentId?: string | undefined;
+  options?: ReferenceOptions | undefined;
+}
+
+export type WorkspaceItem = ExpressionItem | SpatialItem | ReferenceItem;
 
 export interface Link {
   id: string;
@@ -134,6 +143,7 @@ export interface VisualItem {
   item: WorkspaceItem;
   scene: Scene;
   geometry?: GeometryProjection;
+  referencePlayback?: { rule?: string | undefined; expression?: Expr | undefined } | undefined;
   geometryTransition?: GeometryTransition | undefined;
   geometryLinks?: string[];
   signal?: import('./signals').ExpressionSignal;
@@ -532,6 +542,8 @@ export function workspaceScene(
   }
 
   return project.items.map((item) => {
+    if (item.kind === 'reference') return { item, scene: { width: 0, height: 0, elements: [] } };
+
     const incoming = signals.incoming.get(item.id) ?? [];
     const binding = incoming.find((link) => link.binding);
     const bindingId = item.kind === 'spatial' ? (binding?.source ?? item.spec.expressionId) : item.id;

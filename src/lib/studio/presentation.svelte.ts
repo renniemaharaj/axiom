@@ -44,6 +44,20 @@ export class StudioPresentation {
         .filter((run) => run.objectId === item.id)
         .map((run) => run.branch.id);
       const frame = expressionFrames.get(item.id);
+      const legacyClip = this.studio.playback.previewing
+        ? this.studio.playback.plan.clips.find(
+            (clip) =>
+              clip.objectId === item.id &&
+              this.studio.playback.time >= clip.start &&
+              this.studio.playback.time < clip.start + clip.duration,
+          )
+        : undefined;
+      const timelineChange = frame?.step?.state?.changes.at(-1)?.change;
+      const operation = timelineChange ?? legacyClip?.change;
+      const referencePlayback =
+        this.studio.playback.explanations && operation
+          ? { rule: timelineChange?.rule, expression: operation.after }
+          : undefined;
       const committedTrace =
         this.studio.playback.commitAnimation?.tile === item.id &&
         this.studio.playback.commitAnimation.step === mathSelection?.step &&
@@ -54,6 +68,7 @@ export class StudioPresentation {
         return {
           ...visual,
           mathSelection,
+          referencePlayback,
           timeline: visual.geometry
             ? !!frame || !!visual.geometryTransition
             : (visual.timeline ?? false),
@@ -91,12 +106,20 @@ export class StudioPresentation {
                   id: branch.id,
                   name: branch.name,
                   color: branchColor(branch.color),
+                  referencePlayback,
                   scene: display(item, frame, branch.name),
                 },
               ]
             : [];
         });
-        return { ...visual, timeline: true, comparisons, mathSelection, playingBranches: branches };
+        return {
+          ...visual,
+          referencePlayback,
+          timeline: true,
+          comparisons,
+          mathSelection,
+          playingBranches: branches,
+        };
       }
       return {
         ...visual,

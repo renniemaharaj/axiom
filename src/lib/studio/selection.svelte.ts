@@ -27,7 +27,7 @@ export class StudioSelection {
     const item = this.studio.document.project.items.find((item) => item.id === this.selection[0]);
     if (item?.kind === 'expression') return item.id;
     return (
-      item?.spec.expressionId ??
+      (item?.kind === 'spatial' ? item.spec.expressionId : undefined) ??
       this.studio.document.project.items.find((item) => item.kind === 'expression')?.id
     );
   });

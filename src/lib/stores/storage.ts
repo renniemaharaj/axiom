@@ -163,6 +163,7 @@ export function deserialize(text: string): Project {
   if (items.size !== project.items.length) throw new Error('The workspace contains duplicate objects.');
 
   for (const item of project.items) {
+    if (item.kind === 'reference') continue;
     if (item.kind === 'spatial') {
       if (
         item.spec.expressionId !== undefined &&
@@ -221,6 +222,9 @@ export function deserialize(text: string): Project {
     const target = items.get(link.target);
     if (!target || !items.has(link.source))
       throw new Error('The workspace contains broken connections.');
+
+    if (target.kind === 'reference' || items.get(link.source)?.kind === 'reference')
+      throw new Error('Reference tiles do not accept computational connections.');
 
     if (link.targetHandle) {
       const key = JSON.stringify([target.id, link.targetHandle]);

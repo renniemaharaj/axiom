@@ -71,6 +71,7 @@
   <div class="canvas" aria-label="Mathematical workspace">
     <WorkspaceCanvas
       {visuals}
+      references={studio.references}
       links={project.links}
       focused={selection}
       dimensionSelection={dimensionPanel ? dimensionTarget : undefined}

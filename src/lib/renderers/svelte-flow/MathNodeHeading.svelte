@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    BookOpen,
+    Unlink,
     FunctionSquare,
     ChartNoAxesCombined,
     RectangleHorizontal,
@@ -17,18 +19,27 @@
   import { mathInteraction, type MathInteraction } from './mathInteraction';
   import { triangleStatusLabels } from '../../engine/geometry/triangle-projection';
 
+  import IconButton from '../../components/IconButton.svelte';
+  import { referencesFor } from '../../workspace/references/registry';
+  import { referenceInteraction, type ReferenceInteraction } from './references/interaction';
+
   const { id, data }: { id: string; data: MathFlowNode['data'] } = $props();
   const interaction = getContext<MathInteraction>(mathInteraction);
+  const references = getContext<ReferenceInteraction>(referenceInteraction);
+  const supported = $derived(referencesFor(data).length > 0 || !!data.item.help?.enabled);
+  const helpEnabled = $derived(data.item.help?.enabled ?? false);
   const expression = $derived(data.item.kind === 'expression');
   const expanded = $derived(data.item.kind === 'expression' && data.item.structureExpanded === true);
   const Icon = $derived(
     data.item.kind === 'expression'
       ? FunctionSquare
-      : ['graph', 'plane'].includes(data.item.spec.kind)
-        ? ChartNoAxesCombined
-        : data.item.spec.kind === 'rectangle'
-          ? RectangleHorizontal
-          : Shapes,
+      : data.item.kind === 'reference'
+        ? BookOpen
+        : ['graph', 'plane'].includes(data.item.spec.kind)
+          ? ChartNoAxesCombined
+          : data.item.spec.kind === 'rectangle'
+            ? RectangleHorizontal
+            : Shapes,
   );
 </script>
 
@@ -37,6 +48,26 @@
     {#if data.geometry}<GeometryIcon shape={data.geometry.state.shape} size={19} />
     {:else}<Icon size={16} strokeWidth={1.8} />{/if}
   {/snippet}
+  {#if supported && references}
+    <span class="nodrag nopan">
+      <IconButton
+        icon={BookOpen}
+        label={helpEnabled ? 'Hide help space' : 'Show help space'}
+        active={helpEnabled}
+        pressed={helpEnabled}
+        onclick={() => references.updateHelp(id, { enabled: !helpEnabled })}
+      />
+    </span>
+  {/if}
+  {#if data.item.kind === 'reference' && data.item.parentId && references}
+    <span class="nodrag nopan">
+      <IconButton
+        icon={Unlink}
+        label="Detach reference from parent"
+        onclick={() => references.detach(id)}
+      />
+    </span>
+  {/if}
   {#if expression && !data.geometry}
     <button
       type="button"

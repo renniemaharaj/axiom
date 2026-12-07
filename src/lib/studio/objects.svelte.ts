@@ -1,4 +1,4 @@
-import { FunctionSquare, Square } from 'lucide-svelte';
+import { BookOpen, FunctionSquare, Square } from 'lucide-svelte';
 import { parse } from '../engine/mathematics/expression';
 import { manualQuantity } from '../engine/mathematics/evaluation';
 import { connectWorkspace, removeWorkspaceObjects, setSpatialBinding } from '../workspace/connections';
@@ -223,6 +223,7 @@ export class StudioObjects {
 
   itemIcon = (item: WorkspaceItem): typeof FunctionSquare => {
     if (item.kind === 'expression') return FunctionSquare;
+    if (item.kind === 'reference') return BookOpen;
     return spatialTools.find((tool) => tool.kind === item.spec.kind)?.icon ?? Square;
   };
 }

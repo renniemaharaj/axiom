@@ -4,7 +4,10 @@ import type { PlaybackFocus } from '../../workspace/timeline';
 import type { Link, VisualItem } from '../../workspace/project';
 import type { MathInteraction } from './mathInteraction';
 
+import type { ReferenceInteraction } from './references/interaction';
+
 export interface CanvasProps {
+  references: ReferenceInteraction;
   visuals: VisualItem[];
   links: Link[];
   focused: string[];

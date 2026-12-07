@@ -5,6 +5,8 @@
   import { getStudio } from './studio.svelte';
   import { spatialTools } from './studio-tools';
 
+  import ReferenceLibrary from './ReferenceLibrary.svelte';
+
   const studio = getStudio();
   const showShapes = $derived(studio.layout.showShapes);
   const showGeometry = $derived(studio.layout.showGeometry);
@@ -67,4 +69,5 @@
       {/each}
     </div>
   {/if}
+  <ReferenceLibrary />
 </div>

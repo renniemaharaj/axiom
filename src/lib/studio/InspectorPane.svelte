@@ -13,6 +13,8 @@
   import ExpressionInspector from './ExpressionInspector.svelte';
   import ArithmeticBindings from './ArithmeticBindings.svelte';
   import SpatialProperties from './SpatialProperties.svelte';
+  import HelpInspector from './HelpInspector.svelte';
+  import { referencesFor } from '../workspace/references/registry';
   const studio = getStudio();
   const selection = $derived(studio.selection.selection);
   const panePreview = $derived(studio.layout.panePreview);
@@ -79,14 +81,32 @@
               ? 'Geometry · ' + selectedVisual.geometry.definition.dimension + 'D'
               : selected.kind === 'expression'
                 ? 'Mathematical expression'
-                : 'Spatial representation'}
+                : selected.kind === 'reference'
+                  ? 'Mathematical reference'
+                  : 'Spatial representation'}
           </div>
         </div>
       </div>
+      {#if selectedVisual && (referencesFor(selectedVisual).length || selected.help?.enabled)}
+        <HelpInspector parent={selectedVisual} />
+      {/if}
       {#if selectedVisual?.geometry && selected.kind === 'expression'}
         <GeometryProperties {selected} />
       {:else if selected.kind === 'expression'}
         <ExpressionInspector {selected} />
+      {:else if selected.kind === 'reference'}
+        <div class="inspector-section">
+          {#if selected.parentId}
+            <p>
+              Linked to {studio.references.find(selected.parentId)?.item.name ?? 'unavailable parent'}.
+            </p>
+            <Button tone="secondary" onclick={() => studio.references.detach(selected.id)}
+              >Detach reference</Button
+            >
+          {:else}
+            <p>Independent reference</p>
+          {/if}
+        </div>
       {:else if selected.spec.kind === 'blocks'}
         <ArithmeticBindings {selected} />
       {:else}

@@ -35,5 +35,7 @@
   aria-label={label}
   title={label}
 >
-  <Icon {size} strokeWidth={1.75} />
+  {#key Icon}
+    <Icon {size} strokeWidth={1.75} aria-hidden="true" />
+  {/key}
 </Button>

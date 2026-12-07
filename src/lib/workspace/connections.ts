@@ -56,7 +56,8 @@ export function connectWorkspace(
   if (source === target) return project;
   const origin = project.items.find((item) => item.id === source);
   const destination = project.items.find((item) => item.id === target);
-  if (!origin || !destination) return project;
+  if (!origin || !destination || origin.kind === 'reference' || destination.kind === 'reference')
+    return project;
 
   const geometryHandle = request.targetHandle;
   if (
@@ -148,6 +149,9 @@ export function removeWorkspaceObjects(project: Project, ids: string[], edges: s
   const items = project.items
     .filter((item) => !removed.has(item.id))
     .map((item) => {
+      if (item.kind === 'reference' && item.parentId && removed.has(item.parentId)) {
+        return { ...item, parentId: undefined };
+      }
       if (
         item.kind === 'spatial' &&
         (removedBindings.has(item.id) || (item.spec.expressionId && removed.has(item.spec.expressionId)))
