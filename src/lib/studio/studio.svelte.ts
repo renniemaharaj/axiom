@@ -12,11 +12,13 @@ import { StudioEditing } from './editing.svelte';
 import { StudioDerivations } from './derivations.svelte';
 import { StudioObjects } from './objects.svelte';
 
+import { StudioCanvases } from './canvases.svelte';
 import { StudioReferences } from './references.svelte';
 
 const studioContext = Symbol('Studio');
 
 export class Studio {
+  readonly canvases: StudioCanvases;
   readonly document: StudioDocument;
   readonly selection: StudioSelection;
   readonly playback: StudioPlayback;
@@ -38,6 +40,7 @@ export class Studio {
     this.canEdit = !interaction || (interaction.mode === 'interactive' && interaction.edit);
     this.canMove = !interaction || (interaction.mode === 'interactive' && interaction.move);
     this.document = new StudioDocument(this);
+    this.canvases = new StudioCanvases(this);
     this.selection = new StudioSelection(this);
     this.playback = new StudioPlayback(this);
     this.presentation = new StudioPresentation(this);
@@ -56,6 +59,7 @@ export class Studio {
     this.geometry.connect();
     this.formulas.connect();
     this.editing.connect();
+    this.canvases.restore(this.document.startup.project);
   }
 }
 

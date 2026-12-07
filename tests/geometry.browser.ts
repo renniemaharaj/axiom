@@ -19,7 +19,11 @@ async function open(page: Page, items: Project['items'] = []): Promise<void> {
 }
 
 async function shape(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Geometry', exact: true }).click();
+  const region = page.getByRole('region', { name: 'Mathematical Progression' });
+  const group = region.getByRole('button', { name: /Geometry and measurement/ });
+  if ((await group.getAttribute('aria-expanded')) === 'false') await group.click();
+  const geometry = region.getByRole('button', { name: 'Geometry', exact: true });
+  if ((await geometry.getAttribute('aria-expanded')) === 'false') await geometry.click();
   await page.getByRole('button', { name: 'Create ' + name, exact: true }).click();
   const item = required((await savedWorkspace(page)).items.at(-1), 'Missing shape item');
   const card = page.getByTestId('object-' + item.id);

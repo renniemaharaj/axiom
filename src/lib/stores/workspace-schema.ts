@@ -308,7 +308,7 @@ const referenceItem = z.extend(item, {
   options: z.optional(referenceOptions),
 });
 
-const workspace = z.object({
+const canvas = z.object({
   version: z.literal(1),
   name: text,
   items: z.array(z.discriminatedUnion('kind', [expressionItem, spatialItem, referenceItem])),
@@ -350,6 +350,20 @@ const workspace = z.object({
           easing,
         }),
       ),
+    ),
+  ),
+});
+
+const workspace = z.extend(canvas, {
+  activeReferenceCanvas: z.optional(text),
+  mainSelection: z.optional(z.array(text)),
+  referenceCanvases: z.optional(
+    z.array(
+      z.object({
+        reference: text,
+        project: canvas,
+        selection: z.optional(z.array(text)),
+      }),
     ),
   ),
 });

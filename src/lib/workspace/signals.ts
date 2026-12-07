@@ -1,3 +1,4 @@
+import { evaluateLinePosition, numberLineState } from '../engine/spatial/number-line';
 import { triangleEquation } from '../engine/geometry/triangle-equations';
 import { isTriangleKey, type TriangleKey } from '../engine/geometry/triangle-model';
 import { isTrig } from '../engine/mathematics/trigonometry';
@@ -252,6 +253,11 @@ export function workspaceSignals(
   getState: GetState,
   invalid: ReadonlySet<string> = new Set<string>(),
 ): WorkspaceSignals {
+  const numberLines = new Map(
+    project.items.flatMap((item) =>
+      item.kind === 'spatial' && item.spec.kind === 'number-line' ? [[item.id, item] as const] : [],
+    ),
+  );
   const expressions = new Map(
     project.items.flatMap((item) => (item.kind === 'expression' ? [[item.id, item] as const] : [])),
   );
@@ -351,6 +357,19 @@ export function workspaceSignals(
       if (link.sourceHandle?.startsWith(geometryOutputPrefix)) {
         if (!handled.has(link.id))
           inputs.set(link.id, inputStatus(link, 'unused', 'This measurement name is unused.'));
+        continue;
+      }
+      const numberLine = numberLines.get(link.source);
+      if (numberLine) {
+        const name = 'x';
+        if (!required.has(name)) {
+          inputs.set(link.id, inputStatus(link, 'unused', 'Position x is not used in this expression.'));
+          continue;
+        }
+        const named = candidates.get(name) ?? [];
+        const result = outgoing(link)?.result ?? unresolved('Number line position unavailable.');
+        named.push({ link, source: numberLine.name + ' · x', result });
+        candidates.set(name, named);
         continue;
       }
       const source = expressions.get(link.source);
@@ -626,7 +645,45 @@ export function workspaceSignals(
     triangleTarget?: { key: TriangleKey; symbols?: Record<string, string> | undefined },
   ): OutgoingSignal | undefined {
     const source = expressions.get(link.source);
-    if (!source) return;
+    if (!source) {
+      const line = numberLines.get(link.source);
+      if (!line) return;
+      const key = 'number-line:' + line.id;
+      const binding = incoming.get(line.id)?.find((entry) => entry.binding);
+      if (visiting.has(key)) {
+        return { result: unresolved('Circular number line dependency.'), trees: [], structural: false };
+      }
+      const origin = expressions.get(binding?.source ?? line.spec.expressionId ?? '');
+      const manual = numberLineState(line.spec.parameters).position;
+      let result: Evaluation = { state: 'resolved', value: manual };
+      if (origin) {
+        const state = getState(origin, binding?.sourceHandle, binding?.followView);
+        const written = state.expressions[0];
+        visiting.add(key);
+        try {
+          result =
+            written && !invalid.has(origin.id)
+              ? evaluateLinePosition(written, expression(origin, state).scope, state.conditions[0])
+              : unresolved('The bound expression has no numeric position.');
+        } finally {
+          visiting.delete(key);
+        }
+      }
+      if (result.state !== 'resolved') return { result, trees: [], structural: false };
+
+      const magnitude = magnitudeTree(result);
+      return {
+        result,
+        trees: [],
+        structural: false,
+        reading: {
+          status: 'valid',
+          result,
+          measurement: { magnitude, unit: result.unit ?? '1' },
+          conditions: [],
+        },
+      };
+    }
     const state = getState(source, link.sourceHandle, link.followView);
     if (state.geometry) {
       const projection = geometry(source, state)?.projection;

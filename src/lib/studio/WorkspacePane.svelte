@@ -5,7 +5,8 @@
   import PaneResizer from '../components/PaneResizer.svelte';
   import IconButton from '../components/IconButton.svelte';
   import { getStudio } from './studio.svelte';
-  import CreationTools from './CreationTools.svelte';
+  import MathematicalProgression from './MathematicalProgression.svelte';
+  import ReferenceLibrary from './ReferenceLibrary.svelte';
   import WorkspaceObjects from './WorkspaceObjects.svelte';
   const studio = getStudio();
   const panePreview = $derived(studio.layout.panePreview);
@@ -15,19 +16,22 @@
 </script>
 
 <aside class="library" aria-label="Workspace objects and tools" bind:this={studio.layout.workspacePane}>
-  <PanelHeading title="Workspace">
-    {#if studio.embed?.settings.interface.toolbar ?? true}
-      <IconButton
-        icon={PanelLeftClose}
-        label="Collapse workspace panel"
-        onclick={() => (studio.layout.leftOpen = false)}
-      />
-    {/if}
-  </PanelHeading>
+  {#if formulaPanel || !studio.canEdit}
+    <PanelHeading title="Workspace">
+      {#if studio.embed?.settings.interface.toolbar ?? true}
+        <IconButton
+          icon={PanelLeftClose}
+          label="Collapse workspace panel"
+          onclick={() => (studio.layout.leftOpen = false)}
+        />
+      {/if}
+    </PanelHeading>
+  {/if}
   {#if formulaPanel}
     <GeometryFormulaPanel />
   {:else if studio.canEdit}
-    <CreationTools />
+    <MathematicalProgression />
+    <ReferenceLibrary />
   {/if}
   <WorkspaceObjects />
 </aside>

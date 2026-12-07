@@ -43,16 +43,24 @@ export class StudioDocument {
     return randomUuid();
   };
 
-  workspaceSnapshot = (): Project => {
+  canvasSnapshot = (): Project => {
+    const {
+      referenceCanvases: _tabs,
+      activeReferenceCanvas: _active,
+      mainSelection: _selection,
+      ...project
+    } = this.project;
     return {
-      ...this.project,
+      ...project,
       viewport: this.studio.layout.viewport ?? this.project.viewport,
       views: { ...this.studio.selection.selections },
       previewTime: this.studio.playback.previewing ? this.studio.playback.time : undefined,
     };
   };
 
-  persist = (snapshot = this.project): boolean => {
+  workspaceSnapshot = (): Project => this.studio.canvases.snapshot(this.canvasSnapshot());
+
+  persist = (snapshot = this.studio.canvases.snapshot(this.project)): boolean => {
     if (this.studio.embed) return false;
     try {
       saveLocal(snapshot);
@@ -152,12 +160,14 @@ export class StudioDocument {
     );
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${this.project.name.replace(/[^\w -]/g, '_') || 'workspace'}.axiom.json`;
+    link.download = `${this.studio.canvases.name.replace(/[^\w -]/g, '_') || 'workspace'}.axiom.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
   openProject = (next: Project): void => {
+    this.studio.canvases.replace(next);
+    this.studio.references.clearSessions();
     this.studio.geometry.dimensionTarget = undefined;
     this.studio.formulas.formulaTarget = undefined;
     this.studio.selection.views = next.views ?? {};
@@ -166,12 +176,16 @@ export class StudioDocument {
     this.studio.layout.viewportTarget = next.viewport;
     this.commit(next, { goToEnd: true });
     const first = next.items[0];
-    this.studio.selection.setFocus(first ? [first.id] : []);
+    this.studio.selection.setFocus(
+      next.mainSelection?.filter((id) => next.items.some((item) => item.id === id)) ??
+        (first ? [first.id] : []),
+    );
     if (next.previewTime !== undefined) {
       this.studio.playback.seek(next.previewTime);
       this.persist(this.workspaceSnapshot());
     }
     this.studio.layout.fitRequest++;
+    this.studio.canvases.restore(next);
   };
 
   importFile = async (event: Event): Promise<void> => {

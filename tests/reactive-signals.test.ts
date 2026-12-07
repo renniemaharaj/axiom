@@ -493,3 +493,29 @@ it('times dependent runs and samples the selected branch without rewriting saved
   expect(source.derivation?.head).toBe('six');
   expect(format(required(source.expressions[0], 'Expected source.expressions[0]'))).toBe('a=6');
 });
+
+it('publishes a number line position to expressions and follows the first line of its bound input', () => {
+  const line = spatial('line', 'number-line');
+  line.spec.parameters.position = -3;
+  const consumer = expression('consumer', 'abs(x)+1');
+  const output = edge(line.id, consumer.id);
+  const manual = project([line, consumer], [output]);
+  expect(workspaceScene(manual, 0, [], 'committed')[1]?.signal?.result).toMatchObject({
+    state: 'resolved',
+    value: 4,
+  });
+
+  const driver = expression('driver', 'x=1/2');
+  driver.expressions.push(parse('100'));
+  const bound = setSpatialBinding(
+    project([line, consumer, driver], [output]),
+    line,
+    driver.id,
+    () => 'position-input',
+  );
+  const visuals = workspaceScene(bound, 0, [], 'committed');
+  expect(visuals[0]?.scene.elements.find((node) => node.id === 'position-value')).toMatchObject({
+    text: '0.5',
+  });
+  expect(visuals[1]?.signal?.result).toMatchObject({ state: 'resolved', value: 1.5 });
+});

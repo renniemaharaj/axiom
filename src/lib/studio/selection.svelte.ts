@@ -70,7 +70,11 @@ export class StudioSelection {
       }
     }
 
-    this.selection = $state<string[]>(focus ? [focus] : []);
+    const saved = studio.embed ? undefined : studio.document.startup.project.mainSelection;
+    this.selection = $state<string[]>(
+      saved?.filter((id) => studio.document.project.items.some((item) => item.id === id)) ??
+        (focus ? [focus] : []),
+    );
     this.views = $state.raw(views);
   }
 

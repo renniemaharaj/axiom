@@ -131,12 +131,21 @@ test('uses keyboard navigation and persisted ranges in a standalone multiplicati
   page,
 }) => {
   await open(page);
-  await page.getByRole('button', { name: 'References', exact: true }).press('Enter');
-  await page.getByText('Arithmetic / Tables', { exact: true }).click();
-  await page.getByRole('button', { name: 'Create Multiplication chart' }).press('Enter');
+  await page.getByRole('searchbox', { name: 'Search references' }).fill('multiplication chart');
+  await page.getByRole('button', { name: 'Multiplication chart', exact: true }).press('Enter');
+  const presets = page.getByRole('toolbar', { name: 'Table size' });
+  await presets.getByRole('button', { name: '5 × 5' }).click();
+  await expect(
+    page.getByRole('table', { name: 'Multiplication products' }).getByRole('row'),
+  ).toHaveCount(6);
+  await presets.getByRole('button', { name: '12 × 12' }).click();
+  await expect(presets.getByRole('button', { name: '12 × 12' })).toHaveAttribute('aria-pressed', 'true');
+  const settings = page.getByRole('button', { name: 'Custom multiplication ranges' });
+  await settings.click();
   const first = page.getByRole('spinbutton', { name: 'First row' });
   await first.fill('3');
   await first.press('Tab');
+  await page.keyboard.press('Escape');
   const cell = page.getByRole('button', { name: '3 times 1 equals 3', exact: true });
   await cell.focus();
   await cell.press('ArrowRight');
@@ -147,6 +156,7 @@ test('uses keyboard navigation and persisted ranges in a standalone multiplicati
   await page.getByRole('checkbox', { name: 'Show rectangular array' }).check();
   await expect(page.getByRole('img', { name: '3 rows of 2 squares' })).toBeVisible();
   await page.reload();
+  await settings.click();
   await expect(first).toHaveValue('3');
   await expect(next).toHaveAttribute('aria-pressed', 'true');
 });

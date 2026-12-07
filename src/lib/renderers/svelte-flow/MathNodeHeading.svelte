@@ -1,6 +1,9 @@
 <script lang="ts">
   import {
     BookOpen,
+    Grid3X3,
+    ArrowLeftRight,
+    X,
     Unlink,
     FunctionSquare,
     ChartNoAxesCombined,
@@ -36,12 +39,16 @@
     data.item.kind === 'expression'
       ? FunctionSquare
       : data.item.kind === 'reference'
-        ? BookOpen
-        : ['graph', 'plane'].includes(data.item.spec.kind)
-          ? ChartNoAxesCombined
-          : data.item.spec.kind === 'rectangle'
-            ? RectangleHorizontal
-            : Shapes,
+        ? data.item.reference === 'multiplication-chart'
+          ? Grid3X3
+          : BookOpen
+        : data.item.spec.kind === 'number-line'
+          ? ArrowLeftRight
+          : ['graph', 'plane'].includes(data.item.spec.kind)
+            ? ChartNoAxesCombined
+            : data.item.spec.kind === 'rectangle'
+              ? RectangleHorizontal
+              : Shapes,
   );
 </script>
 
@@ -68,6 +75,11 @@
         label="Detach reference from parent"
         onclick={() => references.detach(id)}
       />
+    </span>
+  {/if}
+  {#if data.item.kind === 'reference' && access.edit && references?.close}
+    <span class="nodrag nopan">
+      <IconButton icon={X} label="Close reference tile" onclick={() => references.close?.(id)} />
     </span>
   {/if}
   {#if expression && !data.geometry && access.edit}

@@ -1,3 +1,4 @@
+import { foundationReferences } from './foundations';
 import type { VisualItem } from '../project';
 import { multiplicationReference } from './arithmetic';
 import type { Applicability, ReferenceDefinition } from './model';
@@ -11,8 +12,25 @@ export function registerReference(definition: ReferenceDefinition): void {
   definitions.set(definition.id, definition);
 }
 
-for (const definition of [...triangleReferences, ...pythagoreanReferences, multiplicationReference]) {
-  registerReference(definition);
+const featuredIds = [
+  'number-systems',
+  'number-line',
+  'zero-and-succession',
+  'integer-operations',
+  'triangle-classification',
+];
+const catalog = [
+  ...foundationReferences,
+  ...triangleReferences,
+  ...pythagoreanReferences,
+  multiplicationReference,
+];
+for (const id of featuredIds) {
+  const definition = catalog.find((entry) => entry.id === id);
+  if (definition) registerReference(definition);
+}
+for (const definition of catalog) {
+  if (!definitions.has(definition.id)) registerReference(definition);
 }
 
 export const referenceById = (id: string): ReferenceDefinition | undefined => definitions.get(id);

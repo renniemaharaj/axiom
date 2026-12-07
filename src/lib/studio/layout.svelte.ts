@@ -1,3 +1,4 @@
+import type { CanvasCenterRequest } from '../renderers/svelte-flow/canvas-props';
 import { loadPaneSizes, savePaneSizes, type Pane, type PaneSizes } from '../resize/panes';
 import { expressionCharacter } from '../workspace/keyboard';
 import type { WorkspaceViewport } from '../workspace/project';
@@ -13,14 +14,24 @@ export class StudioLayout {
   viewport: WorkspaceViewport | undefined;
   viewportTarget: WorkspaceViewport | undefined;
   panePreview = $state<PaneSizes>({});
+  canvasElement = $state<HTMLDivElement>();
   workspacePane = $state<HTMLElement>();
   inspectorPane = $state<HTMLElement>();
   timelinePane = $state<HTMLDivElement>();
-  showShapes = $state(false);
-  showGeometry = $state(false);
+  referencesOpen = $state(true);
+  referenceSearchRequest = $state(0);
+
+  referenceSearchTopic = $state<string>();
+
+  focusReferenceSearch = (topic?: string): void => {
+    this.referenceSearchTopic = topic;
+    this.leftOpen = true;
+    this.referencesOpen = true;
+    this.referenceSearchRequest++;
+  };
   editPanel = $state<'inspector' | 'formula'>();
   fitRequest = $state(0);
-  centerRequest = $state<{ x: number; y: number; request: number; preserveZoom?: boolean }>();
+  centerRequest = $state<CanvasCenterRequest>();
 
   constructor(private readonly studio: Studio) {
     const settings = studio.embed?.settings;
@@ -83,6 +94,11 @@ export class StudioLayout {
       return;
     }
 
+    if (!this.studio.embed && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.focusReferenceSearch();
+    }
+
     const target = event.target instanceof Element ? event.target : undefined;
     if (
       target?.closest('input, textarea, select, [contenteditable]') ||
@@ -132,9 +148,6 @@ export class StudioLayout {
     ) {
       event.preventDefault();
       this.studio.playback.play(1);
-    }
-    if (event.key === 'Escape') {
-      this.showShapes = false;
     }
   };
 }

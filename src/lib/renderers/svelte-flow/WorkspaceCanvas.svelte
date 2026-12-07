@@ -11,6 +11,7 @@
   import type { CanvasProps } from './canvas-props';
   import { canConnect, projectEdges, projectNodes } from './flow-projection';
   import { referenceInteraction } from './references/interaction';
+  import LinkedReferenceLines from './references/LinkedReferenceLines.svelte';
   import HelpSpaces from './references/HelpSpaces.svelte';
   const props: CanvasProps = $props();
   const edit = $derived(props.edit ?? true);
@@ -125,7 +126,10 @@
   {#if !props.transparent}
     <Background gap={20} size={1.05} patternColor="var(--dot)" bgColor="var(--canvas)" />
   {/if}
-  {#if help}<HelpSpaces visuals={props.visuals} />{/if}
+  {#if help}
+    <LinkedReferenceLines visuals={props.visuals} />
+    <HelpSpaces visuals={props.visuals} />
+  {/if}
   <CanvasViewport
     bind:pan
     showTools={navigate && (props.showTools ?? true)}

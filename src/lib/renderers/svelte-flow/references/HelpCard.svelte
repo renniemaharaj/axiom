@@ -52,7 +52,6 @@
   $effect(() => {
     if (width && height) onMeasure(width, height);
   });
-
   const context = $derived.by(() => {
     const triangle = parent.geometry?.triangle;
     return JSON.stringify([
@@ -76,6 +75,8 @@
   });
 
   const setOptions = (patch: ReferenceOptions) => commands.setOptions(id, definition.id, patch);
+  const closeHelp = () =>
+    commands.updateHelp(id, { selected: { ...help?.selected, [definition.id]: false } });
 
   function pin(linked: boolean) {
     commands.pin(definition.id, id, linked, {
@@ -120,7 +121,7 @@
     data-help-temporary={temporary}
   >
     <TileSurface id={`help-${id}-${definition.id}`} kind="help" selected={false} experimental={false}>
-      <TileHeader title={definition.title}>
+      <TileHeader title={definition.title} onClose={access.edit && !temporary ? closeHelp : undefined}>
         {#snippet icon()}<BookOpen size={15} aria-hidden="true" />{/snippet}
         {#if access.edit}
           <IconButton

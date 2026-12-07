@@ -8,6 +8,9 @@
   import ReferenceContent from '../renderers/svelte-flow/references/ReferenceContent.svelte';
   import '../renderers/svelte-flow/references/references.css';
 
+  const foundations = referenceById('number-systems');
+  const chart = referenceById('multiplication-chart');
+  let chartOptions = $state<ReferenceOptions>({ row: 6, column: 5 });
   const proof = referenceById('pythagoras-proof');
   let visible = $state(true);
   let options = $state<ReferenceOptions>({});
@@ -31,6 +34,28 @@
       onOptions={(patch: ReferenceOptions) => {
         options = { ...options, ...patch };
       }}
+    />
+  </TileSurface>
+{/if}
+
+{#if foundations && visible}
+  <TileSurface id="showcase-foundations" kind="reference" width={354} selected experimental={false}>
+    <TileHeader title={foundations.title}>
+      {#snippet icon()}<BookOpen size={15} />{/snippet}
+    </TileHeader>
+    <ReferenceContent definition={foundations} context={{ options: {} }} />
+  </TileSurface>
+{/if}
+
+{#if chart && visible}
+  <TileSurface id="showcase-chart" kind="reference" width={420} selected={false} experimental={false}>
+    <TileHeader title={chart.title}>
+      {#snippet icon()}<BookOpen size={15} />{/snippet}
+    </TileHeader>
+    <ReferenceContent
+      definition={chart}
+      context={{ options: chartOptions }}
+      onOptions={(patch: ReferenceOptions) => (chartOptions = { ...chartOptions, ...patch })}
     />
   </TileSurface>
 {/if}

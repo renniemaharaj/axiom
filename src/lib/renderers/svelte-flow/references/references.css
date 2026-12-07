@@ -79,6 +79,7 @@
 }
 
 .math-card.reference .node-body {
+  align-items: stretch;
   min-height: 0;
   display: flex;
   padding: 0;
@@ -261,4 +262,503 @@
   height: var(--space-10);
   border-radius: var(--radius-xs);
   margin-inline-end: var(--space-4);
+}
+
+.reference-content .ui-tabs {
+  position: sticky;
+  top: calc(-1 * var(--space-10));
+  z-index: var(--layer-local);
+  background: var(--bg);
+  flex-wrap: nowrap;
+  margin-bottom: 0;
+  gap: 0;
+  overflow-x: auto;
+}
+
+.reference-content .ui-tabs button {
+  flex: 1 0 auto;
+  min-height: var(--control-compact);
+  padding-inline: var(--space-5);
+  font-size: var(--text-detail);
+}
+
+.reference-content [role='tabpanel'] > * + * {
+  margin-top: var(--space-8);
+}
+
+.number-system {
+  border: 1px solid var(--accent-stroke);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5) var(--space-8);
+}
+
+.number-system > strong {
+  display: block;
+  margin-bottom: var(--space-4);
+}
+
+.number-system.complex {
+  background: var(--surface);
+}
+
+.number-system.real {
+  background: var(--accent-soft);
+}
+
+.number-system.rational {
+  background: var(--reference-rational);
+}
+
+.number-system.integers {
+  background: var(--reference-integers);
+}
+
+.number-system.natural {
+  background: var(--reference-natural);
+}
+
+.number-system.natural strong {
+  margin: 0;
+}
+
+.real-subsets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(56px, 25%);
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.irrational {
+  display: grid;
+  text-align: center;
+}
+
+.reference-observation,
+.experiment-objectives [aria-current='step'] {
+  padding: var(--space-8);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+
+.experiment-objectives {
+  padding-left: var(--space-24);
+}
+
+.experiment-objectives li {
+  margin-block: var(--space-6);
+}
+
+.experiment-objectives li p svg {
+  display: inline-block;
+  color: var(--accent-ink);
+  vertical-align: middle;
+}
+
+.quantity-example,
+.quantity-example label {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.quantity-controls,
+.quantity-measure,
+.quantity-objects {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.quantity-objects {
+  min-height: var(--space-24);
+  flex-wrap: wrap;
+}
+
+.quantity-objects span {
+  width: var(--space-14);
+  height: var(--space-14);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.quantity-length {
+  height: var(--space-5);
+  background: var(--accent);
+}
+
+.linked-reference-line {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  stroke: var(--accent-stroke);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.reference-content:has(.number-systems) {
+  font-size: var(--text-control);
+  line-height: var(--leading-control);
+}
+
+.reference-content:has(.number-systems) .reference-table-scroll {
+  max-height: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-detail);
+}
+
+.reference-content:has(.number-systems) thead {
+  background: var(--accent-soft);
+}
+
+.reference-content:has(.number-systems) :is(th, td) {
+  padding: var(--space-2) var(--space-4);
+}
+
+.reference-content:has(.number-systems) caption {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.reference-content.chart:not(.show-array) {
+  overflow: hidden;
+}
+
+.chart-controls {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font: var(--type-control);
+}
+
+.chart-settings {
+  z-index: var(--layer-indicator);
+  width: min(100%, 240px);
+  padding: var(--space-10);
+}
+
+.chart .product-table {
+  flex: 1 1 auto;
+  min-height: 44px;
+  max-height: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.chart.show-array .product-table {
+  overflow: visible;
+}
+
+.product-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: center;
+  font: var(--type-control);
+  font-variant-numeric: tabular-nums;
+}
+
+.product-table :is(th, td) {
+  min-width: 0;
+  padding: 0;
+  font-weight: var(--weight-normal);
+  border: 0;
+}
+
+.product-table th {
+  background: var(--surface);
+  height: 20px;
+}
+
+.product-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.product-table tr > :first-child {
+  position: sticky;
+  left: 0;
+}
+
+.product-table thead tr > :first-child {
+  z-index: 3;
+}
+
+.product-table [data-cell] {
+  display: block;
+  min-width: 0;
+  padding-block: var(--space-1);
+  border-radius: var(--radius-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.product-table [data-cell]:hover {
+  background: var(--accent-soft);
+}
+
+.product-table [data-cell][aria-pressed='true'] {
+  background: var(--accent-filled);
+  color: var(--on-accent);
+  font-weight: var(--weight-medium);
+}
+
+.selected-product {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.selected-product [role='math'] {
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-8);
+  background: var(--accent-soft);
+}
+
+.reference-content .ui-tabs button {
+  flex: 1 0 0;
+  min-width: max-content;
+  background: transparent;
+  font-weight: var(--weight-normal);
+}
+
+.reference-content .ui-tabs button:hover {
+  background: var(--surface);
+}
+
+.math-card.reference .reference-content {
+  max-height: 540px;
+}
+
+.math-card.reference[style*='height:'] .reference-content {
+  max-height: none;
+}
+
+.reference-content {
+  font: var(--type-body);
+}
+
+.reference-content :is(h3, h4, strong, th) {
+  font-weight: var(--weight-medium);
+}
+
+.reference-content :is(h3, h4) {
+  font: var(--type-section-heading);
+}
+
+.reference-content .reference-table-scroll:not(.product-table) {
+  max-height: none;
+  overflow: visible;
+}
+
+.quantity-example section + section {
+  border-top: 1px solid var(--border);
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+}
+
+.quantity-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+  min-height: 42px;
+}
+
+.quantity-objects {
+  gap: var(--space-7);
+}
+
+.quantity-objects span {
+  width: var(--space-18);
+  height: var(--space-18);
+  background: var(--accent-stroke);
+}
+
+.quantity-numerals {
+  flex: none;
+  padding: var(--space-3) var(--space-8);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font: var(--type-math-result);
+}
+
+.quantity-controls p,
+.quantity-example section > p {
+  color: var(--muted);
+  font: var(--type-description);
+}
+
+.quantity-controls .ui-button {
+  min-height: var(--space-24);
+}
+
+.measurement-scale {
+  position: relative;
+  margin: var(--space-6) var(--space-8);
+  padding: 26px 0 24px;
+}
+
+.measurement-track {
+  position: relative;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+}
+
+.measurement-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.measurement-tick {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  border-top: 1px solid var(--border-strong);
+  color: var(--muted);
+  font: var(--type-metadata);
+}
+
+.quantity-measure {
+  position: absolute;
+  bottom: var(--space-10);
+  transform: translateX(-50%);
+  padding: var(--space-2) var(--space-5);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  font: var(--type-metadata);
+}
+
+.measurement-scale input {
+  position: absolute;
+  inset: 18px 0 auto;
+  width: 100%;
+  height: 21px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  appearance: none;
+  cursor: ew-resize;
+}
+
+.measurement-scale input::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.measurement-scale input::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.experiment-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.experiment-heading span {
+  flex: none;
+  color: var(--muted);
+  font: var(--type-metadata);
+  font-variant-numeric: tabular-nums;
+}
+
+.experiment-progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+}
+
+.experiment-progress::-webkit-progress-bar {
+  background: var(--accent-soft);
+  border-radius: inherit;
+}
+
+.experiment-progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: inherit;
+}
+
+.experiment-progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: inherit;
+}
+
+.experiment-objectives {
+  list-style: none;
+  padding: 0;
+}
+
+.experiment-objectives li {
+  display: flex;
+  gap: var(--space-7);
+  align-items: baseline;
+  padding: var(--space-4);
+  margin-block: var(--space-2);
+  font: var(--type-control);
+}
+
+.experiment-objectives .complete {
+  color: var(--muted);
+}
+
+.objective-index {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--accent-ink);
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: var(--type-metadata);
+}
+
+.complete .objective-index {
+  color: var(--success);
+  border-color: transparent;
+}
+
+.experiment-observation {
+  display: flex;
+  gap: var(--space-6);
+  align-items: start;
+  padding: var(--space-7);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: var(--type-description);
+}
+
+.experiment-observation svg {
+  flex: none;
+  color: var(--accent-ink);
+}
+
+.reference-content .ui-tabs button[aria-selected='true'] {
+  background: transparent;
+  color: var(--accent-ink);
+}
+
+.product-table table {
+  min-width: calc(var(--product-columns) * 17px);
 }

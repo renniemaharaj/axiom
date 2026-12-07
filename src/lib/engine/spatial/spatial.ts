@@ -1,3 +1,4 @@
+import { evaluateLinePosition, numberLineScene, numberLineState } from './number-line';
 import { binaryOperands, exact, parse, ungroup, type Expr } from '../mathematics/expression';
 import { rewrite, verify, type Transformation } from '../transformations/transform';
 import type { Point, Primitive, Scene, Tone } from '../scene/model';
@@ -566,22 +567,13 @@ registerSpatial('circle', (parameters, expression, conditions, scope) => {
   };
 });
 
-registerSpatial('number-line', (_parameters, expression, conditions, scope) => {
-  const value = valueOf(expression, {}, scope, conditions);
-  if (!Number.isFinite(value)) throw new Error('A number line requires a finite numeric value.');
-  const extent = Math.max(5, Math.ceil(Math.abs(value)));
-  const x = (n: number): number => 140 + 112 * (n / extent);
-  const elements = [line('axis', 18, 53, 262, 53)];
-  for (let i = -5; i <= 5; i++) {
-    const tick = Math.round((i / 5) * extent);
-    elements.push(
-      line(`tick-${i}`, x(tick), 48, x(tick), 58),
-      label(`n-${i}`, String(tick), x(tick), 76),
-    );
+registerSpatial('number-line', (parameters, expression, conditions, scope) => {
+  if (!expression) return numberLineScene(numberLineState(parameters));
+  const position = evaluateLinePosition(expression, scope ?? emptyScope, conditions);
+  if (position.state !== 'resolved' || !Number.isFinite(position.value)) {
+    throw new Error('A number line requires a finite numeric value.');
   }
-  elements.push({ id: 'dot', kind: 'circle', x: x(value), y: 53, radius: 5, tone: 'accent' });
-  elements.push(label('value', decimal(value), x(value), 33, 'accent'));
-  return { width: 280, height: 96, elements };
+  return numberLineScene(numberLineState(parameters, position.value));
 });
 
 registerSpatial('blocks', (_parameters, expression, conditions, scope) => {

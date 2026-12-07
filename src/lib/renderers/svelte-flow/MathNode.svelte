@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { referenceById } from '../../workspace/references/registry';
   import { useCanvasAccess } from './canvas-access';
   const access = useCanvasAccess();
   import { tileNotationSize } from '../../engine/layout/notation-typography';
@@ -36,7 +37,14 @@
     return Math.max(140, Math.min(360, Math.ceil(measured.height) + 117));
   });
   const minimum = $derived(tileMinimum(data.item, undefined, !!data.geometry));
-  const cardWidth = $derived(dimensions && Math.max(minimum.width, dimensions.width));
+  const contentWidth = $derived(
+    data.item.kind === 'reference'
+      ? (referenceById(data.item.reference)?.standaloneWidth ?? 370)
+      : data.item.kind === 'spatial' && data.item.spec.kind === 'number-line'
+        ? 405
+        : undefined,
+  );
+  const cardWidth = $derived(dimensions ? Math.max(minimum.width, dimensions.width) : contentWidth);
   const cardHeight = $derived(dimensions ? Math.max(minimum.height, dimensions.height) : defaultHeight);
   const expression = $derived(data.item.kind === 'expression');
   const graph = $derived(data.item.kind === 'spatial' && data.item.spec.kind === 'graph');

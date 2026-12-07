@@ -82,5 +82,9 @@
     <SignalRail {id} side="right" ports={components} />
   {/if}
 {:else if data.item.kind === 'spatial'}
-  <NodeConnector type="source" position={Position.Bottom} />
+  <NodeConnector
+    type="source"
+    position={Position.Bottom}
+    aria-label={data.item.spec.kind === 'number-line' ? 'Connect position x' : undefined}
+  />
 {/if}

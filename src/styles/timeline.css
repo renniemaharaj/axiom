@@ -25,7 +25,7 @@
 }
 
 .timeline-heading {
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-medium);
   font-size: var(--text-control);
 }
 
@@ -51,7 +51,7 @@
   min-width: 86px;
   color: var(--ink);
   font-size: var(--text-metadata);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -233,7 +233,7 @@
 }
 
 .stack-label {
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-medium);
 }
 
 .branch-label {
@@ -306,7 +306,7 @@
   border-radius: var(--radius-md);
   color: var(--muted);
   font-size: var(--text-metadata);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 
@@ -348,7 +348,7 @@
 .playback-settings h3 {
   flex: 1;
   font-size: var(--text-control);
-  font-weight: var(--weight-title);
+  font-weight: var(--weight-medium);
 }
 
 .playback-field {

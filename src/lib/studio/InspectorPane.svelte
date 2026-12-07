@@ -13,6 +13,7 @@
   import ExpressionInspector from './ExpressionInspector.svelte';
   import ArithmeticBindings from './ArithmeticBindings.svelte';
   import SpatialProperties from './SpatialProperties.svelte';
+  import ReferenceInspector from './ReferenceInspector.svelte';
   import HelpInspector from './HelpInspector.svelte';
   import { referencesFor } from '../workspace/references/registry';
   const studio = getStudio();
@@ -68,6 +69,8 @@
         </div>
         <Button tone="secondary" onclick={ungroupObjects}>Ungroup</Button>
       </div>
+    {:else if selected?.kind === 'reference'}
+      <ReferenceInspector item={selected} />
     {:else if selected}
       {@const Icon = itemIcon(selected)}
       <div class="inspector-object">
@@ -90,9 +93,7 @@
               ? 'Geometry · ' + selectedVisual.geometry.definition.dimension + 'D'
               : selected.kind === 'expression'
                 ? 'Mathematical expression'
-                : selected.kind === 'reference'
-                  ? 'Mathematical reference'
-                  : 'Spatial representation'}
+                : 'Spatial representation'}
           </div>
         </div>
       </div>
@@ -103,19 +104,6 @@
         <GeometryProperties {selected} />
       {:else if selected.kind === 'expression'}
         <ExpressionInspector {selected} />
-      {:else if selected.kind === 'reference'}
-        <div class="inspector-section">
-          {#if selected.parentId}
-            <p>
-              Linked to {studio.references.find(selected.parentId)?.item.name ?? 'unavailable parent'}.
-            </p>
-            <Button tone="secondary" onclick={() => studio.references.detach(selected.id)}
-              >Detach reference</Button
-            >
-          {:else}
-            <p>Independent reference</p>
-          {/if}
-        </div>
       {:else if selected.spec.kind === 'blocks'}
         <ArithmeticBindings {selected} />
       {:else}

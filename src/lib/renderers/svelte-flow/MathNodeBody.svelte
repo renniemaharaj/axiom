@@ -4,6 +4,7 @@
   import GeometryView from './GeometryView.svelte';
   import ExpressionWorkspace from './ExpressionWorkspace.svelte';
   import SvgScene from './SvgScene.svelte';
+  import NumberLineView from './NumberLineView.svelte';
   import MathHint from './MathHint.svelte';
   import ArithmeticView from './ArithmeticView.svelte';
 
@@ -30,6 +31,8 @@
     <StandaloneReference item={data.item} />
   {:else if data.error}
     <p class="node-error">{data.error}</p>
+  {:else if data.item.kind === 'spatial' && data.item.spec.kind === 'number-line'}
+    <NumberLineView item={data.item} scene={data.scene} />
   {:else if data.geometry}
     <GeometryView
       {id}

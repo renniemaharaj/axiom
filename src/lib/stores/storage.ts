@@ -158,7 +158,10 @@ function restoreGraphBindings(project: Project): Project {
 }
 
 export function deserialize(text: string): Project {
-  const project = parseWorkspace(text);
+  return validateWorkspace(parseWorkspace(text));
+}
+
+function validateWorkspace(project: Project): Project {
   const items = new Map(project.items.map((item) => [item.id, item]));
   if (items.size !== project.items.length) throw new Error('The workspace contains duplicate objects.');
 
@@ -264,7 +267,17 @@ export function deserialize(text: string): Project {
     ),
     ...project.clips.flatMap((clip) => [clip.change.before, clip.change.after]),
   ]);
-  return restoreGraphBindings(project);
+  const references = new Set<string>();
+  const referenceCanvases = project.referenceCanvases?.map((entry) => {
+    if (references.has(entry.reference))
+      throw new Error('The workspace contains duplicate reference canvases.');
+    references.add(entry.reference);
+    return { ...entry, project: validateWorkspace(entry.project) };
+  });
+  if (project.activeReferenceCanvas && !references.has(project.activeReferenceCanvas)) {
+    throw new Error('The active reference canvas is missing.');
+  }
+  return restoreGraphBindings(referenceCanvases ? { ...project, referenceCanvases } : project);
 }
 
 export function openLocal(): Project | undefined {

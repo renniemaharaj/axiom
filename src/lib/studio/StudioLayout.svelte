@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { getStudio } from './studio.svelte';
+  import ReferenceTarget from './ReferenceTarget.svelte';
   import CanvasPane from './CanvasPane.svelte';
 
   const {
@@ -66,3 +67,5 @@
   </div>
   {@render footer?.()}
 </div>
+
+{#if studio.references.target}<ReferenceTarget />{/if}

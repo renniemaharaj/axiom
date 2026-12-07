@@ -1,3 +1,4 @@
+import { linePositionExpression } from '../engine/spatial/number-line';
 import type { HelpPreferences, ReferenceOptions } from './references/model';
 import type { GeometryTransition } from '../engine/geometry/geometry-animation';
 import { tileNotationSize } from '../engine/layout/notation-typography';
@@ -115,7 +116,7 @@ export interface WorkspaceViewport extends Point {
   zoom: number;
 }
 
-export interface Project {
+export interface CanvasProject {
   version: 1;
   name: string;
   items: WorkspaceItem[];
@@ -125,6 +126,18 @@ export interface Project {
   previewTime?: number | undefined;
   views?: Record<string, import('./timeline').MathSelection> | undefined;
   transitions?: Record<string, Record<string, { duration: number; easing: Easing }>> | undefined;
+}
+
+export interface ReferenceCanvas {
+  reference: string;
+  project: CanvasProject;
+  selection?: string[] | undefined;
+}
+
+export interface Project extends CanvasProject {
+  referenceCanvases?: ReferenceCanvas[] | undefined;
+  activeReferenceCanvas?: string | undefined;
+  mainSelection?: string[] | undefined;
 }
 
 export interface ArithmeticConnection {
@@ -291,15 +304,16 @@ function spatialProjection(
   const fraction = ['fraction-bar', 'fraction-circle'].includes(spec.kind);
   const followsWritten =
     fraction && spec.followWrittenDenominator !== false && spec.parameters.parts === undefined;
-  const currentValue = current && spatialBindingExpression(current);
+  const positionExpression =
+    spec.kind === 'number-line' ? linePositionExpression : spatialBindingExpression;
+  const currentValue = current && positionExpression(current);
   const denominator = followsWritten && currentValue ? writtenDenominator(currentValue) : undefined;
   const conditions = state.conditions[0] ?? [];
   const anchor = projectionAnchor(bound.derivation, 0, state.id);
   const useAnchor =
     anchor &&
     currentValue &&
-    (anchor.preservesExpression ||
-      sameProjection(spatialBindingExpression(anchor.expression), currentValue));
+    (anchor.preservesExpression || sameProjection(positionExpression(anchor.expression), currentValue));
   const projected = useAnchor ? anchor.expression : current;
   const domain = useAnchor && !followsWritten ? anchor.conditions : conditions;
   const conditionKey = domain.slice().sort().join('|');
@@ -317,7 +331,7 @@ function spatialProjection(
   ]);
   return {
     expression: followsWritten ? current : projected,
-    projected,
+    source: projected && positionExpression(projected),
     domain,
     conditionKey,
     denominator,
@@ -334,16 +348,12 @@ function sameSpatialProjection(
     a.denominator === b.denominator &&
     a.conditionKey === b.conditionKey &&
     a.bindings === b.bindings &&
-    sameProjection(
-      a.projected && spatialBindingExpression(a.projected),
-      b.projected && spatialBindingExpression(b.projected),
-    )
+    sameProjection(a.source, b.source)
   );
 }
 
 function spatialSnapshot(spec: SpatialSpec, projection: ReturnType<typeof spatialProjection>) {
-  const { expression, projected, domain, denominator, conditionKey, bindings, scope } = projection;
-  const source = projected && spatialBindingExpression(projected);
+  const { expression, source, domain, denominator, conditionKey, bindings, scope } = projection;
   const cached = bindingCache.get(spec);
   if (
     cached &&

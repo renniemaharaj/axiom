@@ -47,7 +47,7 @@ test('edits a quadratic, moves its graph, and records an invalid rewrite', async
   await scrubToEnd(page);
   await expect(graph.getByText('(2, 2)')).toBeVisible();
 
-  await page.getByLabel('Operation').selectOption('Propose rewrite');
+  await page.getByLabel('Operation', { exact: true }).selectOption('Propose rewrite');
   await page.getByLabel('Proposed expression').fill('x+7');
   await page.getByRole('button', { name: 'Apply transformation' }).click();
   await scrubToEnd(page);
@@ -67,6 +67,7 @@ test('creates, drags, binds, saves and reopens a workspace', async ({ page }) =>
   await page.locator('#expression-source').fill('A=hb');
   await page.getByRole('button', { name: 'Apply expression' }).click();
   await expect(page.getByRole('button', { name: 'Play timeline' })).toBeDisabled();
+  await page.getByRole('button', { name: /Geometry and measurement/ }).click();
   await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
   await page.getByRole('button', { name: 'Fit all objects' }).click();
   const node = page.locator('.svelte-flow__node').filter({ hasText: 'Bound to Expression' });
@@ -356,7 +357,10 @@ test('updates fraction-circle and bar subdivisions when the bound denominator ch
   await expect(bar.locator('line')).toHaveCount(9);
   await expect(circle.getByText('30%', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Fraction circle', exact: true }).click();
+  await page
+    .locator('.objects-section')
+    .getByRole('button', { name: 'Fraction circle', exact: true })
+    .click();
   const parts = page.getByRole('spinbutton', { name: 'Parts override' });
   await expect(parts).toHaveValue('');
   await parts.fill('5');
@@ -504,7 +508,7 @@ test('uses the playback settings popover at desktop and narrow widths', async ({
 });
 
 test('keeps the final 11-second ruler label inside the timeline viewport', async ({ page }) => {
-  await page.setViewportSize({ width: 1515, height: 850 });
+  await page.setViewportSize({ width: 1674, height: 850 });
   await page.goto('/');
   const ruler = page.locator('.track-ruler');
   const last = ruler.locator('span').last();

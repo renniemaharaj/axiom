@@ -274,3 +274,42 @@
   width: var(--icon-md);
   height: var(--icon-md);
 }
+
+.ui-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ui-segmented button,
+.compact-action.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  min-height: var(--row-compact);
+  padding-inline: var(--space-10);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: var(--type-control);
+}
+
+.ui-segmented button[aria-pressed='true'],
+.compact-action.ui-button[data-guided] {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.ui-segmented button:hover,
+.compact-action.ui-button:enabled:hover {
+  border-color: var(--accent-stroke);
+  color: var(--accent-ink);
+}
+
+input:is([type='range'], [type='checkbox'], [type='radio']),
+progress {
+  accent-color: var(--accent);
+}

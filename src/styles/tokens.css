@@ -2,7 +2,7 @@
   --font-ui: 'Inter Variable', Inter, sans-serif;
   --font-math: 'STIX Two Text', Georgia, serif;
   --font-source: ui-monospace, monospace;
-  --leading-ui: 1.45;
+  --leading-ui: 1.5;
   --leading-control: 1.4;
   --weight-normal: 400;
   --weight-medium: 500;
@@ -21,17 +21,16 @@
   --type-app-title: var(--weight-title) var(--text-title) / var(--leading-control) var(--font-ui);
   --type-workspace-title: var(--weight-strong) var(--text-control) / var(--leading-ui) var(--font-ui);
   --type-panel-heading: var(--weight-semibold) var(--text-body) / var(--leading-control) var(--font-ui);
-  --type-section-heading: var(--weight-semibold) var(--text-control) / var(--leading-control)
-    var(--font-ui);
-  --type-tile-title: var(--weight-strong) var(--text-detail) / var(--leading-control) var(--font-ui);
-  --type-body: var(--weight-normal) var(--text-body) / var(--leading-ui) var(--font-ui);
+  --type-section-heading: var(--weight-medium) var(--text-detail) / var(--leading-control) var(--font-ui);
+  --type-tile-title: var(--weight-medium) var(--text-control) / var(--leading-control) var(--font-ui);
+  --type-body: var(--weight-normal) var(--text-control) / var(--leading-ui) var(--font-ui);
   --type-control: var(--weight-normal) var(--text-detail) / var(--leading-control) var(--font-ui);
   --type-description: var(--weight-normal) var(--text-detail) / var(--leading-ui) var(--font-ui);
   --type-metadata: var(--weight-normal) var(--text-metadata) / var(--leading-control) var(--font-ui);
   --type-caption: var(--weight-medium) var(--text-caption) / var(--leading-control) var(--font-ui);
   --type-math-source: var(--weight-normal) var(--text-detail) / var(--leading-control) var(--font-source);
   --type-math-unit: var(--weight-normal) var(--text-metadata) / var(--leading-control) var(--font-math);
-  --type-math-result: var(--weight-normal) var(--text-math-result) / var(--leading-control)
+  --type-math-result: var(--weight-medium) var(--text-math-result) / var(--leading-control)
     var(--font-math);
 
   --radius-xs: 4px;
@@ -42,8 +41,8 @@
   --radius-panel: 9px;
   --radius-card: 10px;
   --radius-pill: 999px;
-  --side-width: 220px;
-  --inspector-width: 288px;
+  --side-width: clamp(235px, 22vw, 346px);
+  --inspector-width: clamp(245px, 19vw, 294px);
   --row-compact: 27px;
   --control-compact: 28px;
   --control-icon: 32px;
@@ -93,6 +92,9 @@
   --bg: #fff;
   --panel: #fcfcfe;
   --surface: #f6f6fb;
+  --reference-rational: #e0edf8;
+  --reference-integers: #d8eeeb;
+  --reference-natural: #e1f1df;
   --canvas: #f8f8fc;
   --dot: #d5d6e5;
   --ink: #202037;
@@ -139,6 +141,9 @@
   --bg: #20202c;
   --panel: #222230;
   --surface: #29293a;
+  --reference-rational: #233950;
+  --reference-integers: #234247;
+  --reference-natural: #304940;
   --canvas: #181824;
   --dot: #414158;
   --ink: #f1efff;

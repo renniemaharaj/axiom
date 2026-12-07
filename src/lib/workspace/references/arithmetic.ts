@@ -65,8 +65,7 @@ export const multiplicationReference: ReferenceDefinition = {
         ? { row: options.row, column: options.column }
         : factors(parent);
     const blocks: ReferenceBlock[] = [
-      text('Choose a cell to highlight both factors and see their product.'),
-      { kind: 'numbers', fields: ranges },
+      { kind: 'numbers', fields: ranges, squarePresets: [5, 10, 12] },
       {
         kind: 'interactive-table',
         model: {
@@ -89,7 +88,7 @@ export const multiplicationReference: ReferenceDefinition = {
       columns.some(({ key }) => key === selection.column)
     ) {
       const { row, column } = selection;
-      blocks.push(formula(`${row}×${column}=${row * column}`));
+      blocks.push(formula(`${row}×${column}=${row * column}`, 'Selected product'));
       if (options.array === true) {
         blocks.push(
           row && column
@@ -101,7 +100,7 @@ export const multiplicationReference: ReferenceDefinition = {
             : text('A zero factor makes the array empty.'),
         );
       }
-    }
+    } else blocks.push(text('Select a cell to see its product.'));
 
     blocks.push({ kind: 'toggle', key: 'array', label: 'Show rectangular array' });
     return blocks;

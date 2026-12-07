@@ -1,8 +1,10 @@
+import { linePosition, numberLineState } from '../engine/spatial/number-line';
 import { walk } from '../engine/mathematics/expression';
 import { legacyChange } from '../workspace/derivations';
 import { halveRectangleDimensions } from '../engine/spatial/spatial';
 import { type SpatialItem, type WorkspaceItem } from '../workspace/project';
 import { spatialTools } from './studio-tools';
+import type { LineAction } from '../workspace/references/model';
 import type { Studio } from './studio.svelte';
 
 export class StudioSpatial {
@@ -11,12 +13,15 @@ export class StudioSpatial {
   addSpatial = (tool: (typeof spatialTools)[number]): void => {
     const position = this.studio.objects.placement();
     let expression =
-      (tool.sample || tool.kind === 'plane') && !this.studio.presentation.selectedVisual?.geometry
+      (tool.sample || ['plane', 'number-line'].includes(tool.kind)) &&
+      !this.studio.presentation.selectedVisual?.geometry
         ? this.studio.selection.selectedMath
         : undefined;
     const id = this.studio.document.newId();
     const added: WorkspaceItem[] = [];
-    const parameters: Record<string, number> = tool.kind === 'rectangle' ? { b: 8, h: 6 } : {};
+    const parameters: Record<string, number> = {};
+    if (tool.kind === 'rectangle') Object.assign(parameters, { b: 8, h: 6 });
+    if (tool.kind === 'number-line' && !expression) parameters.discrete = 1;
 
     if (tool.sample && (!expression || tool.kind === 'algebra-area')) {
       expression = this.studio.objects.makeExpression(
@@ -58,8 +63,44 @@ export class StudioSpatial {
       y: position.y + 155,
       request: Date.now(),
     };
-    this.studio.layout.showShapes = false;
     this.studio.layout.revealInspector();
+  };
+
+  lineEvent = $state.raw<{ id: string; action: LineAction; position: number }>();
+  lineHint = $state.raw<{ id: string; control: string; owner: symbol }>();
+
+  moveLine = (id: string, action: LineAction, value?: number): void => {
+    const project = this.studio.document.project;
+    const item = project.items.find((entry) => entry.id === id);
+    if (!this.studio.canEdit || item?.kind !== 'spatial' || item.spec.kind !== 'number-line') return;
+    const parameters = item.spec.parameters;
+    const { position, discrete } = numberLineState(parameters);
+    const comparison = action === 'compare';
+    if (item.spec.expressionId && !comparison) return;
+    const next = linePosition(
+      action === 'increment' ? position + 1 : action === 'decrement' ? position - 1 : (value ?? 0),
+      discrete,
+    );
+    const key = comparison ? 'comparison' : 'position';
+    if (parameters[key] !== next) this.updateParameter(item, key, next);
+    this.lineEvent = { id, action, position: comparison ? position : next };
+  };
+
+  setLineMode = (item: SpatialItem, discrete: boolean): void => {
+    const project = this.studio.document.project;
+    const parameters: Record<string, number> = { ...item.spec.parameters, discrete: Number(discrete) };
+    if (discrete) {
+      for (const key of ['position', 'comparison']) {
+        const value = parameters[key];
+        if (value !== undefined) parameters[key] = linePosition(value, true);
+      }
+    }
+    this.studio.document.commit({
+      ...project,
+      items: project.items.map((entry) =>
+        entry.id === item.id ? { ...item, spec: { ...item.spec, parameters } } : entry,
+      ),
+    });
   };
 
   halveRectangle = (item: SpatialItem): void => {
@@ -102,9 +143,25 @@ export class StudioSpatial {
       return;
     }
 
+    if (item.spec.kind === 'number-line' && value !== undefined) {
+      const invalid =
+        (key === 'minimum' && value >= 0) ||
+        (key === 'maximum' && value <= 0) ||
+        (key === 'subdivisions' && (!Number.isInteger(value) || value < 1 || value > 20));
+      if (invalid) {
+        this.studio.document.notify(
+          'Use a negative minimum, positive maximum, and 1 to 20 subdivisions.',
+          'error',
+        );
+        return;
+      }
+    }
+
     const parameters = { ...item.spec.parameters };
     if (value === undefined) delete parameters[key];
-    else parameters[key] = value;
+    else if (item.spec.kind === 'number-line' && (key === 'position' || key === 'comparison')) {
+      parameters[key] = linePosition(value, parameters.discrete === 1);
+    } else parameters[key] = value;
 
     const updated = { ...item, spec: { ...item.spec, parameters } };
     this.studio.document.commit({
@@ -128,6 +185,14 @@ export class StudioSpatial {
 
   parameterFields = (item: SpatialItem): { key: string; name: string; fallback?: number }[] => {
     const { kind } = item.spec;
+    if (kind === 'number-line')
+      return [
+        ...(item.spec.expressionId ? [] : [{ key: 'position', name: 'Position', fallback: 0 }]),
+        { key: 'comparison', name: 'Comparison position' },
+        { key: 'minimum', name: 'Visible minimum' },
+        { key: 'maximum', name: 'Visible maximum' },
+        { key: 'subdivisions', name: 'Subdivisions per tick', fallback: 1 },
+      ];
     if (kind === 'rectangle')
       return [
         { key: 'b', name: 'Base (b)', fallback: 8 },

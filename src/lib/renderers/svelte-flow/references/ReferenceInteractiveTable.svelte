@@ -40,7 +40,10 @@
   }
 </script>
 
-<div class="reference-table-scroll nowheel">
+<div
+  class="reference-table-scroll product-table nowheel"
+  style:--product-columns={model.columns.length + 1}
+>
   <table aria-label={model.label} bind:this={table}>
     <thead>
       <tr>

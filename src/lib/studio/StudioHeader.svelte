@@ -7,13 +7,11 @@
   import ActionGroup from '../components/ui/ActionGroup.svelte';
   import { getStudio } from './studio.svelte';
   const studio = getStudio();
-  const project = $derived(studio.document.project);
   const undoStack = $derived(studio.document.undoStack);
   const redoStack = $derived(studio.document.redoStack);
   const dark = $derived(studio.layout.dark);
   const savedStatus = $derived(studio.document.savedStatus);
   const saveWorkspace = studio.document.saveWorkspace;
-  const commit = studio.document.commit;
   const undo = studio.document.undo;
   const redo = studio.document.redo;
   let exportOpen = $state(false);
@@ -31,11 +29,11 @@
     <input
       aria-label="Workspace name"
       class="document-name"
-      value={project.name}
+      value={studio.canvases.name}
       onchange={(event) => {
         const name = event.currentTarget.value.trim();
-        if (name && name !== project.name) commit({ ...project, name });
-        else event.currentTarget.value = project.name;
+        studio.canvases.rename(name);
+        event.currentTarget.value = studio.canvases.name;
       }}
     />
     <span class="save-status" class:save-failed={studio.document.saveFailed} aria-live="polite">

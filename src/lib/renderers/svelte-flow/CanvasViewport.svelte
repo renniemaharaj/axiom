@@ -86,16 +86,18 @@
   });
 
   $effect(() => {
-    if (centerRequest) {
-      const { x, y, preserveZoom } = centerRequest;
-      untrack(
-        () =>
-          void flow.setCenter(x, y, {
-            duration: 250,
-            zoom: preserveZoom ? flow.getZoom() : Math.max(0.7, flow.getZoom()),
-          }),
-      );
-    }
+    if (!centerRequest) return;
+    const { x, y, preserveZoom, objects } = centerRequest;
+    untrack(() => {
+      if (objects?.length && store.width >= 450) {
+        frameCollection({ from: objects, to: [], complete: () => {} }, flow, store);
+      } else {
+        void flow.setCenter(x, y, {
+          duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250,
+          zoom: preserveZoom ? flow.getZoom() : Math.max(0.7, flow.getZoom()),
+        });
+      }
+    });
   });
 </script>
 

@@ -230,6 +230,7 @@ export const triangleReferences: ReferenceDefinition[] = [
   {
     id: 'current-triangle',
     category,
+    example: 'triangle',
     title: 'Triangle properties',
     description: 'Inspect the triangle’s classifications, measurements and constraints.',
     defaultHelp: true,
@@ -241,7 +242,14 @@ export const triangleReferences: ReferenceDefinition[] = [
   {
     id: 'triangle-classification',
     category,
+    example: 'triangle',
     title: 'Triangle classifications',
+    related: classifications.map(idFor),
+    demonstration: () => [
+      text(
+        'The sample has sides 3, 4 and 5. The side lengths are all different, so the triangle is scalene. Since 3² + 4² = 5², it is also right. Open Triangle properties to compare the classifications as you edit its dimensions.',
+      ),
+    ],
     description: 'Classify a triangle by both its side relationships and its angles.',
     applicability: (parent) => (parent.geometry?.triangle ? applies : undefined),
     content: () => [
@@ -254,6 +262,17 @@ export const triangleReferences: ReferenceDefinition[] = [
   },
   ...classifications.map((classification): ReferenceDefinition => ({
     id: idFor(classification),
+    example: 'triangle',
+    exampleSides: (
+      {
+        equilateral: [4, 4, 4],
+        isosceles: [4, 4, 5],
+        scalene: [3, 4, 5],
+        right: [3, 4, 5],
+        acute: [4, 4, 5],
+        obtuse: [3, 4, 6],
+      } as const
+    )[classification],
     category: classification === 'right' ? [...category, 'Trigonometry'] : category,
     title: triangleClassLabels[classification] + ' triangles',
     description:

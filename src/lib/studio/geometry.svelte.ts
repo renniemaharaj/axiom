@@ -66,7 +66,6 @@ export class StudioGeometry {
       y: item.position.y + (shape === 'triangle' ? 220 : 150),
       request: Date.now(),
     };
-    this.studio.layout.showGeometry = false;
   };
 
   applyGeometry = (id: string, edit: GeometryEdit, output?: string): string | undefined => {

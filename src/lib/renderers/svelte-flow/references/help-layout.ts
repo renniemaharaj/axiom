@@ -13,7 +13,7 @@ export interface HelpPlacementInput {
   columns: boolean;
 }
 
-const gap = 23;
+const gap = 16;
 
 function overlap(first: Rect, second: Rect, pad = 0) {
   const width =
@@ -89,6 +89,12 @@ export function placeHelp(
     const add = (x: number, y: number) => candidates.push({ x, y, width, height });
 
     for (let ring = 0; ring < searchRadius; ring++) {
+      if (ring === 0) {
+        add(owner.x + owner.width + gap, owner.y);
+        add(owner.x - width - gap, owner.y);
+        add(owner.x + owner.width + gap, owner.y + owner.height - height);
+        add(owner.x - width - gap, owner.y + owner.height - height);
+      }
       const xStride = width + gap;
       const yStride = height + gap;
       for (let offset = -ring - 1; offset <= ring + 1; offset++) {

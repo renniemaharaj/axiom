@@ -6,6 +6,14 @@ import type { MathInteraction } from './mathInteraction';
 
 import type { ReferenceInteraction } from './references/interaction';
 
+export interface CanvasCenterRequest {
+  x: number;
+  y: number;
+  request: number;
+  preserveZoom?: boolean;
+  objects?: VisualItem[];
+}
+
 export interface CanvasProps {
   edit?: boolean;
   movable?: boolean;
@@ -26,7 +34,7 @@ export interface CanvasProps {
   symbol?: string | undefined;
   dark: boolean;
   fitRequest: number;
-  centerRequest?: { x: number; y: number; request: number; preserveZoom?: boolean } | undefined;
+  centerRequest?: CanvasCenterRequest | undefined;
   playbackFocus?: PlaybackFocus | undefined;
   presenting: string[];
   onGeometryEdit: MathInteraction['geometryEdit'];

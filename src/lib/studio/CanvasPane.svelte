@@ -5,10 +5,12 @@
   import { Layers3, PanelLeftOpen, PanelRightOpen, Plus, Sigma } from 'lucide-svelte';
   import IconButton from '../components/IconButton.svelte';
   import WorkspaceCanvas from '../renderers/svelte-flow/WorkspaceCanvas.svelte';
+  import CanvasTabs from './CanvasTabs.svelte';
   import { getStudio } from './studio.svelte';
 
   const studio = getStudio();
   const settings = studio.embed?.settings;
+  const showTabs = $derived(!settings || (studio.canEdit && studio.canvases.entries.length > 0));
   const project = $derived(studio.document.project);
   const selection = $derived(studio.selection.selection);
   const symbol = $derived(studio.selection.symbol);
@@ -47,7 +49,9 @@
 </script>
 
 <div class="canvas-column">
-  {#if !settings || settings.interface.toolbar}
+  {#if showTabs}
+    <CanvasTabs />
+  {:else if settings?.interface.toolbar}
     <div class="canvas-heading">
       {#if !leftOpen && (!settings || settings.interface.left)}
         <IconButton
@@ -72,54 +76,62 @@
       {/if}
     </div>
   {/if}
-  <div class="canvas" aria-label="Mathematical workspace">
-    <WorkspaceCanvas
-      {visuals}
-      edit={studio.canEdit}
-      movable={studio.canMove}
-      navigate={settings?.interaction.navigate ?? true}
-      showTools={settings?.interface.toolbar ?? true}
-      showHelp={settings?.interface.help ?? true}
-      transparent={settings?.presentation.background === 'transparent'}
-      responsiveFit={settings?.presentation.viewport === 'fit' ||
-        (!!settings && !studio.layout.viewportTarget)}
-      authoredViewport={studio.layout.viewportTarget}
-      padding={settings?.presentation.padding}
-      onViewport={(viewport: WorkspaceViewport) => (studio.layout.viewport = viewport)}
-      visible={() => studio.playback.visible}
-      references={studio.references}
-      links={project.links}
-      focused={selection}
-      dimensionSelection={dimensionPanel ? dimensionTarget : undefined}
-      {symbol}
-      {dark}
-      {fitRequest}
-      {centerRequest}
-      {playbackFocus}
-      {presenting}
-      onEdit={editExpression}
-      onGeometryEdit={applyGeometry}
-      onOpenGeometryFormula={openGeometryFormula}
-      onGeometryInspect={inspectGeometry}
-      onOpenTriangleRelationship={studio.formulas.openTriangleRelationship}
-      onSelectGeometryDimension={selectGeometryDimension}
-      onFocus={setFocus}
-      onSymbol={focusSymbol}
-      onMove={moveNodes}
-      onConnect={connect}
-      onDelete={removeObjects}
-      onMathAction={runMathAction}
-      onInspectSubstitution={inspectSubstitution}
-      onApplySubstitution={applySubstitution}
-      onBrowseStep={browseMathStep}
-      onActivateBranch={activateMathBranch}
-      onRenameBranch={renameBranch}
-      onPinState={pinState}
-      {explanations}
-      onResizeMath={resizeMath}
-      onResizeGeometry={resizeGeometry}
-      onToggleStructure={toggleStructure}
-    />
+  <div
+    class="canvas"
+    id={showTabs ? 'studio-canvas' : undefined}
+    role={showTabs ? 'tabpanel' : undefined}
+    aria-label="Mathematical workspace"
+    bind:this={studio.layout.canvasElement}
+  >
+    {#key studio.canvases.active}
+      <WorkspaceCanvas
+        {visuals}
+        edit={studio.canEdit}
+        movable={studio.canMove}
+        navigate={settings?.interaction.navigate ?? true}
+        showTools={settings?.interface.toolbar ?? true}
+        showHelp={settings?.interface.help ?? true}
+        transparent={settings?.presentation.background === 'transparent'}
+        responsiveFit={settings?.presentation.viewport === 'fit' ||
+          (!!settings && !studio.layout.viewportTarget)}
+        authoredViewport={studio.layout.viewportTarget}
+        padding={settings?.presentation.padding}
+        onViewport={(viewport: WorkspaceViewport) => (studio.layout.viewport = viewport)}
+        visible={() => studio.playback.visible}
+        references={studio.references}
+        links={project.links}
+        focused={selection}
+        dimensionSelection={dimensionPanel ? dimensionTarget : undefined}
+        {symbol}
+        {dark}
+        {fitRequest}
+        {centerRequest}
+        {playbackFocus}
+        {presenting}
+        onEdit={editExpression}
+        onGeometryEdit={applyGeometry}
+        onOpenGeometryFormula={openGeometryFormula}
+        onGeometryInspect={inspectGeometry}
+        onOpenTriangleRelationship={studio.formulas.openTriangleRelationship}
+        onSelectGeometryDimension={selectGeometryDimension}
+        onFocus={setFocus}
+        onSymbol={focusSymbol}
+        onMove={moveNodes}
+        onConnect={connect}
+        onDelete={removeObjects}
+        onMathAction={runMathAction}
+        onInspectSubstitution={inspectSubstitution}
+        onApplySubstitution={applySubstitution}
+        onBrowseStep={browseMathStep}
+        onActivateBranch={activateMathBranch}
+        onRenameBranch={renameBranch}
+        onPinState={pinState}
+        {explanations}
+        onResizeMath={resizeMath}
+        onResizeGeometry={resizeGeometry}
+        onToggleStructure={toggleStructure}
+      />
+    {/key}
     {#if !project.items.length}
       <EmptyState message="Your canvas is empty">
         {#snippet icon()}<Sigma size={29} />{/snippet}

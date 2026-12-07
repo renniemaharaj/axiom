@@ -30,7 +30,7 @@
   };
   const definition = $state<EmbedDefinition>({
     version: 1,
-    workspace: studio.document.workspaceSnapshot(),
+    workspace: studio.document.canvasSnapshot(),
     settings: defaults,
   });
   const runtime = new URL('/embed', location.origin).href;
