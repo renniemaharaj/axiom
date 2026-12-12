@@ -1,3 +1,5 @@
+import { recapReferences } from '../learning/recaps';
+import { lessonReferences } from '../learning/lesson-references';
 import { foundationReferences } from './foundations';
 import type { VisualItem } from '../project';
 import { multiplicationReference } from './arithmetic';
@@ -24,6 +26,8 @@ const catalog = [
   ...triangleReferences,
   ...pythagoreanReferences,
   multiplicationReference,
+  ...lessonReferences,
+  ...recapReferences,
 ];
 for (const id of featuredIds) {
   const definition = catalog.find((entry) => entry.id === id);

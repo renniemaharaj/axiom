@@ -10,6 +10,7 @@
     role = 'inline',
     layout = 'inline',
     onSymbol,
+    symbolLabels,
     selected,
     fit = false,
     featureKeys,
@@ -18,6 +19,7 @@
     expression: Expr;
     role?: Role;
     layout?: 'inline' | 'display';
+    symbolLabels?: ReadonlyMap<string, string> | undefined;
     onSymbol?: ((id: string, event: MouseEvent | KeyboardEvent) => void) | undefined;
     selected?: string | undefined;
     fit?: boolean;
@@ -31,6 +33,7 @@
     ? layoutInlineNotation(expression, notationSize[role])
     : layoutNotation([expression], notationSize[role])}
   {onSymbol}
+  {symbolLabels}
   {selected}
   {fit}
   {featureKeys}

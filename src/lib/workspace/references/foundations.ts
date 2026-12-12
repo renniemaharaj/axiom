@@ -1,3 +1,4 @@
+import { parse } from '../../engine/mathematics/expression';
 import { formula, text } from './content';
 import {
   applies,
@@ -101,7 +102,8 @@ export const foundationReferences = [
       text(
         'Zero counts an empty collection. On the number line it also marks the origin, the reference point for signed positions.',
       ),
-      formula('n+1', 'Successor S(n) ='),
+      text('Here n stands for the current count. Adding one gives the next count.'),
+      { kind: 'formula', expression: parse('n+1'), label: 'Successor S(n) =', contextual: true },
       text(
         'Start at zero and apply the successor repeatedly. Each application adds one and produces a different natural number. There is no last natural number. A finite diagram can only display a portion of this sequence.',
       ),
@@ -126,7 +128,7 @@ export const foundationReferences = [
       text(
         'Zero is the origin. Positive positions lie to its right and negative positions to its left. Each +1 moves one unit right, and each −1 moves one unit left. A point farther right represents a greater number.',
       ),
-      formula('abs(-3)=3', 'Distance from zero'),
+      { kind: 'formula', expression: parse('abs(-3)=3'), label: 'Distance from zero', contextual: true },
       formula('(-3)+3=0', 'Opposites are additive inverses'),
       text(
         'Integer marks are discrete. In a continuous view, every point represents a real number, including points between adjacent marks.',
@@ -163,7 +165,7 @@ export const foundationReferences = [
     description: 'Predecessors, signs, magnitude and movement across zero.',
     keywords: ['P(n)=n-1', 'subtraction', 'signed quantity', 'additive inverse'],
     content: () => [
-      formula('n-1', 'Predecessor P(n) ='),
+      { kind: 'formula', expression: parse('n-1'), label: 'Predecessor P(n) =', contextual: true },
       text(
         'There is no natural number immediately before zero. Extending the line to the left gives −1, −2, and so on. The integers include zero and the natural numbers together with their negatives.',
       ),

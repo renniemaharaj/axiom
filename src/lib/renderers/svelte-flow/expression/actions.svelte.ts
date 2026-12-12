@@ -114,7 +114,7 @@ export class ExpressionActions {
 
   apply = (change: MathematicalChange): void => {
     if (this.interaction.gestures.foreign && change.request?.sourceReference) {
-      const problem = this.interaction.session.applySubstitution(this.interaction.gestures.foreign);
+      const problem = this.interaction.session.applySubstitution?.(this.interaction.gestures.foreign);
       if (problem) this.interaction.overlay.error = problem;
       else this.interaction.overlay.dismiss();
       return;

@@ -1,3 +1,4 @@
+import type { AssessmentProgress } from './learning/assessment';
 import { linePositionExpression } from '../engine/spatial/number-line';
 import type { HelpPreferences, ReferenceOptions } from './references/model';
 import type { GeometryTransition } from '../engine/geometry/geometry-animation';
@@ -87,6 +88,7 @@ export interface ReferenceItem extends Item {
   reference: string;
   parentId?: string | undefined;
   options?: ReferenceOptions | undefined;
+  assessment?: AssessmentProgress | undefined;
 }
 
 export type WorkspaceItem = ExpressionItem | SpatialItem | ReferenceItem;

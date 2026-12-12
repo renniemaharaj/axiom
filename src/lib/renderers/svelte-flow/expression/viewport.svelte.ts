@@ -98,7 +98,7 @@ export class ExpressionViewport {
         return index.has(first) && index.has(owner);
       });
     this.selectedOwners = multiple ? [first, owner] : [owner];
-    this.interaction.props.onSelect(owner);
+    this.interaction.props.onSelect?.(owner);
     this.interaction.overlay.mode = 'actions';
     this.interaction.overlay.open = true;
     if (

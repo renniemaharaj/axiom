@@ -18,6 +18,8 @@
   import InspectorSection from '../components/inspector/InspectorSection.svelte';
   import InspectorRow from '../components/inspector/InspectorRow.svelte';
 
+  import NumberStepper from '../components/ui/NumberStepper.svelte';
+  let count = $state(3);
   let confirming = $state(false);
   let confirmed = $state(false);
   let checked = $state(true);
@@ -72,6 +74,13 @@
         </SelectFrame>
       {/snippet}
     </InspectorRow>
+    <NumberStepper
+      label="Counters"
+      min={0}
+      max={4}
+      value={count}
+      onChange={(n: number) => (count = n)}
+    />
     <Checkbox bind:checked>Show measurement units</Checkbox>
     <StatusMessage message="Enter a finite numerical value." kind="error" />
     <StatusMessage message="Transformation applied." kind="valid" />

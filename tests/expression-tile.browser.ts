@@ -821,7 +821,7 @@ test('moves the surviving 60 to its centered keyframe without a position jump', 
   await expect(tile.getByRole('button', { name: 'Select 60', exact: true })).toBeVisible();
 
   const progression = page.getByRole('region', { name: 'Mathematical Progression' });
-  await progression.getByRole('button', { name: /^3 Algebra$/ }).click();
+  await progression.getByRole('button', { name: /^4 Algebra$/ }).click();
   await progression.getByRole('button', { name: 'Expression', exact: true }).click();
   const editor = page.locator('#expression-source');
   for (const input of ['x+1', 'x+2', 'x+3']) {

@@ -3,6 +3,7 @@
   import { X } from 'lucide-svelte';
   import { format } from '../../../engine/mathematics/expression';
   import { indexExpression } from '../../../engine/mathematics/structure';
+  import ExpressionNotationHelp from '../learning/ExpressionNotationHelp.svelte';
   import ExpressionNotation from '../ExpressionNotation.svelte';
   import { getExpressionInteraction } from './expression-interaction.svelte';
   import ExpressionHistory from './ExpressionHistory.svelte';
@@ -51,10 +52,16 @@
       Selected term −{format(structure.node)}
     </p>{/if}
   <p>{mode === 'inverse' ? info?.inverse : info?.explanation}</p>
+  {#if mode === 'explain'}
+    <ExpressionNotationHelp node={selection?.node} />
+  {/if}
 {:else if mode === 'history'}
   <ExpressionHistory />
 {:else if mode === 'notation'}
   <ExpressionNotationControls />
+  {#if notation === 'normalize'}
+    <ExpressionNotationHelp id="normalize" />
+  {/if}
 {:else if mode === 'parameter'}
   <p>{offer?.explanation}</p>
   <form

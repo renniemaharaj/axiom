@@ -3,6 +3,14 @@
   import IconButton from '../components/IconButton.svelte';
   import type { ReferenceOptions } from '../workspace/references/model';
   import { referenceById } from '../workspace/references/registry';
+  import {
+    blankResponse,
+    updateAssessment,
+    type AssessmentProgress,
+    type AssessmentPatch,
+  } from '../workspace/learning/assessment';
+  import RecapBoard from '../renderers/svelte-flow/learning/RecapBoard.svelte';
+  import { recapGroup } from '../workspace/learning/recaps';
   import TileHeader from '../renderers/svelte-flow/TileHeader.svelte';
   import TileSurface from '../renderers/svelte-flow/TileSurface.svelte';
   import ReferenceContent from '../renderers/svelte-flow/references/ReferenceContent.svelte';
@@ -13,6 +21,14 @@
   let chartOptions = $state<ReferenceOptions>({ row: 6, column: 5 });
   const proof = referenceById('pythagoras-proof');
   let visible = $state(true);
+  const review = recapGroup('recap-numbers');
+  const notation = referenceById('notation');
+  let learningProgress = $state<AssessmentProgress>({
+    'test-zero': { correct: true, response: { ...blankResponse(), picks: ['0'] } },
+    'test-odd': { correct: false, response: { ...blankResponse(), picks: ['12'] } },
+  });
+  let linked = $state<string>();
+  const linkedReference = $derived(linked ? referenceById(linked) : undefined);
   let options = $state<ReferenceOptions>({});
 </script>
 
@@ -58,4 +74,33 @@
       onOptions={(patch: ReferenceOptions) => (chartOptions = { ...chartOptions, ...patch })}
     />
   </TileSurface>
+{/if}
+
+{#if notation && visible}
+  <TileSurface id="showcase-notation" kind="reference" width={420} selected={false} experimental={false}>
+    <TileHeader title={notation.title}>
+      {#snippet icon()}<BookOpen size={15} />{/snippet}
+    </TileHeader>
+    <ReferenceContent definition={notation} context={{ options: {} }} />
+  </TileSurface>
+{/if}
+
+{#if review && visible}
+  <TileSurface id="showcase-recap" kind="reference" width={440} selected={false} experimental={false}>
+    <TileHeader title="Number foundations — Section review"
+      >{#snippet icon()}<BookOpen size={15} />{/snippet}</TileHeader
+    >
+    <div class="reference-content">
+      <RecapBoard
+        group={review}
+        title="Number foundations — Recap & knowledge test"
+        progress={learningProgress}
+        save={(patch: AssessmentPatch) => (learningProgress = updateAssessment(learningProgress, patch))}
+        onNavigate={(id: string) => (linked = id)}
+      />
+    </div>
+  </TileSurface>
+  {#if linkedReference}
+    <ReferenceContent definition={linkedReference} context={{ options: {} }} />
+  {/if}
 {/if}

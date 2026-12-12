@@ -4,7 +4,7 @@
   import Button from '../components/ui/Button.svelte';
   import PanelHeading from '../components/ui/PanelHeading.svelte';
   import ScrollArea from '../components/ui/ScrollArea.svelte';
-  import { progression } from '../workspace/references/progression';
+  import { progression, recapId, recapTitle } from '../workspace/references/progression';
   import { getStudio } from './studio.svelte';
   import { spatialTools } from './studio-tools';
   import ProgressionTools from './ProgressionTools.svelte';
@@ -38,27 +38,19 @@
       </Button>
       {#if expanded[group.id]}
         <ol class="progression-topics">
-          {#each group.topics as topic, topicIndex (topic.title)}
+          {#each [...group.topics, { reference: recapId(group.id), title: recapTitle, tools: undefined, geometry: false }] as topic, topicIndex (topic.title)}
             {@const shortcut =
               topic.reference && topic.tools?.length === 1
                 ? spatialTools.find((tool) => tool.kind === topic.tools?.[0])
                 : undefined}
             <li>
-              {#if topic.reference}
-                {@const id = topic.reference}
-                {@const active = studio.references.selectedId === id}
-                <Button
-                  class="progression-topic"
-                  aria-current={active ? 'true' : undefined}
-                  onclick={() => studio.references.open(id)}
-                >
-                  <strong>{index + 1}.{topicIndex + 1}</strong> <span>{topic.title}</span>
-                </Button>
-              {:else}
-                <span class="progression-topic"
-                  ><strong>{index + 1}.{topicIndex + 1}</strong> {topic.title}</span
-                >
-              {/if}
+              <Button
+                class="progression-topic"
+                aria-current={studio.references.selectedId === topic.reference ? 'true' : undefined}
+                onclick={() => studio.references.open(topic.reference)}
+              >
+                <strong>{index + 1}.{topicIndex + 1}</strong> <span>{topic.title}</span>
+              </Button>
               {#if studio.canEdit && shortcut}
                 <span class="progression-create">
                   <IconButton

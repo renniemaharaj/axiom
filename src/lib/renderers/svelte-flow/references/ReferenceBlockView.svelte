@@ -9,6 +9,8 @@
     TableSelection,
   } from '../../../workspace/references/model';
   import { referenceById } from '../../../workspace/references/registry';
+  import LearningFormula from '../learning/LearningFormula.svelte';
+  import LearningReferenceBlock from '../learning/LearningReferenceBlock.svelte';
   import ExpressionNotation from '../ExpressionNotation.svelte';
   import ReferenceTable from './ReferenceTable.svelte';
   import NumberSystems from './NumberSystems.svelte';
@@ -47,9 +49,13 @@
 {:else if block.kind === 'formula'}
   <div class="reference-formula" class:selected-product={block.label === 'Selected product'}>
     {#if block.label}<span>{block.label}</span>{/if}
-    <div role="math" aria-label={format(block.expression)}>
-      <ExpressionNotation expression={block.expression} />
-    </div>
+    {#if block.contextual}
+      <LearningFormula expression={block.expression} {onNavigate} />
+    {:else}
+      <div role="math" aria-label={format(block.expression)}>
+        <ExpressionNotation expression={block.expression} />
+      </div>
+    {/if}
   </div>
 {:else if block.kind === 'list'}
   <section class="reference-list">
@@ -84,7 +90,7 @@
     onchange={(event: InputChange) => changeOptions({ [block.key]: event.currentTarget.checked })}
     >{block.label}</Checkbox
   >
-{:else}
+{:else if block.kind === 'links'}
   <nav class="reference-related" aria-label="Related references">
     {#each block.ids as id (id)}
       {@const target = referenceById(id)}
@@ -93,4 +99,6 @@
       {/if}
     {/each}
   </nav>
+{:else}
+  <LearningReferenceBlock {block} {onNavigate} />
 {/if}

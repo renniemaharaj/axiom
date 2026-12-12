@@ -56,12 +56,17 @@ export type ReferenceBlock =
   | { kind: 'observation'; text: string }
   | { kind: 'number-systems' }
   | { kind: 'quantity'; initial: number }
-  | { kind: 'formula'; expression: Expr; label?: string }
+  | { kind: 'formula'; expression: Expr; label?: string; contextual?: boolean }
   | { kind: 'list'; title?: string; entries: string[] }
   | { kind: 'table'; label: string; headings: string[]; rows: string[][]; rowTones?: Tone[] }
   | { kind: 'diagram'; label: string; scene: Scene }
   | { kind: 'numbers'; fields: NumberField[]; squarePresets?: readonly number[] }
   | { kind: 'links'; ids: string[] }
+  | { kind: 'notation'; ids: string[] }
+  | { kind: 'workpad'; expression: Expr }
+  | { kind: 'sieve' }
+  | { kind: 'complex-plane' }
+  | { kind: 'proof'; note: string; steps: string[] }
   | { kind: 'interactive-table'; model: InteractiveTable }
   | { kind: 'toggle'; key: string; label: string }
   | {
@@ -104,6 +109,7 @@ export interface ReferenceDefinition {
   exampleSides?: readonly [number, number, number];
   demonstration?: (context: ReferenceContext) => ReferenceBlock[];
   experiment?: ReferenceExperiment;
+  exploration?: (context: ReferenceContext) => ReferenceBlock[];
   defaultHelp?: boolean | undefined;
   applicability?: (parent: VisualItem) => Applicability | undefined;
   duringPlayback?: (parent: VisualItem) => boolean;

@@ -1,10 +1,9 @@
 <script lang="ts">
-  import type { InputChange } from '../../../components/ui/callbacks';
   import { SlidersHorizontal } from 'lucide-svelte';
   import IconButton from '../../../components/IconButton.svelte';
   import Popover from '../../../components/ui/Popover.svelte';
   import SegmentedControl from '../../../components/ui/SegmentedControl.svelte';
-  import Input from '../../../components/ui/Input.svelte';
+  import NumberStepper from '../../../components/ui/NumberStepper.svelte';
   import {
     numericOption,
     type NumberField,
@@ -31,18 +30,6 @@
 
   function setSize(size: number) {
     onOptions(Object.fromEntries(fields.map((field, index) => [field.key, index % 2 ? size : 1])));
-  }
-
-  function change(input: HTMLInputElement, field: NumberField) {
-    const value = input.valueAsNumber;
-    if (!Number.isFinite(value)) {
-      input.value = String(numericOption(options, field));
-      return;
-    }
-
-    const adjusted = numericOption({ [field.key]: field.step ? value : Math.round(value) }, field);
-    input.value = String(adjusted);
-    onOptions({ [field.key]: adjusted });
   }
 </script>
 
@@ -75,17 +62,14 @@
 {#snippet ranges()}
   <div class="reference-numbers">
     {#each fields as field (field.key)}
-      <label>
-        {field.label}
-        <Input
-          type="number"
-          value={numericOption(options, field)}
-          min={field.min}
-          max={field.max}
-          step={field.step ?? 1}
-          onchange={(event: InputChange) => change(event.currentTarget, field)}
-        />
-      </label>
+      <NumberStepper
+        label={field.label}
+        value={numericOption(options, field)}
+        min={field.min}
+        max={field.max}
+        step={field.step ?? 1}
+        onChange={(value: number) => onOptions({ [field.key]: value })}
+      />
     {/each}
   </div>
 {/snippet}

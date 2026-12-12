@@ -11,6 +11,7 @@
     targetQualities = {},
     activeTarget,
     onSymbol,
+    symbolLabels,
     onNavigate,
     featureKeys,
     activeFeatures = [],
@@ -23,6 +24,7 @@
     targets?: Record<string, number>;
     targetQualities?: Record<string, 'high' | 'moderate' | 'low'>;
     activeTarget?: string | undefined;
+    symbolLabels?: ReadonlyMap<string, string> | undefined;
     onSymbol?: ((id: string, event: MouseEvent | KeyboardEvent) => void) | undefined;
     onNavigate?: ((event: KeyboardEvent, id: string) => void) | undefined;
     featureKeys?: ReadonlyMap<string, readonly string[]> | undefined;
@@ -59,7 +61,7 @@
   {#each scene.elements as element (element.id)}
     {@const features = element.features ?? (element.owner ? featureKeys?.get(element.owner) : undefined)}
     {@const featured = features?.some((feature) => activeFeatures.includes(feature))}
-    {#if element.owner && onSymbol}
+    {#if element.owner && onSymbol && (!symbolLabels || symbolLabels.has(element.owner))}
       <g
         class="nodrag symbol"
         class:active={selected === element.owner || selections.includes(element.owner)}
@@ -76,11 +78,12 @@
         data-symbol={element.owner}
         data-geometry-feature={features?.join(' ')}
         data-feature-active={featured || undefined}
-        aria-label={(element.kind === 'text'
-          ? `Select ${element.text}`
-          : `Select ${element.label ?? 'mathematical operator'}`) +
-          (element.kind === 'pending-shift' ? `, ${element.count} decimal places` : '') +
-          (targets[element.owner] !== undefined ? `, target rank ${targets[element.owner]}` : '')}
+        aria-label={symbolLabels?.get(element.owner) ??
+          (element.kind === 'text'
+            ? `Select ${element.text}`
+            : `Select ${element.label ?? 'mathematical operator'}`) +
+            (element.kind === 'pending-shift' ? `, ${element.count} decimal places` : '') +
+            (targets[element.owner] !== undefined ? `, target rank ${targets[element.owner]}` : '')}
         onclick={(event) => select(event, element)}
         onkeydown={(event) => key(event, element)}
       >

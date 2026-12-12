@@ -34,12 +34,12 @@ export class ExpressionOverlay {
       resize.observe(scroll);
       resize.observe(element);
       window.addEventListener('resize', this.place);
-      scroll.addEventListener('scroll', this.place);
+      window.addEventListener('scroll', this.place, true);
       return () => {
         observer.disconnect();
         resize.disconnect();
         window.removeEventListener('resize', this.place);
-        scroll.removeEventListener('scroll', this.place);
+        window.removeEventListener('scroll', this.place, true);
       };
     });
 

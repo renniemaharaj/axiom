@@ -89,9 +89,9 @@
 {#if step.conditions.some((line) => line.length)}<p>
     Conditions {step.conditions.flat().join(', ')}
   </p>{/if}
-{#if access.edit}
+{#if access.edit && session.pin}
   <div class="panel-actions">
-    <button type="button" class="text-button" onclick={() => session.pin(item.id, branch.id, step.id)}
+    <button type="button" class="text-button" onclick={() => session.pin?.(item.id, branch.id, step.id)}
       >Pin this state as an output</button
     >
   </div>

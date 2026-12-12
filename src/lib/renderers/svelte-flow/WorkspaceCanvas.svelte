@@ -21,6 +21,11 @@
   let nodes = $state.raw<MathFlowNode[]>([]);
   let edges = $state.raw<Edge[]>([]);
   let pan = $state(false);
+  let ctrlPressed = $state(false);
+  const effectivePan = $derived(pan || (navigate && ctrlPressed));
+  function trackCtrl(event: KeyboardEvent) {
+    ctrlPressed = event.ctrlKey;
+  }
   let moving = false;
   setContext(symbolSelection, (id: string, owner: string) => props.onSymbol(id, owner));
   setContext(
@@ -53,7 +58,7 @@
     nodes = projectNodes(
       untrack(() => nodes),
       moving,
-      pan || !movable,
+      effectivePan || !movable,
       {
         visuals: props.visuals,
         focused: props.focused,
@@ -81,6 +86,8 @@
   }
 </script>
 
+<svelte:window onkeydown={trackCtrl} onkeyup={trackCtrl} onblur={() => (ctrlPressed = false)} />
+
 <SvelteFlow
   bind:nodes
   bind:edges
@@ -88,27 +95,22 @@
   colorMode={props.dark ? 'dark' : 'light'}
   minZoom={minimumZoom}
   maxZoom={2.5}
-  panOnDrag={navigate && (pan ? true : [1, 2])}
+  panOnDrag={navigate && (effectivePan ? true : [1, 2])}
   zoomOnScroll={navigate}
   zoomOnPinch={navigate}
   {...navigate ? {} : { zoomActivationKey: null, panActivationKey: null }}
   autoPanOnNodeFocus={navigate}
   autoPanOnNodeDrag={navigate}
   autoPanOnConnect={navigate}
+  panActivationKey={null}
   nodesConnectable={edit}
   deleteKey={edit ? 'Backspace' : null}
-  selectionOnDrag={!pan}
-  multiSelectionKey={['Shift', 'Meta', 'Control']}
+  selectionOnDrag={!effectivePan}
+  multiSelectionKey={['Shift', 'Meta']}
   zoomOnDoubleClick={false}
   onnodeclick={({ node, event }) => {
-    if (
-      edit &&
-      event instanceof MouseEvent &&
-      event.detail === 2 &&
-      node.data.item.kind === 'expression' &&
-      !node.data.geometry
-    )
-      props.onEdit(node.id);
+    const expression = node.data.item.kind === 'expression' && !node.data.geometry;
+    if (edit && expression && event instanceof MouseEvent && event.detail === 2) props.onEdit(node.id);
   }}
   onselectionchange={({ nodes: selection }) => focusNodes(selection)}
   onnodedragstart={() => (moving = true)}

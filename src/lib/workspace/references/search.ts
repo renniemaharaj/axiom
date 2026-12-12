@@ -1,3 +1,4 @@
+import { notationById } from '../learning/notation';
 import { format } from '../../engine/mathematics/expression';
 import type { ReferenceBlock, ReferenceDefinition } from './model';
 
@@ -6,8 +7,17 @@ function blockTerms(block: ReferenceBlock): string[] {
     case 'text':
     case 'observation':
       return [block.text];
+    case 'workpad':
+      return [format(block.expression)];
     case 'formula':
       return [format(block.expression), block.label ?? ''];
+    case 'notation':
+      return block.ids.flatMap((id) => {
+        const entry = notationById(id);
+        return entry ? [entry.symbol, entry.name, ...entry.examples] : [];
+      });
+    case 'proof':
+      return block.steps;
     case 'list':
       return [block.title ?? '', ...block.entries];
     case 'table':

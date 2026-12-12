@@ -120,7 +120,7 @@ export class ExpressionGestures {
       const targetTile = destination?.dataset.mathTile;
       const targetStep = destination?.dataset.mathStep;
       if (!targetTile || !targetStep) return [];
-      this.foreign = this.interaction.session.inspectSubstitution({
+      this.foreign = this.interaction.session.inspectSubstitution?.({
         tile: this.interaction.props.item.id,
         step: this.interaction.history.step.id,
         element: this.pointer.source,

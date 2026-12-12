@@ -16,11 +16,11 @@
     class?: string;
     floating?: boolean;
     open?: boolean;
-    trigger: Snippet<[string, boolean, (event: MouseEvent) => void]>;
+    trigger: Snippet<[string, boolean, (event: MouseEvent | KeyboardEvent) => void]>;
     children: Snippet<[(restoreFocus?: boolean) => void]>;
   } = $props();
 
-  let triggerElement: HTMLElement | undefined;
+  let triggerElement: HTMLElement | SVGElement | undefined;
   let panel = $state<HTMLElement>();
   let placement = $state<{ top?: number; bottom?: number; right: number; height: number }>();
 
@@ -36,8 +36,9 @@
     };
   }
 
-  function toggle(event: MouseEvent) {
-    if (!(event.currentTarget instanceof HTMLElement)) return;
+  function toggle(event: MouseEvent | KeyboardEvent) {
+    if (!(event.currentTarget instanceof HTMLElement || event.currentTarget instanceof SVGElement))
+      return;
     triggerElement = event.currentTarget;
     open = !open;
     place();

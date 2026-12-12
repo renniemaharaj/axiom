@@ -15,7 +15,7 @@
 
   const { references, layout } = getStudio();
   const index = indexReferences(allReferences());
-  const categories = ['All', ...progression.map((group) => group.category)];
+  const categories = ['All', ...new Set(progression.map((group) => group.category))];
   const pageSize = 5;
   let category = $state('All');
   let query = $state('');

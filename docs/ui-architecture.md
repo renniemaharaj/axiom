@@ -31,6 +31,14 @@ The studio model and per-tile expression interaction use Svelte context at the o
 - Use `EmptyState` and `StatusMessage` for empty views and feedback. Use `ExpressionSource` for written math entry with shared Enter, Escape, and keypad behavior, and `ExpressionNotation` to render an expression tree.
 - Compose `TileSurface`, `TileHeader`, `NodeConnector`, and `NodeOutputRow` inside the flow adapter. The existing tile body, footer, branch outputs, and resize controls provide common canvas behavior. Geometry can lay out measurements in pairs, expressions can expose branch strips, and spatial or graph tiles can supply their own scene.
 
+## Learning references
+
+Keep a section review on its reference tile so the canvas, inspector, and timeline keep their usual roles. Recap links a key idea to its lesson, Practice offers hints and retries, and Knowledge test records answers. Render the assessment only in the selected mode; store submissions on the reference item rather than creating a separate practice canvas.
+
+A demonstration should show a worked example. An experiment should ask the learner to predict something, change an input, and inspect the consequence. For example, the parity demonstration pairs seven counters, then eight; its experiment changes the integer without introducing unrelated classifications. Use `NumberStepper` for bounded numeric entry and keep a slider when dragging directly represents the mathematical action. Group fields by content width so they can wrap as the reference tile narrows.
+
+For symbolic experiments, author a `workpad` block with an engine expression. It composes `ExpressionWorkspace`, the same symbol selection, toolbar, previews, drag rules, animation, and branch history used in an expression tile. Both hosts use `workspace/expression-commands.ts` to plan and record transformations. A reference owns scratch history per activity for its open session; reset returns only that example to its starting expression. Canvas-only actions such as wiring a pinned output are not offered there. Keep explanatory identities as notation rather than creating a new editable document for each line of a proof.
+
 ## Typography and tokens
 
 Both themes supply the same surface, foreground, border, accent, focus, and validation roles from `src/styles/tokens.css`. The file also defines the spacing scale, radii, row and control sizes, icon sizes, shadows, disabled opacity, motion durations, and stacking layers. Use local dimensions for spatial coordinates and content-driven layout such as graph proportions and minimum tile sizes.

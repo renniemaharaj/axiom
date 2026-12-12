@@ -1,3 +1,4 @@
+import type { MathInteraction } from '../mathInteraction';
 import { ArrowLeftRight, Brackets, Divide, Equal, Merge, Pencil, Play, Sigma } from 'lucide-svelte';
 import { type ShiftDirection } from '../../../engine/mathematics/pending-shift';
 import { actionsFor } from '../../../engine/transformations/registry';
@@ -43,6 +44,9 @@ export type Offer = ReturnType<typeof actionsFor>[number];
 
 export type PointerGesture = { id: number; source: string; x: number; y: number; active: boolean };
 
+export type ExpressionCommands = Pick<MathInteraction, 'action' | 'browse' | 'rename'> &
+  Partial<Pick<MathInteraction, 'pin' | 'inspectSubstitution' | 'applySubstitution'>>;
+
 export type ExpressionProps = {
   item: ExpressionItem;
   initialScene: Scene;
@@ -50,5 +54,6 @@ export type ExpressionProps = {
   view?: MathSelection | undefined;
   explanations: boolean;
   committedTrace?: VisualItem['committedTrace'];
-  onSelect: (owner: string) => void;
+  commands?: ExpressionCommands;
+  onSelect?: (owner: string) => void;
 };

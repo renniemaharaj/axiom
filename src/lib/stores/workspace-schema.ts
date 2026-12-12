@@ -306,6 +306,24 @@ const referenceItem = z.extend(item, {
   reference: text,
   parentId: z.optional(text),
   options: z.optional(referenceOptions),
+  assessment: z.optional(
+    z.record(
+      text,
+      z.object({
+        correct: z.boolean(),
+        response: z.object({
+          text: z.string().check(z.maxLength(2000)),
+          picks: names,
+          matches: z.record(text, text),
+          x: finite,
+          y: finite,
+          base: finite,
+          height: finite,
+          expression: z.optional(expression),
+        }),
+      }),
+    ),
+  ),
 });
 
 const canvas = z.object({

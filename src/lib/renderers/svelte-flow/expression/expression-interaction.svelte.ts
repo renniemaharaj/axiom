@@ -7,17 +7,21 @@ import { ExpressionGestures } from './gestures.svelte';
 import { ExpressionNotation } from './notation.svelte';
 import { ExpressionAnimation } from './animation.svelte';
 import { mathInteraction, type MathInteraction } from '../mathInteraction';
-import type { ExpressionProps } from './expression-types';
+import type { ExpressionProps, ExpressionCommands } from './expression-types';
 
 const expressionContext = Symbol('ExpressionInteraction');
 
 export class ExpressionInteraction {
-  readonly session = getContext<MathInteraction>(mathInteraction);
+  private readonly canvasCommands = getContext<MathInteraction>(mathInteraction);
 
   constructor(private readonly readProps: () => ExpressionProps) {}
 
   get props(): ExpressionProps {
     return this.readProps();
+  }
+
+  get session(): ExpressionCommands {
+    return this.props.commands ?? this.canvasCommands;
   }
 
   readonly viewport = new ExpressionViewport(this);

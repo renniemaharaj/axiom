@@ -41,7 +41,12 @@ test('browses the progression and complete reference index with narrow category 
   await progression.getByRole('button', { name: /Number foundations/ }).press('Enter');
   await expect(progression.getByRole('button', { name: /What is a number/ })).toHaveCount(0);
   await progression.getByRole('button', { name: /Number foundations/ }).press('Enter');
-  await expect(progression.getByRole('button', { name: /1\.5 Number systems/ })).toBeVisible();
+  await expect(progression.getByRole('button', { name: /1\.5 Even and odd numbers/ })).toBeVisible();
+  await expect(progression.getByRole('button', { name: /1\.6 Recap/ })).toBeVisible();
+  await progression.getByRole('button', { name: /Number systems and properties/ }).press('Enter');
+  await expect(
+    progression.getByRole('button', { name: /3\.1 Natural numbers and integers/ }),
+  ).toBeVisible();
   await page.keyboard.press('Control+k');
   await expect(search(page)).toBeFocused();
   await search(page).fill('x² = −1');

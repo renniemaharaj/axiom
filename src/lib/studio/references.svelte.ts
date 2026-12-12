@@ -1,3 +1,6 @@
+import type { LessonWorkpad } from '../renderers/svelte-flow/learning/lesson-workpad.svelte';
+import { tick } from 'svelte';
+import { updateAssessment, type AssessmentPatch } from '../workspace/learning/assessment';
 import type { Point } from '../engine/scene/model';
 import { geometryItem, recordGeometry } from '../workspace/geometry';
 import type { ReferenceSession } from '../renderers/svelte-flow/references/interaction';
@@ -30,7 +33,16 @@ export class StudioReferences {
     return session;
   };
 
-  clearSessions = (): void => this.sessions.clear();
+  openLessonEditor = (owner: string, pad: LessonWorkpad): void => {
+    if (!this.studio.canEdit) return;
+    this.explore(owner).activePad = pad;
+    this.studio.selection.setFocus([owner]);
+    this.studio.layout.revealInspector();
+  };
+
+  clearSessions = (): void => {
+    this.sessions.clear();
+  };
 
   target = $state.raw<{ definition: ReferenceDefinition; ids: string[] }>();
 
@@ -89,6 +101,26 @@ export class StudioReferences {
     } else {
       this.openCanvas(definition);
     }
+  };
+
+  openFromContext = async (reference: string): Promise<void> => {
+    const { canvases, selection, layout } = this.studio;
+    const before = canvases.active;
+    this.open(reference);
+    await tick();
+
+    if (canvases.active !== before) {
+      document.getElementById('canvas-tab-' + (canvases.active || 'main'))?.focus();
+      return;
+    }
+
+    const selected = selection.selected;
+    if (selected?.kind !== 'reference' || selected.reference !== reference) return;
+    layout.canvasElement
+      ?.querySelector<HTMLElement>(
+        `[data-testid="object-${CSS.escape(selected.id)}"] .reference-content`,
+      )
+      ?.focus({ preventScroll: true });
   };
 
   chooseTarget = (reference: string, parentId: string): void => {
@@ -232,6 +264,23 @@ export class StudioReferences {
         ...project,
         items: project.items.map((item) =>
           item.id === id ? { ...item, help: { enabled: false, ...item.help, ...patch } } : item,
+        ),
+      },
+      { preservePlayback: true },
+    );
+  };
+
+  setAssessment = (id: string, patch: AssessmentPatch): void => {
+    const { document, canEdit } = this.studio;
+    if (!canEdit) return;
+    const project = document.project;
+    document.commit(
+      {
+        ...project,
+        items: project.items.map((item) =>
+          item.kind === 'reference' && item.id === id
+            ? { ...item, assessment: updateAssessment(item.assessment ?? {}, patch) }
+            : item,
         ),
       },
       { preservePlayback: true },

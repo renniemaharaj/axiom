@@ -1,14 +1,9 @@
+import { planExpressionAction, recordExpressionSteps } from '../workspace/expression-commands';
 import { type UnitId } from '../engine/measurement/units';
 import { previewCrossTileSubstitution } from '../workspace/substitution';
 import { format } from '../engine/mathematics/expression';
-import {
-  beginDerivation,
-  branchOf,
-  recordStep,
-  stepAt,
-  type DerivationStep,
-} from '../workspace/derivations';
-import { actionsFor, traceRule, type RuleRequest } from '../engine/transformations/registry';
+import { beginDerivation, branchOf, stepAt, type DerivationStep } from '../workspace/derivations';
+import type { RuleRequest } from '../engine/transformations/registry';
 import { type ExpressionItem } from '../workspace/project';
 import type { CrossTileDrop, CrossTilePreview } from '../renderers/svelte-flow/mathInteraction';
 import type { Studio } from './studio.svelte';
@@ -25,29 +20,16 @@ export class StudioDerivations {
     unit?: UnitId,
   ): void => {
     const derivation = item.derivation ?? beginDerivation(item.expressions);
-    let next = derivation;
-    let parent = base;
-    let branch = this.studio.selection.selections[item.id]?.branch;
-    const id = this.studio.document.newId();
-    const group = groupLabel ? { id, label: groupLabel } : undefined;
-    if (group) {
-      for (const entry of changes) {
-        next = recordStep(
-          next,
-          parent,
-          this.studio.document.newId(),
-          [entry],
-          branch,
-          group,
-          undefined,
-          { unit },
-        );
-        parent = next.head;
-        branch = branchOf(next, parent).id;
-      }
-    } else {
-      next = recordStep(next, base, id, changes, branch, undefined, replacement, { unit });
-    }
+    const next = recordExpressionSteps(
+      derivation,
+      base,
+      changes,
+      this.studio.selection.selections[item.id]?.branch,
+      this.studio.document.newId,
+      groupLabel,
+      replacement,
+      unit,
+    );
     if (next === derivation) return;
     const step = stepAt(next);
     this.studio.selection.views = {
@@ -92,32 +74,17 @@ export class StudioDerivations {
 
     try {
       const derivation = item.derivation ?? beginDerivation(item.expressions);
-      const step = derivation.steps.find((candidate) => candidate.id === base);
-      if (!step?.expressions[line]) return 'This solution step is unavailable.';
-      const expression = step.expressions[line];
-      const trace = traceRule(expression, request);
+      const { step, changes, label } = planExpressionAction(derivation, base, line, request);
       const result = this.studio.presentation.visuals.find((visual) => visual.item.id === item.id)
         ?.signal?.result;
       const unit =
         !step.unit &&
         line === 0 &&
         result?.state === 'resolved' &&
-        trace.every((change) => change.proof !== 'modification' && change.proof !== 'unverified')
+        changes.every(({ change }) => change.proof !== 'modification' && change.proof !== 'unverified')
           ? result.unit
           : undefined;
-      const label =
-        trace.length > 1
-          ? (actionsFor(expression, request.source).find((offer) => offer.id === request.rule)?.name ??
-            trace[0]?.label)
-          : undefined;
-      this.commitStep(
-        item,
-        base,
-        trace.map((change) => ({ line, change })),
-        label,
-        undefined,
-        unit,
-      );
+      this.commitStep(item, base, changes, label, undefined, unit);
     } catch (error) {
       return error instanceof Error ? error.message : 'The transformation could not be applied.';
     }

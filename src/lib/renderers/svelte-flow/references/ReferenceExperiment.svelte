@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getContext, untrack } from 'svelte';
   import { Check, Info, RotateCcw } from 'lucide-svelte';
+  import Progress from '../../../components/ui/Progress.svelte';
   import Button from '../../../components/ui/Button.svelte';
   import StatusMessage from '../../../components/ui/StatusMessage.svelte';
   import type { VisualItem } from '../../../workspace/project';
@@ -56,12 +57,7 @@
     <h4>{experiment.title ?? 'Explore the number line'}</h4>
     <span>{completed} of {experiment.objectives.length}</span>
   </div>
-  <progress
-    class="experiment-progress"
-    aria-label="Completed objectives"
-    value={completed}
-    max={experiment.objectives.length}
-  ></progress>
+  <Progress label="Completed objectives" value={completed} max={experiment.objectives.length} />
   <ol class="experiment-objectives">
     {#each experiment.objectives.slice(0, completed + 1) as objective, index (index)}
       <li aria-current={index === completed ? 'step' : undefined} class:complete={index < completed}>

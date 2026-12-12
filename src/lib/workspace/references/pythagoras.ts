@@ -1,3 +1,4 @@
+import { advancedProofNote } from '../learning/proofs';
 import { rearrangementScene, squareAreaScene, squareTones } from '../../engine/education/pythagoras';
 import { decimal, formula, links, list, text } from './content';
 import {
@@ -125,6 +126,7 @@ export const pythagoreanReferences: ReferenceDefinition[] = [
     content(context: ReferenceContext): ReferenceBlock[] {
       const { a, b } = lengths(context);
       return [
+        text(advancedProofNote),
         ...sizeControls(context),
         {
           kind: 'sequence',

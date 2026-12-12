@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { format } from '../../../engine/mathematics/expression';
+  import { provideWorkpads, LessonWorkpad } from '../learning/lesson-workpad.svelte';
+  import ConceptDependencies from '../learning/ConceptDependencies.svelte';
+  import { useCanvasAccess } from '../canvas-access';
   import Tabs from '../../../components/ui/Tabs.svelte';
   import ReferenceBlockView from './ReferenceBlockView.svelte';
   import ReferenceExperiment from './ReferenceExperiment.svelte';
@@ -31,6 +35,7 @@
     onOptions?: ((patch: ReferenceOptions) => void) | undefined;
   } = $props();
 
+  const access = useCanvasAccess();
   const commands = getContext<ReferenceInteraction>(referenceInteraction);
   const sections = [
     { id: 'theory', label: 'Theory' },
@@ -42,7 +47,7 @@
       ({ id }) =>
         id === 'theory' ||
         (id === 'demonstration' && active.demonstration) ||
-        (id === 'experiment' && active.experiment),
+        (id === 'experiment' && (active.experiment || active.exploration)),
     ),
   );
   const local = $state<ReferenceSession>({ section: 'theory', completed: 0 });
@@ -54,15 +59,24 @@
   const assessment = $derived(context.parent && active.applicability?.(context.parent));
   let relatedOptions = $state<Record<string, ReferenceOptions>>({});
   const options = $derived(relatedOptions[active.id] ?? (related ? {} : context.options));
+  provideWorkpads((initial) => {
+    const pads = (viewState.workpads ??= new Map<string, LessonWorkpad>());
+    const key = `${active.id}:${viewState.section}:${format(initial)}`;
+    const pad = pads.get(key) ?? new LessonWorkpad(initial);
+    pads.set(key, pad);
+    return pad;
+  });
   function blocks(view: ReferenceSection) {
     if (assessment && assessment.state !== 'applies') return [];
     if (view === 'demonstration') return active.demonstration?.({ ...context, options }) ?? [];
+    if (view === 'experiment') return active.exploration?.({ ...context, options }) ?? [];
     return active.content({ ...context, options });
   }
 
   async function navigate(id?: string) {
-    if (id && commands?.open) {
-      commands.open(id);
+    const open = commands?.openFromContext ?? commands?.open;
+    if (id && access.edit && open) {
+      await open(id);
       return;
     }
     viewState.section = 'theory';
@@ -81,6 +95,8 @@
 
 <div
   class="reference-content nodrag nopan nowheel"
+  tabindex="-1"
+  class:learning-lesson={!!active.exploration}
   class:chart
   class:show-array={chart && options.array === true}
 >
@@ -98,7 +114,7 @@
 </div>
 
 {#snippet content(view: ReferenceSection)}
-  {#if related || (!active.experiment && !chart)}
+  {#if related || (view === 'theory' && !active.experiment && !chart)}
     <p class="reference-description" tabindex="-1" bind:this={description}>{active.description}</p>
   {/if}
   {#if assessment?.reason}
@@ -123,5 +139,8 @@
         onNavigate={navigate}
       />
     {/each}
+    {#if view === 'theory'}
+      <ConceptDependencies reference={active.id} onNavigate={navigate} />
+    {/if}
   {/if}
 {/snippet}

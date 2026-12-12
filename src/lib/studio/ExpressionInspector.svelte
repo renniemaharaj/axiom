@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { InputChange } from '../components/ui/callbacks';
+  import ExpressionNotationHelp from '../renderers/svelte-flow/learning/ExpressionNotationHelp.svelte';
   import Input from '../components/ui/Input.svelte';
   import ExpressionAngleMode from './ExpressionAngleMode.svelte';
   import { walk } from '../engine/mathematics/expression';
@@ -25,6 +26,9 @@
   const duration = $derived(studio.playback.duration);
   const selectedStep = $derived(studio.selection.selectedStep);
   const selectedGlyph = $derived(studio.selection.selectedGlyph);
+  const selectedNode = $derived(
+    studio.selection.selectedExpressions?.flatMap(walk).find((node) => node.id === symbol),
+  );
   const convertExpressionUnit = studio.formulas.convertExpressionUnit;
   const applyDraft = studio.editing.applyDraft;
   const offsetSymbol = studio.editing.offsetSymbol;
@@ -79,6 +83,7 @@
         size={13}
       />
     </div>
+    <ExpressionNotationHelp node={selectedNode} openReference={studio.references.openFromContext} />
     <div class="fields-grid symbol-position">
       {#each offsetAxes as axis}
         {@const offset = symbol ? selected.offsets?.[symbol]?.[axis] : undefined}

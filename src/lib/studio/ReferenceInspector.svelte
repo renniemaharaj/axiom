@@ -1,4 +1,6 @@
 <script lang="ts">
+  import WorkpadEditor from '../renderers/svelte-flow/learning/WorkpadEditor.svelte';
+  import InspectorSection from '../components/inspector/InspectorSection.svelte';
   import { ChevronRight } from 'lucide-svelte';
   import Button from '../components/ui/Button.svelte';
   import type { ReferenceItem } from '../workspace/project';
@@ -8,6 +10,7 @@
 
   const { item }: { item: ReferenceItem } = $props();
   const { references, layout } = getStudio();
+  const pad = $derived(references.explore(item.id).activePad);
   const definition = $derived(referenceById(item.reference));
   const quickLinks = $derived(
     [
@@ -33,6 +36,9 @@
       <div class="object-type">Mathematical reference</div>
     </div>
   </div>
+  {#if pad}<InspectorSection title="Expression editor"
+      >{#key pad.id}<WorkpadEditor {pad} />{/key}</InspectorSection
+    >{/if}
   <section class="inspector-section reference-details">
     <h3>About this reference</h3>
     <p>{definition.description}</p>

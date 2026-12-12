@@ -1,3 +1,4 @@
+import { manualRewrite } from '../workspace/manual-rewrite';
 import { tick } from 'svelte';
 import { format, parse, walk } from '../engine/mathematics/expression';
 import { beginDerivation, legacyChange } from '../workspace/derivations';
@@ -221,20 +222,11 @@ export class StudioEditing {
         },
         this.studio.selection.symbol,
       );
-      const change = rewrite(
-        expression,
-        parse(this.argument, this.studio.document.newId()),
-        'Proposed rewrite',
-      );
+      const change = manualRewrite(expression, this.argument, this.studio.document.newId());
       this.studio.derivations.commitStep(
         this.studio.selection.selectedMath,
         this.studio.selection.selectedStep?.id ?? 'original',
-        [
-          {
-            line,
-            change: legacyChange(change, 'propose-rewrite', change.verdict.status !== 'valid'),
-          },
-        ],
+        [{ line, change }],
       );
     } catch (error) {
       this.studio.document.notify(

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Minus, Plus } from 'lucide-svelte';
-  import Button from '../../../components/ui/Button.svelte';
+  import NumberStepper from '../../../components/ui/NumberStepper.svelte';
   import Input from '../../../components/ui/Input.svelte';
   import { parse } from '../../../engine/mathematics/expression';
   import ExpressionNotation from '../ExpressionNotation.svelte';
@@ -26,21 +25,16 @@
         {count}{count ? ' = ' + roman[count] : ''}
       </div>
     </div>
-    <div class="quantity-controls">
-      <Button
-        class="compact-action"
-        aria-label="Remove an object"
-        disabled={count === 0}
-        onclick={() => count--}><Minus size={14} /></Button
-      >
-      <p>Different numerals can name the same quantity.</p>
-      <Button
-        class="compact-action"
-        aria-label="Add an object"
-        disabled={count === 10}
-        onclick={() => count++}><Plus size={14} /></Button
-      >
-    </div>
+    <NumberStepper
+      label="Objects"
+      value={count}
+      min={0}
+      max={10}
+      increaseLabel="Add an object"
+      decreaseLabel="Remove an object"
+      onChange={(value: number) => (count = value)}
+    />
+    <p>Different numerals can name the same quantity.</p>
   </section>
   <section aria-label="Continuous measurement">
     <h4>Continuous measurement</h4>
