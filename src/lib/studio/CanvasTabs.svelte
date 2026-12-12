@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { BookOpen, Layers3, PanelLeftOpen, PanelRightOpen, Plus, X } from 'lucide-svelte';
+  import { CopyX, PanelLeftOpen, PanelRightOpen, Plus } from 'lucide-svelte';
+  import CanvasTab from './CanvasTab.svelte';
   import CanvasOverflow from './CanvasOverflow.svelte';
   import IconButton from '../components/IconButton.svelte';
   import { referenceById } from '../workspace/references/registry';
@@ -26,8 +27,12 @@
     const tab = [...(list?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])].find(
       (button) => button.dataset.canvas === id,
     );
-    tab?.focus();
-    tab?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    if (tab) {
+      tab.focus();
+      tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    } else {
+      layout.canvasElement?.focus({ preventScroll: true });
+    }
   }
 
   function select(id: string) {
@@ -41,6 +46,11 @@
   function close(id: string) {
     canvases.close(id);
     void focusTab(canvases.active);
+  }
+
+  function closeAll() {
+    canvases.closeAll();
+    void focusTab(mainCanvas);
   }
 
   function onKey(event: KeyboardEvent) {
@@ -107,36 +117,19 @@
       onkeydown={onKey}
     >
       {#each tabs as tab (tab.id)}
-        <div class="canvas-tab" class:active={canvases.active === tab.id} role="presentation">
-          <button
-            type="button"
-            role="tab"
-            id={'canvas-tab-' + (tab.id || 'main')}
-            aria-controls="studio-canvas"
-            aria-selected={canvases.active === tab.id}
-            title={tab.name}
-            data-canvas={tab.id}
-            tabindex={canvases.active === tab.id ? 0 : -1}
-            onclick={() => select(tab.id)}
-          >
-            {#if tab.id}<BookOpen size={16} />{:else}<Layers3 size={17} /><span class="canvas-label"
-                >Canvas</span
-              >{/if}
-            <span class:canvas-main-label={!tab.id}>{tab.name}</span>
-          </button>
-          {#if tab.id}<IconButton
-              icon={X}
-              size={13}
-              label={'Close ' + tab.name + ' tab'}
-              onclick={() => close(tab.id)}
-            />{/if}
-        </div>
+        <CanvasTab {...tab} active={canvases.active === tab.id} {select} {close} />
       {/each}
     </div>
   </div>
   <CanvasOverflow overflow={listWidth > barWidth} {tabs} active={canvases.active} {select} />
   {#if studio.canEdit && (!settings || (settings.left && settings.toolbar))}
     <IconButton icon={Plus} label="Browse references" onclick={() => layout.focusReferenceSearch()} />
+    <IconButton
+      icon={CopyX}
+      label="Close all reference tabs"
+      disabled={!canvases.entries.length}
+      onclick={closeAll}
+    />
   {/if}
   {#if !layout.rightOpen && (!settings || (settings.right && settings.toolbar))}
     <div class="expand-inspector">

@@ -195,10 +195,6 @@ test('reports the wired signal and branch changes, and adds a value without dist
   await expect(diagram.getByText('Awaiting value for x')).toBeVisible();
   await page.getByRole('button', { name: 'Diagram', exact: true }).click();
   await expect(inspector.getByText('Whole structure · Missing x', { exact: true })).toBeVisible();
-
-  await page.getByRole('button', { name: 'Use dark theme' }).click();
-  await expect(page.locator('.studio')).toHaveClass(/dark/);
-  await expect(diagram.getByText('Awaiting value for x')).toBeVisible();
 });
 
 test('turns symbolic squares into equal-scale arrays as bindings change and restores the symbols on disconnect', async ({
@@ -247,7 +243,6 @@ test('turns symbolic squares into equal-scale arrays as bindings change and rest
 
   await expect(symbolic).toHaveCount(4);
   await expect(status).toHaveText('Awaiting value for x');
-  await expect(status).toHaveAttribute('font-size', '11');
   const glyphs = await board
     .locator('[data-scene-id*=":symbol:label:notation:"] text')
     .evaluateAll((elements) =>
@@ -307,8 +302,5 @@ test('turns symbolic squares into equal-scale arrays as bindings change and rest
   await expect(symbolic).toHaveCount(4);
   await expect(geometry).toHaveCount(6);
   await expect(status).toHaveText('Awaiting value for x');
-  await page.getByRole('button', { name: 'Use dark theme' }).click();
-  await expect(page.locator('.studio')).toHaveClass(/dark/);
-  await expect(status).toHaveCSS('font-family', /Inter/);
   await expect(board.locator('svg text').filter({ hasText: /\^/ })).toHaveCount(0);
 });

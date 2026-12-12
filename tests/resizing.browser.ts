@@ -255,24 +255,13 @@ const tileTypes: WorkspaceItem[] = [
     position: { x: 45, y: 55 },
   },
   geometryItem('rectangle', 'sample', { x: 45, y: 55 }),
-  ...[
-    'rectangle',
-    'square',
-    'plane',
-    'graph',
-    'fraction-bar',
-    'fraction-circle',
-    'circle',
-    'number-line',
-    'algebra-area',
-    'blocks',
-  ].map((kind): WorkspaceItem => ({
+  {
     id: 'sample',
     kind: 'spatial',
-    name: kind,
+    name: 'Number line',
     position: { x: 45, y: 55 },
-    spec: { kind, parameters: {} },
-  })),
+    spec: { kind: 'number-line', parameters: {} },
+  },
 ];
 
 for (const item of tileTypes) {

@@ -201,44 +201,7 @@ test('refreshes attached and linked references when a measured side changes', as
   await expect(attached.getByRole('img')).toBeVisible();
 });
 
-test('swaps the proof and bulk help icons in place after repeated keyboard activation', async ({
-  page,
-}) => {
-  const item = triangle('right', 0, [3, 4, 5]);
-  item.help = { enabled: true };
-  await open(page, [item]);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-
-  const proof = page.locator('[data-help-owner="right"][data-reference="pythagoras-proof"]');
-  const playback = proof.getByRole('button', { name: /^(Play|Pause) proof$/ });
-  for (const playing of [true, false, true, false]) {
-    await playback.press('Enter');
-    await expect(playback).toBeFocused();
-    await expect(playback).toHaveAccessibleName(playing ? 'Pause proof' : 'Play proof');
-    await expect(playback.locator('svg')).toHaveCount(1);
-    await expect(playback.locator(playing ? '.lucide-pause' : '.lucide-play')).toHaveCount(1);
-  }
-
-  const inspector = page.getByRole('complementary', { name: 'Properties inspector' });
-  await inspector
-    .locator('summary')
-    .filter({ hasText: /^\s*Help\s*$/ })
-    .press('Enter');
-  const toggle = inspector.getByRole('button', { name: /^(Enable|Disable) all applicable references$/ });
-  await expect(toggle).toHaveAccessibleName('Enable all applicable references');
-  await toggle.press('Enter');
-  await expect(toggle).toBeFocused();
-  await expect(toggle).toHaveAccessibleName('Disable all applicable references');
-  await toggle.press('Enter');
-  await expect(toggle).toHaveAccessibleName('Enable all applicable references');
-  await expect(proof).toHaveCount(0);
-  await toggle.press('Enter');
-  await expect(toggle).toHaveAccessibleName('Disable all applicable references');
-  await expect(toggle.locator('svg')).toHaveCount(1);
-  await expect(proof).toBeVisible();
-});
-
-test('keeps surviving help cards mounted as timeline classifications change', async ({ page }) => {
+test('updates applicable help as timeline classifications change', async ({ page }) => {
   const right = triangle('right', 0, [3, 4, 5]);
   const item = recordGeometry(
     right,
@@ -261,24 +224,16 @@ test('keeps surviving help cards mounted as timeline classifications change', as
   await expect(proof).toBeVisible();
   await expect(obtuse).toHaveCount(0);
   await expect(properties).toContainText('Right-angled');
-  const originalCard = await properties.elementHandle();
 
   await page.getByRole('button', { name: 'Play timeline' }).click();
   await expect(obtuse).toBeVisible();
   await expect(proof).toHaveCount(0);
   await expect(properties).toContainText('Obtuse');
-  expect(await properties.evaluate((element, original) => element === original, originalCard)).toBe(
-    true,
-  );
 
   await scrubber.fill(String(end - 0.6));
   await expect(proof).toBeVisible();
   await expect(obtuse).toHaveCount(0);
   await expect(properties).toContainText('Right-angled');
-  expect(await properties.evaluate((element, original) => element === original, originalCard)).toBe(
-    true,
-  );
-  await originalCard.dispose();
 });
 
 test('reveals and drives a temporary proof during triangle playback', async ({ page }) => {

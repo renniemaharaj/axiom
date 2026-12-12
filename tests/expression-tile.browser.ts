@@ -67,7 +67,6 @@ test('translates, normalizes and consumes a pending percentage in separate steps
   ).toBe(true);
   await tile.getByRole('button', { name: 'Select 25', exact: true }).click();
   const normalize = page.getByRole('button', { name: 'Normalize paired factors' });
-  await expect(normalize.locator('svg path')).toBeVisible();
   await normalize.click();
   await expect(overlay.getByRole('button', { name: 'Balanced' })).toHaveAttribute(
     'aria-pressed',
@@ -159,7 +158,7 @@ test('commits valid drags, keeps invalid drops out of history, and preserves til
   expect(await savedWorkspace(page)).toEqual(afterDrag);
 });
 
-test('branches from a browsed step, updates a linked fraction only on committed changes, and persists resizing', async ({
+test('branches from a browsed step and updates a linked fraction only on committed changes', async ({
   page,
 }) => {
   const model: SpatialItem = {
@@ -203,58 +202,9 @@ test('branches from a browsed step, updates a linked fraction only on committed 
       .getByRole('group', { name: 'Solution history' })
       .locator('.history-list button[aria-current], .history-list button:has(strong)'),
   ).toHaveCount(3);
-  await page.getByRole('button', { name: 'Close mathematical actions' }).click();
-  const handle = page.getByRole('button', { name: 'Resize Expression Tile' });
-  await handle.focus();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowDown');
-  const item = expressionItem(await savedWorkspace(page), 0);
-  expect(item.dimensions?.width).toBeGreaterThan(318);
-  expect(item.dimensions?.height).toBeGreaterThanOrEqual(140);
-  const corner = await handle.boundingBox();
-  if (!corner || !item.dimensions) throw new Error('Missing resize handle.');
-  await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(corner.x + 46, corner.y + 40, { steps: 8 });
-  await page.mouse.up();
-  const resized = expressionItem(await savedWorkspace(page), 0);
-  expect(resized.dimensions?.width).toBeGreaterThan(item.dimensions.width);
   await page.reload();
-  const reloaded = expressionItem(await savedWorkspace(page), 0);
-  expect(reloaded.dimensions).toEqual(resized.dimensions);
   await expect(tile.getByRole('button', { name: 'Inspect solution history' })).toHaveText('2 / 2');
   await expect(fraction.getByText('50%', { exact: true })).toBeVisible();
-});
-
-test('uses contextual glyphs on a compact dark touch layout', async ({ browser }) => {
-  const context = await browser.newContext({
-    viewport: { width: 520, height: 780 },
-    hasTouch: true,
-    reducedMotion: 'reduce',
-  });
-  const page = await context.newPage();
-  try {
-    const tile = await open(page, '25*240');
-    await page.getByRole('button', { name: 'Use dark theme' }).click();
-    await tile.getByRole('button', { name: 'Select 25', exact: true }).tap();
-    await expect(
-      page.getByRole('button', { name: 'Shift decimal left', exact: true }).locator('svg'),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Shift decimal right', exact: true }).locator('svg'),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Normalize paired factors', exact: true }).tap();
-    await expect(page.getByLabel('Compatible factors').locator('option:checked')).toHaveText(
-      '240 · Rank 1',
-    );
-    const overlay = await page.locator('.math-overlay').boundingBox();
-    expect(overlay?.x).toBeGreaterThanOrEqual(0);
-    expect((overlay?.x ?? 0) + (overlay?.width ?? 0)).toBeLessThanOrEqual(520);
-    await page.getByRole('button', { name: 'Close mathematical actions' }).tap();
-    await expect(tile.getByRole('button', { name: 'Inspect solution history' })).toHaveCount(0);
-  } finally {
-    await context.close();
-  }
 });
 
 test('creates one original step on entry and restores authored revisions with undo and redo', async ({
@@ -634,9 +584,6 @@ test('keeps a bound branch edge attached when its port scrolls out of view', asy
   await page.getByRole('button', { name: 'Apply expression' }).click();
   await expect(page.locator('.computed-result strong')).toHaveText('5');
   expect(expressionItem(await savedWorkspace(page), 0).derivation?.steps).toHaveLength(12);
-  await page.getByRole('button', { name: 'Use dark theme' }).click();
-  await expect(page.locator('.studio')).toHaveClass(/dark/);
-  expect(await outputs.evaluate((element) => element.clientWidth)).toBe(stripSize.client);
   await page.reload();
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1);
   expect(

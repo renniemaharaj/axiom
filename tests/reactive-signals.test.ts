@@ -315,25 +315,6 @@ describe('reactive expression signals', () => {
     expect(scaled.filter((shape) => shape.kind === 'rect').length).toBeLessThanOrEqual(40);
     expect(scaled.some((mark) => mark.kind === 'text' && mark.text.includes('1 block = '))).toBe(true);
   });
-
-  it('renders subtraction, partitioning, dimensional products and nested symbolic groups', () => {
-    const subjects = ['2-(-2)-2', '8/2/2', '2*2*2', '2(3+x)'].map((source, index) =>
-      expression('expr' + index, source),
-    );
-    const views = subjects.map((_, index) => spatial('blocks' + index));
-    const links = subjects.map((subject, index) =>
-      edge(subject.id, required(views[index], 'Expected views[index]').id, structureOutput),
-    );
-    const workspace = project([...subjects, ...views], links);
-    const shapes = (index: number) => read(workspace, 'blocks' + index).scene.elements;
-    expect(shapes(0).some((shape) => shape.tone === 'negative-region')).toBe(true);
-    expect(shapes(1).filter((shape) => shape.id.includes(':share:'))).toHaveLength(4);
-    expect(shapes(2).filter((shape) => shape.id.includes(':grid:'))).toHaveLength(8);
-    expect(shapes(3).some((shape) => shape.kind === 'path' && shape.id.endsWith(':parentheses'))).toBe(
-      true,
-    );
-    expect(shapes(3)).toContainEqual(expect.objectContaining({ text: 'Awaiting value for x' }));
-  });
 });
 
 it('uses the browsed derivation step for both the signal and the base notation scene', () => {

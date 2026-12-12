@@ -164,6 +164,14 @@ export class StudioCanvases {
     this.studio.document.persist();
   };
 
+  closeAll = (): void => {
+    if (!this.entries.length) return;
+    if (this.active) this.switchTo(mainCanvas);
+    this.entries = [];
+    this.parked.clear();
+    this.studio.document.persist();
+  };
+
   replace = (project: Project): void => {
     if (this.active) this.switchTo(mainCanvas);
     this.entries = project.referenceCanvases ?? [];

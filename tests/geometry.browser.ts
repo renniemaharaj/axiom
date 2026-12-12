@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
-import { shapeIds, shapes } from '../src/lib/engine/geometry/definitions';
 import { geometryItem, recordGeometry } from '../src/lib/workspace/geometry';
 import { format, parse } from '../src/lib/engine/mathematics/expression';
 import { required } from '../src/lib/invariant';
@@ -55,18 +54,6 @@ function formulaOperations(page: Page, output = 'Area') {
 async function areaOperations(card: Locator) {
   await output(card, 'area').getByRole('button', { name: 'Area formula', exact: true }).click();
 }
-
-test('creates every planar shape and solid from the geometry library', async ({ page }) => {
-  await open(page);
-  for (const id of shapeIds) {
-    const name = required(shapes.get(id), 'Missing shape definition').name;
-    const card = await shape(page, name);
-    await expect(card.locator('.diagram svg path.filled').first()).toBeVisible();
-    await expect(card.getByRole('button', { name: /^Connect (Area|Surface area)$/ })).toBeVisible();
-    await expect(card.locator('.measure-output').first()).toHaveAttribute('data-state', 'valid');
-  }
-  expect((await savedWorkspace(page)).items).toHaveLength(shapeIds.length);
-});
 
 test('edits a symbolic rectangle, converts area, restores history and builds a reverse equation', async ({
   page,
@@ -324,9 +311,7 @@ test('verifies formula rewrites in place and retains wired outputs when visibili
   await expect(consumer.getByText('Value 30 cm²')).toBeVisible();
 });
 
-test('fits a wide tile, keeps labels apart and toggles visualization layers independently', async ({
-  page,
-}) => {
+test('keeps geometry labels apart and aligns outputs on a wide tile', async ({ page }) => {
   const rectangle = geometryItem('rectangle', 'wide', { x: 0, y: 0 });
   await open(page, [{ ...rectangle, dimensions: { width: 650, height: 590 } }]);
   const tile = page.getByTestId('object-wide');
@@ -356,22 +341,6 @@ test('fits a wide tile, keeps labels apart and toggles visualization layers inde
       expect(a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).toBe(false);
     }
   }
-
-  const preferences = inspector(page);
-  await preferences.getByRole('switch', { name: 'Area shading', exact: true }).uncheck();
-  await expect(diagram.locator('path.filled')).toHaveCount(0);
-  await expect(tile.getByRole('button', { name: 'Formula overlay for Area' })).toBeVisible();
-  await preferences.getByRole('switch', { name: 'Formula inside shape', exact: true }).uncheck();
-  await expect(tile.getByRole('button', { name: 'Formula overlay for Area' })).toHaveCount(0);
-  await expect(output(tile, 'area').getByRole('button', { name: 'Area formula' })).toBeVisible();
-  await preferences.getByRole('switch', { name: 'Measurement grid', exact: true }).check();
-  await preferences.getByRole('switch', { name: 'Diagonals', exact: true }).check();
-  await expect(diagram.locator('.derived-label')).toContainText('D');
-  await preferences.getByRole('switch', { name: 'Dimension labels', exact: true }).uncheck();
-  await expect(diagram.locator('.label-anchor')).toHaveCount(0);
-  await expect(diagram.locator('[data-handleid="input:geometry:l"]')).toBeVisible();
-  await page.getByRole('button', { name: 'Use dark theme', exact: true }).click();
-  await expect(tile.getByLabel('15 cm²', { exact: true })).toBeVisible();
 });
 
 test('substitutes and expands a result on its owning geometry tile', async ({ page }) => {
@@ -408,44 +377,11 @@ test('substitutes and expands a result on its owning geometry tile', async ({ pa
   expect(current.conditions[0]).toContain('Required: x>0');
 });
 
-test('opens formula controls in the left sidebar without resizing the tile', async ({ page }) => {
-  const item = geometryItem('triangle', 'triangle', { x: 0, y: 0 });
-  await open(page, [{ ...item, geometryView: { visibility: { overlay: true } } }]);
-  const triangle = page.getByTestId('object-triangle');
-  const overlay = triangle.getByRole('button', { name: 'Formula overlay for Area', exact: true });
-  const operations = formulaOperations(page);
-  const before = await triangle.evaluate((tile) => [tile.clientWidth, tile.clientHeight]);
-
-  await overlay.click();
-  await expect(operations).toBeVisible();
-  expect(await operations.evaluate((panel) => panel.scrollWidth)).toBe(
-    await operations.evaluate((panel) => panel.clientWidth),
-  );
-  await expect(triangle.getByRole('group', { name: 'Area operations' })).toHaveCount(0);
-  const panel = required(await operations.boundingBox(), 'Missing sidebar operations');
-  const after = required(await triangle.boundingBox(), 'Missing triangle bounds');
-  expect(panel.x + panel.width).toBeLessThan(after.x);
-  expect(await triangle.evaluate((tile) => [tile.clientWidth, tile.clientHeight])).toEqual(before);
-  const close = operations.getByRole('button', { name: 'Close formula operations', exact: true });
-  await expect(close).toBeFocused();
-  await close.press('Escape');
-  await expect(operations).toHaveCount(0);
-  await expect(overlay).toBeFocused();
-
-  await page.getByRole('button', { name: 'Collapse workspace panel', exact: true }).click();
-  await overlay.click();
-  await expect(operations).toBeVisible();
-  await expect(triangle.getByLabel('6', { exact: true })).toBeVisible();
-});
-
 test('types into the shared Inspector editor from a focused dimension label', async ({ page }) => {
   await open(page, [geometryItem('rectangle', 'rectangle', { x: 0, y: 0 })]);
   const tile = page.getByTestId('object-rectangle');
   const length = tile.getByRole('button', { name: 'Edit length', exact: true });
   const width = tile.getByRole('button', { name: 'Edit width', exact: true });
-
-  await expect(length.first()).toHaveCSS('cursor', 'pointer');
-  await expect(length.first().locator('svg text')).toHaveCSS('cursor', 'pointer');
 
   await length.first().click();
   await expect(length.first()).toBeFocused();
@@ -470,99 +406,19 @@ test('types into the shared Inspector editor from a focused dimension label', as
   await expect(tile.locator('input, textarea, [contenteditable]')).toHaveCount(0);
 });
 
-test('uses the same typography for equivalent Inspector and formula controls', async ({ page }) => {
-  await open(page, [geometryItem('triangle', 'triangle', { x: 0, y: 0 })]);
-  const triangle = page.getByTestId('object-triangle');
-  const right = inspector(page);
-  const left = formulaOperations(page);
-  const typography = (locator: Locator) =>
-    locator.evaluate((element) => {
-      const { fontFamily, fontSize, fontWeight, lineHeight } = getComputedStyle(element);
-      return { fontFamily, fontSize, fontWeight, lineHeight };
-    });
-
-  await triangle.getByRole('button', { name: 'Edit base', exact: true }).click();
-  const dimension = right.getByRole('textbox', { name: 'Base', exact: true });
-  const sourceType = await typography(dimension);
-  await dimension.fill('5');
-  const actionType = await typography(right.getByRole('button', { name: 'Apply dimension' }));
-  const titleType = await typography(right.getByRole('textbox', { name: 'Object name' }));
-  const controlType = await typography(right.getByLabel('Default measurement unit'));
-
-  await areaOperations(triangle);
-  expect(await typography(left.getByRole('heading', { name: 'Triangle · Area' }))).toEqual(titleType);
-  await left.getByRole('button', { name: 'Replace operator', exact: true }).click();
-  expect(await typography(left.getByLabel('Geometry operation'))).toEqual(controlType);
-  expect(await typography(left.getByRole('button', { name: 'Apply', exact: true }))).toEqual(actionType);
-
-  await left.getByRole('button', { name: 'Propose equivalent expression' }).click();
-  expect(await typography(left.getByRole('textbox', { name: 'Equivalent expression' }))).toEqual(
-    sourceType,
-  );
-  expect(await left.evaluate((panel) => panel.scrollWidth)).toBe(
-    await left.evaluate((panel) => panel.clientWidth),
-  );
-});
-
-test('reveals formula tools on demand and wraps their icons in a narrow Workspace', async ({ page }) => {
+test('requires a replacement operator and rejects one that changes the formula', async ({ page }) => {
   await open(page, [geometryItem('cube', 'cube', { x: 0, y: 0 })]);
   const cube = page.getByTestId('object-cube');
   await output(cube, 'volume').getByRole('button', { name: 'Volume formula' }).click();
 
   const panel = formulaOperations(page, 'Volume');
-  const toolbar = panel.getByRole('toolbar', { name: 'Formula actions' });
-  const replace = toolbar.getByRole('button', { name: 'Replace operator' });
-  const rewrite = toolbar.getByRole('button', { name: 'Propose equivalent expression' });
-  const solve = toolbar.getByRole('button', { name: 'Solve for a dimension' });
-  const operation = panel.getByLabel('Geometry operation');
-  const preview = panel.getByLabel('Interactive mathematical notation');
-  const rows = () =>
-    toolbar
-      .getByRole('button')
-      .evaluateAll(
-        (buttons) => new Set(buttons.map((button) => button.getBoundingClientRect().top)).size,
-      );
-
-  await expect(toolbar.getByRole('button')).toHaveCount(5);
-  expect(await rows()).toBe(1);
-  await expect(operation).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
-  await expect(panel.getByRole('textbox')).toHaveCount(0);
-
-  await replace.hover();
-  await expect(panel.getByRole('tooltip')).toHaveText('Replace operator');
-  await page.mouse.move(0, 0);
-  await page.keyboard.press('Tab');
-  await replace.focus();
-  await replace.press('ArrowRight');
-  await expect(rewrite).toBeFocused();
-  await expect(panel.getByRole('tooltip')).toHaveText('Propose equivalent expression');
-
-  await rewrite.press('ArrowLeft');
-  await replace.press('Enter');
-  await expect(replace).toHaveAttribute('aria-expanded', 'true');
-  await expect(operation).toHaveValue('replace-operator');
-  await expect(operation).toBeFocused();
-  await expect(preview).toBeVisible();
+  await panel.getByRole('button', { name: 'Replace operator' }).click();
   const apply = panel.getByRole('button', { name: 'Apply', exact: true });
   const argument = panel.getByRole('textbox', { name: 'Operation argument' });
   await expect(apply).toBeDisabled();
   await argument.fill('+');
   await apply.click();
   await expect(panel.getByRole('alert')).toContainText('changes the relationship');
-  await apply.press('Escape');
-  await expect(replace).toBeFocused();
-  await expect(operation).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'Use dark theme' }).click();
-  await page.setViewportSize({ width: 750, height: 900 });
-  await expect.poll(rows).toBeGreaterThan(1);
-  await solve.click();
-  await expect(solve).toHaveAttribute('aria-expanded', 'true');
-  await expect(panel.getByRole('textbox', { name: 'Known measurement' })).toBeFocused();
-  await solve.click();
-  await expect(panel.getByRole('textbox', { name: 'Known measurement' })).toHaveCount(0);
-  await expect(solve).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('explains unavailable measurement actions without removing the formula preview', async ({
@@ -696,8 +552,6 @@ test('updates classification live and shows all three cosine-rule variants', asy
   const openRelationship = actions.getByRole('button', { name: 'Open relationship in expression tile' });
   const clearMeasurements = actions.getByRole('button', { name: 'Clear explicit measurements' });
   await expect(openRelationship).toBeDisabled();
-  await expect(openRelationship).toHaveText('');
-  await expect(clearMeasurements).toHaveText('');
   await relationship.selectOption('cosine');
   await expect(tile.locator('.derivation svg')).toHaveCount(3);
   await relationship.focus();

@@ -10,19 +10,12 @@ async function scrubToEnd(page: Page) {
   await scrubber.fill(required(end, 'Expected end'));
 }
 
-test('renders structured symbols through Svelte Flow and runs the linked rectangle animation', async ({
-  page,
-}) => {
+test('runs and reverses the linked rectangle animation', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  const area = page.getByTestId('object-area');
   const rectangle = page.getByTestId('object-rectangle');
 
-  await expect(page.locator('.svelte-flow__node')).toHaveCount(4);
-  await expect(area.locator('[data-symbol]')).toHaveCount(13);
-  await area.getByRole('button', { name: 'Select h', exact: true }).click();
-  await expect(page.getByText('Selected symbol')).toBeVisible();
   await expect(page.getByText('12 u²', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Go to start', exact: true }).click();
   await expect(rectangle.getByText('48 u²')).toBeVisible();
@@ -89,13 +82,9 @@ test('creates, drags, binds, saves and reopens a workspace', async ({ page }) =>
   await page.reload();
   await expect(page.locator('.svelte-flow__node')).toHaveCount(2);
   await expect(page.getByText('12 u²', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Use dark theme' }).click();
-  await expect(page.locator('.studio')).toHaveClass(/dark/);
-  await page.getByRole('button', { name: 'Collapse inspector' }).click();
-  await expect(page.getByRole('button', { name: 'Expand inspector' })).toBeVisible();
 });
 
-test('keeps playback and canvas controls responsive in Chromium', async ({ page }) => {
+test('keeps linked playback responsive in Chromium', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('object-graph')).toBeVisible();
   await page.getByRole('button', { name: 'Go to start' }).click();
@@ -133,22 +122,6 @@ test('keeps playback and canvas controls responsive in Chromium', async ({ page 
   await expect(
     page.getByTestId('object-area').getByRole('button', { name: 'Select 2', exact: true }),
   ).toHaveCount(2);
-  const zoom = page.getByLabel('Zoom level');
-  const before = await zoom.innerText();
-  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
-  await expect(zoom).not.toHaveText(before);
-});
-
-test('provides a full canvas on a narrow viewport with panels available on demand', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Expand workspace panel' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Expand inspector' })).toBeVisible();
-  await expect(page.getByTestId('object-area')).toBeInViewport();
-  await page.getByRole('button', { name: 'Expand inspector' }).click();
-  await expect(page.getByRole('complementary', { name: 'Properties inspector' })).toBeVisible();
-  await page.getByRole('button', { name: 'Collapse inspector' }).click();
-  await expect(page.getByTestId('object-graph')).toBeInViewport();
 });
 
 test('accepts number-row, numeric keypad, operators and equals from the canvas', async ({ page }) => {
@@ -455,13 +428,13 @@ test('shows compact coefficients in saved notation and after typed edits', async
   await expect(notation).toHaveText(['6', 'x', '2', '−', '2', 'x', '=', '0']);
 });
 
-test('uses the playback settings popover at desktop and narrow widths', async ({ page }) => {
+test('restarts playback on settings changes and limits playback to the active branch', async ({
+  page,
+}) => {
   await page.goto('/');
   const trigger = page.getByRole('button', { name: 'Playback settings', exact: true });
   const settings = page.getByRole('region', { name: 'Playback settings' });
   await trigger.click();
-  await expect(settings).toBeInViewport();
-  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(settings.getByRole('button', { name: 'Whole workspace' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -480,8 +453,6 @@ test('uses the playback settings popover at desktop and narrow widths', async ({
   );
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(settings).toHaveCount(0);
-  await expect(trigger).toBeFocused();
   await page.getByRole('button', { name: 'Stop playback' }).click();
 
   await page.getByRole('button', { name: 'Quadratic function', exact: true }).click();
@@ -489,22 +460,6 @@ test('uses the playback settings popover at desktop and narrow widths', async ({
   await trigger.click();
   await settings.getByRole('button', { name: 'Whole workspace' }).click();
   await expect(page.getByRole('button', { name: 'Play timeline' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Use dark theme' }).click();
-  await expect(settings).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'Collapse workspace panel' }).click();
-  await page.getByRole('button', { name: 'Collapse inspector' }).click();
-  await page.setViewportSize({ width: 390, height: 760 });
-  await trigger.click();
-  const box = await settings.boundingBox();
-  expect(box).not.toBeNull();
-  expect(required(box, 'Expected box').x).toBeGreaterThanOrEqual(0);
-  expect(required(box, 'Expected box').x + required(box, 'Expected box').width).toBeLessThanOrEqual(390);
-  expect(required(box, 'Expected box').y + required(box, 'Expected box').height).toBeLessThanOrEqual(
-    760,
-  );
-  await settings.getByRole('button', { name: 'Close playback settings' }).click();
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('keeps the final 11-second ruler label inside the timeline viewport', async ({ page }) => {

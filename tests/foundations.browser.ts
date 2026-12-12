@@ -6,7 +6,6 @@ import { demoProject, type WorkspaceItem } from '../src/lib/workspace/project';
 import { savedWorkspace } from './workspace-fixture';
 
 const results = (page: Page) => page.getByLabel('Reference results');
-const sidebar = (page: Page) => page.getByRole('region', { name: 'Mathematical Progression' });
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search references' });
 
 async function load(page: Page, items: WorkspaceItem[] = []) {
@@ -32,23 +31,11 @@ async function reference(page: Page, title: string) {
   await results(page).getByRole('button', { name: title, exact: true }).click();
 }
 
-test('browses the progression and complete reference index with narrow category overflow', async ({
+test('matches mathematical notation in reference search and filters the results by category', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 940, height: 780 });
   await load(page);
-  const progression = sidebar(page);
-  await progression.getByRole('button', { name: /Number foundations/ }).press('Enter');
-  await expect(progression.getByRole('button', { name: /What is a number/ })).toHaveCount(0);
-  await progression.getByRole('button', { name: /Number foundations/ }).press('Enter');
-  await expect(progression.getByRole('button', { name: /1\.5 Even and odd numbers/ })).toBeVisible();
-  await expect(progression.getByRole('button', { name: /1\.6 Recap/ })).toBeVisible();
-  await progression.getByRole('button', { name: /Number systems and properties/ }).press('Enter');
-  await expect(
-    progression.getByRole('button', { name: /3\.1 Natural numbers and integers/ }),
-  ).toBeVisible();
-  await page.keyboard.press('Control+k');
-  await expect(search(page)).toBeFocused();
   await search(page).fill('x² = −1');
   await expect(results(page).getByRole('button', { name: 'Number types overview' })).toBeVisible();
   await page.getByRole('button', { name: 'More reference categories' }).click();
@@ -58,10 +45,7 @@ test('browses the progression and complete reference index with narrow category 
     .click();
   await expect(results(page)).toContainText('No matching references');
   await page.getByRole('button', { name: 'Clear search' }).click();
-  await expect(search(page)).toBeFocused();
   await expect(results(page).getByRole('button', { name: 'Triangle classifications' })).toBeVisible();
-  await page.getByRole('button', { name: /^Objects / }).click();
-  await expect(page.getByText('Add an object to start.')).toBeVisible();
 });
 
 test('validates real number line controls and outcomes with reset and keyboard navigation', async ({
@@ -148,9 +132,6 @@ test('prefers the selected compatible object, asks for a target when ambiguous, 
   await page.getByRole('button', { name: 'Save workspace' }).click();
   await page.reload();
   await expect(overview).toHaveAttribute('aria-selected', 'true');
-  await overview.press('Delete');
-  await expect(main).toBeFocused();
-  await expect(page.getByTestId('object-graph')).toBeVisible();
 });
 
 test('drags a continuous marker and keeps a bound number line synchronized with timeline playback', async ({

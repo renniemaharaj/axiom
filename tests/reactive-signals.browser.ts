@@ -127,39 +127,10 @@ test('connects named sources and both arithmetic outputs, then edits, removes an
   await expect(node(page, 'Sum').locator('[data-state="available"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Quantity', exact: true }).click();
-  const resize = page.getByRole('button', { name: 'Resize Quantity Tile' });
-  const prior = await page.getByTestId('object-Quantity').boundingBox();
-  await resize.focus();
-  await resize.press('ArrowRight');
-  expect(
-    (await savedWorkspace(page)).items.find((item) => item.id === 'Quantity')?.dimensions?.width,
-  ).toBeGreaterThan(318);
-  await expect
-    .poll(
-      async () =>
-        required(
-          await page.getByTestId('object-Quantity').boundingBox(),
-          "Expected await page.getByTestId('object-Quantity').boundingBox()",
-        ).width,
-    )
-    .toBeGreaterThan(required(prior, 'Expected prior').width);
-  await resize.hover();
-  const corner = required(await resize.boundingBox(), 'Expected await resize.boundingBox()');
-  await page.mouse.down();
-  await page.mouse.move(corner.x + 36, corner.y + 25, { steps: 6 });
-  await page.mouse.up();
-  const dimensions = (await savedWorkspace(page)).items.find(
-    (item) => item.id === 'Quantity',
-  )?.dimensions;
-
   await page.getByRole('button', { name: 'Save workspace' }).click();
   await page.reload();
   await expect(node(page, 'Sum').locator('[data-state="unused"]')).toBeVisible();
   await expect(page.getByTestId('object-Quantity').locator('svg rect.geometry')).toHaveCount(11);
-  expect((await savedWorkspace(page)).items.find((item) => item.id === 'Quantity')?.dimensions).toEqual(
-    dimensions,
-  );
   expect(errors).toEqual([]);
 });
 

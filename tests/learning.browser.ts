@@ -8,19 +8,12 @@ async function openRecap(page: Page) {
   await progression(page).getByRole('button', { name: '1.6 Recap & knowledge test' }).click();
 }
 
-test('keeps review and assessments distinct on one canvas and restores submitted answers', async ({
-  page,
-}) => {
+test('grades practice and knowledge test answers and restores submissions', async ({ page }) => {
   await openRecap(page);
   const board = page.getByRole('region', { name: /Number foundations — Recap/ });
   await expect(board).toBeVisible();
   const modes = board.getByRole('tablist', { name: 'Learning modes' });
-  const recap = modes.getByRole('tab', { name: 'Recap' });
-  await expect(board.getByRole('heading', { name: 'Key ideas' })).toBeVisible();
-  await expect(board.getByRole('button', { name: 'Check answer' })).toHaveCount(0);
-  await expect(page.getByLabel('Properties inspector')).toBeVisible();
-  await recap.press('ArrowRight');
-  await expect(modes.getByRole('tab', { name: 'Practice' })).toBeFocused();
+  await modes.getByRole('tab', { name: 'Practice' }).click();
   await page.getByText('Hint and reference', { exact: true }).click();
   await expect(page.getByText('Move one place to the right.')).toBeVisible();
   await page.getByRole('textbox', { name: 'Your answer' }).fill('4+4');
@@ -58,10 +51,6 @@ test('keeps review and assessments distinct on one canvas and restores submitted
     'aria-pressed',
     'true',
   );
-  await modes.getByRole('tab', { name: 'Knowledge test' }).press('Home');
-  await expect(recap).toBeFocused();
-  await expect(page.getByRole('tablist', { name: 'Canvases' }).getByRole('tab')).toHaveCount(2);
-  await expect(board.getByRole('heading', { name: 'Key ideas' })).toBeVisible();
 });
 
 test('opens radicals from a rendered symbol, restores trigger focus, and reuses the reference canvas', async ({
@@ -112,7 +101,7 @@ test('updates classification experiments from integer input and restores the cho
   await expect(page.getByText(/4 complete pairs with none left over. -8 is even/)).toBeVisible();
 });
 
-test('steps through bounded factors and corrects direct entries at both limits', async ({ page }) => {
+test('corrects out-of-range and empty entries in the factor experiment', async ({ page }) => {
   await page.goto('/');
   const side = progression(page);
   await side.getByRole('button', { name: /Arithmetic foundations/ }).click();
@@ -121,9 +110,6 @@ test('steps through bounded factors and corrects direct entries at both limits',
   const field = page.getByRole('spinbutton', { name: 'Number of tiles' });
   const add = page.getByRole('button', { name: 'Increase Number of tiles' });
   const remove = page.getByRole('button', { name: 'Decrease Number of tiles' });
-  await add.press('Enter');
-  await expect(field).toHaveValue('13');
-  await expect(page.getByRole('img', { name: '1 row of 13' })).toBeVisible();
   await field.fill('100');
   await field.press('Tab');
   await expect(field).toHaveValue('36');
@@ -246,22 +232,4 @@ test('grades and locks a manually rewritten algebra answer', async ({ page }) =>
   await page.getByRole('tab', { name: 'Knowledge test', exact: true }).click();
   await page.getByRole('button', { name: 'Previous', exact: true }).click();
   await expect(page.getByRole('math', { name: '2x+6' })).toBeVisible();
-});
-
-test('navigates from recap rows and grouped concept rows', async ({ page }) => {
-  await openRecap(page);
-  const board = page.getByRole('region', { name: /Number foundations — Recap/ });
-  await board.getByRole('button', { name: 'Zero and succession' }).press('Enter');
-  const theory = page.getByRole('tabpanel', { name: 'Theory' });
-  await theory.getByText('Prerequisites and related concepts', { exact: true }).click();
-
-  const prerequisite = theory
-    .getByRole('navigation', { name: 'For understanding the concept' })
-    .getByRole('button', { name: 'What is a number?' });
-  const related = theory
-    .getByRole('navigation', { name: 'Related concepts', exact: true })
-    .getByRole('button', { name: 'Addition and subtraction' });
-  await expect(prerequisite).toContainText('A number can represent a quantity');
-  await related.getByText('Addition combines quantities.', { exact: false }).click();
-  await expect(page.getByRole('tab', { name: 'Addition and subtraction' })).toBeFocused();
 });

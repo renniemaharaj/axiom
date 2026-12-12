@@ -80,6 +80,7 @@
     class="canvas"
     id={showTabs ? 'studio-canvas' : undefined}
     role={showTabs ? 'tabpanel' : undefined}
+    tabindex="-1"
     aria-label="Mathematical workspace"
     bind:this={studio.layout.canvasElement}
   >
