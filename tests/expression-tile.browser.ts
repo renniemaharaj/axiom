@@ -815,6 +815,7 @@ test('scales percentage explanations with the tile and draws no generic arrow at
 });
 
 test('moves the surviving 60 to its centered keyframe without a position jump', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   const tile = await open(page, '1*60');
   await tile.getByRole('button', { name: 'Select ×', exact: true }).click();
   await page.getByRole('button', { name: 'Execute operation', exact: true }).click();
@@ -833,17 +834,15 @@ test('moves the surviving 60 to its centered keyframe without a position jump', 
     await document.fonts.ready;
   });
   const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
-  const result = tile.locator('.node-body svg text').filter({ hasText: /^60$/ });
-  async function position(time: string) {
+  const glyphs = tile.locator('.playback-notation > svg text');
+  const operator = glyphs.filter({ hasText: /^×$/ }).locator('..');
+  const result = glyphs.filter({ hasText: /^60$/ });
+  async function position(time: string, phase: 'start' | 'moving' | 'finished') {
     await scrubber.fill(time);
     await expect(scrubber).toHaveValue(time);
-    // Let the scrubbed scene render before measuring its glyph.
-    await page.evaluate(
-      (): Promise<void> =>
-        new Promise((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-        }),
-    );
+    // Wait for the scrubbed scene, not the range input's immediate value change.
+    if (phase === 'finished') await expect(glyphs).toHaveText(['60']);
+    else await expect(operator).toHaveAttribute('opacity', phase === 'start' ? '1' : '0');
     await expect(result).toHaveCount(1);
     return result.evaluate((glyph): { x: number; y: number } => {
       const card = glyph.closest('.math-card');
@@ -857,14 +856,14 @@ test('moves the surviving 60 to its centered keyframe without a position jump', 
     });
   }
 
-  const first = await position('0');
-  const middle = await position('0.625');
-  const endOfMotion = await position('1.249');
-  const keyframe = await position('1.25');
-  const following = await position('1.35');
+  const first = await position('0', 'start');
+  const middle = await position('0.625', 'moving');
+  const endOfMotion = await position('1.249', 'moving');
+  const keyframe = await position('1.25', 'finished');
+  const following = await position('1.35', 'finished');
 
-  expect(first.x - middle.x).toBeGreaterThan(2);
-  expect(middle.x - keyframe.x).toBeGreaterThan(2);
+  expect(first.x - middle.x, JSON.stringify({ first, middle })).toBeGreaterThan(2);
+  expect(middle.x - keyframe.x, JSON.stringify({ middle, keyframe })).toBeGreaterThan(2);
   expect(Math.abs(endOfMotion.x - keyframe.x), JSON.stringify({ endOfMotion, keyframe })).toBeLessThan(
     1,
   );
