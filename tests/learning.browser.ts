@@ -61,7 +61,7 @@ test('opens radicals from a rendered symbol, restores trigger focus, and reuses 
     .getByRole('button', { name: /Number systems and properties/ })
     .click();
   await progression(page)
-    .getByRole('button', { name: /3\.3 Irrational numbers/ })
+    .getByRole('button', { name: /4\.3 Irrational numbers/ })
     .click();
   await page.getByRole('tab', { name: 'Demonstration' }).click();
   const root = page.getByRole('button', { name: 'Explain Square root' });
@@ -154,7 +154,7 @@ test('substitutes on a new branch without changing the starting comparison', asy
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await progression(page)
-    .getByRole('button', { name: /Arithmetic foundations/ })
+    .getByRole('button', { name: /Mathematical language and notation/ })
     .click();
   await progression(page)
     .getByRole('button', { name: /Equality and inequality/ })
@@ -183,7 +183,7 @@ test('manually rewrites the subtraction example in the Inspector and restores it
 }) => {
   await page.goto('/');
   const side = progression(page);
-  await side.getByRole('button', { name: /Arithmetic foundations/ }).click();
+  await side.getByRole('button', { name: /Mathematical language and notation/ }).click();
   await side.getByRole('button', { name: /Mathematical symbols and notation/ }).click();
   await page.getByRole('tab', { name: 'Experiment' }).click();
   const pane = page.getByRole('complementary', { name: 'Properties inspector' });
@@ -212,8 +212,8 @@ test('manually rewrites the subtraction example in the Inspector and restores it
 test('grades and locks a manually rewritten algebra answer', async ({ page }) => {
   await page.goto('/');
   const side = progression(page);
-  await side.getByRole('button', { name: /4 Algebra/ }).click();
-  await side.getByRole('button', { name: /4\.3 Recap/ }).click();
+  await side.getByRole('button', { name: /7 Algebra/ }).click();
+  await side.getByRole('button', { name: /7\.3 Recap/ }).click();
   await page.getByRole('tab', { name: 'Knowledge test', exact: true }).click();
   const editor = page
     .getByRole('complementary', { name: 'Properties inspector' })

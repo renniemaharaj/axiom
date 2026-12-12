@@ -10,6 +10,7 @@ Axiom is a browser-based math workspace for exploring arithmetic, symbolic algeb
 
 - **Work through algebra.** Simplify, expand, factor, substitute, and balance expressions and equations. Solve real single-variable linear and quadratic equations, and keep alternate derivations in separate branches.
 - **Graph live equations.** Link equations and functions to a coordinate plane. Edit the expression or its inputs and watch the plot update. Plot trigonometric functions in degrees or radians.
+- **Follow the mathematical progression.** Read notation in context, connect fractions with decimals and percentages, compare rates, and explore data and probability. Change class counts to see how a histogram or cumulative frequency curve responds, then try the section’s practice and knowledge test.
 - **Visualize arithmetic.** Use number lines, arithmetic blocks, fraction bars and circles, and algebraic area models. Explore multiplication with an interactive chart and rectangular arrays.
 - **Measure shapes and solids.** Explore polygons, composite regions, prisms, and pyramids. Work with symbolic dimensions, inspect formulas for perimeter, area, surface area, and volume, and convert compatible units.
 - **Solve triangles.** Find missing sides and angles from known measurements using Pythagoras, the sine rule, and the cosine rule. Explore bearings and inclines, and compare both solutions when two triangles fit the given measurements.

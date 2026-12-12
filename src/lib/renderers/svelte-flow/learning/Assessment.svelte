@@ -37,12 +37,7 @@
     questions.filter((question) => progress[gradeKey(question)] !== undefined).length,
   );
   let index = $state(
-    untrack(() =>
-      Math.min(
-        questions.length - 1,
-        questions.findIndex((question) => progress[gradeKey(question)] === undefined),
-      ),
-    ),
+    untrack(() => questions.findIndex((question) => progress[gradeKey(question)] === undefined)),
   );
   let review = $state(untrack(() => index < 0));
   let responses = $state<Record<string, Response>>({});
@@ -109,16 +104,18 @@
     <h4 tabindex="-1" bind:this={heading}>{current.prompt}</h4>
     {#key current.id}
       <AssessmentResponse question={current} {response} {submitted} {submit} />
+      {#if practice && current.hint && !submitted}
+        <LearningDisclosure title="Hint and reference">
+          <p>{current.hint}</p>
+          {#if current.furtherHint}
+            <LearningDisclosure title="Next hint"><p>{current.furtherHint}</p></LearningDisclosure>
+          {/if}
+          <Button tone="text" onclick={() => onNavigate(current.concept)}
+            >{conceptById(current.concept)?.title}</Button
+          >
+        </LearningDisclosure>
+      {/if}
     {/key}
-
-    {#if practice && current.hint && !submitted}
-      <LearningDisclosure title="Hint and reference">
-        <p>{current.hint}</p>
-        <Button tone="text" onclick={() => onNavigate(current.concept)}
-          >{conceptById(current.concept)?.title}</Button
-        >
-      </LearningDisclosure>
-    {/if}
     {#if submitted}
       <StatusMessage
         kind={submission?.correct ? 'valid' : 'unverified'}

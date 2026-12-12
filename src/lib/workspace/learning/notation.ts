@@ -138,7 +138,7 @@ define(
   'Fractions and mixed numbers',
   ['/', 'mixed'],
   ['multiplication-division'],
-  ['rational-numbers'],
+  ['rational-numbers', 'notation-in-context', 'ratios'],
 );
 define(
   'equal',
@@ -154,6 +154,78 @@ define(
   ['='],
   ['what-is-a-number'],
 );
+define(
+  'ratio',
+  {
+    symbol: 'a : b',
+    name: 'Ratio',
+    explanation: 'In a red-to-blue ratio of 2 : 3, two measures of red go with three measures of blue.',
+    meaning: 'Compare the terms in the stated order, not the first term with the whole.',
+    reference: 'ratios',
+  },
+  [],
+  'Relative amounts',
+  [],
+  ['fractions-decimals'],
+  ['notation-in-context', 'rates'],
+);
+
+// These are readings of written notation, not new expression-engine operators.
+for (const [id, symbol, name, explanation, meaning, context, related] of [
+  [
+    'cardinality',
+    '|S|',
+    'Cardinality',
+    'For a finite set S, count its distinct elements. For example, |{2, 5}| is two.',
+    'Size of a set, not the magnitude of a number.',
+    'Sets',
+    'absolute-value',
+  ],
+  [
+    'function-call',
+    'f(2)',
+    'Function application',
+    'When f names a function, f(2) is its output at input two.',
+    'Apply the named rule; do not multiply by its name.',
+    'Functions',
+    'coordinates-graphs',
+  ],
+  [
+    'open-interval',
+    '(a, b)',
+    'Open interval',
+    'With real endpoints a < b, the open interval contains every real number strictly between them.',
+    'A set of values, not a single point with two coordinates.',
+    'Intervals',
+    'number-line',
+  ],
+] as const)
+  define(
+    id,
+    { symbol, name, explanation, meaning, reference: 'notation-in-context' },
+    [],
+    context,
+    [],
+    ['notation'],
+    [related],
+  );
+
+define(
+  'approximate',
+  {
+    symbol: '≈',
+    name: 'Approximately equal',
+    explanation: 'The value has been rounded or estimated, not preserved exactly.',
+    meaning: 'Close at the stated precision.',
+    reference: 'reading-expressions',
+  },
+  ['1/3 ≈ 0.33'],
+  'Two decimal places',
+  [],
+  ['notation'],
+  ['decimal-place'],
+);
+
 define(
   'not-equal',
   {

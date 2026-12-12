@@ -1,7 +1,11 @@
+import type { ReferenceBlock } from '../references/model';
 import { links, list, text } from '../references/content';
-import type { ReferenceBlock, ReferenceContext } from '../references/model';
+import { notation, formulaExample, workpad, type LessonContent } from './lessons/blocks';
+import { languageLessons } from './lessons/language';
+import { representationsLessons } from './lessons/representations';
+import { proportionsLessons } from './lessons/proportions';
+import { statisticsLessons } from './lessons/statistics';
 import { percentageExample } from './axiom-examples';
-import { parse } from '../../engine/mathematics/expression';
 import type { ConceptId } from './concepts';
 import {
   vary,
@@ -16,22 +20,12 @@ import {
 } from './number-exploration';
 import { advancedProofNote } from './proofs';
 
-const notation = (...ids: string[]): ReferenceBlock => ({ kind: 'notation', ids });
-const workpad = (source: string): ReferenceBlock => ({ kind: 'workpad', expression: parse(source) });
-const formulaExample = (source: string, label?: string): ReferenceBlock => ({
-  kind: 'formula',
-  expression: parse(source),
-  ...(label && { label }),
-  contextual: true,
-});
-
-interface LessonContent {
-  theory: ReferenceBlock[];
-  demonstration: ReferenceBlock[];
-  experiment: ReferenceBlock[] | ((context: ReferenceContext) => ReferenceBlock[]);
-}
-
 export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
+  ...languageLessons,
+  ...representationsLessons,
+  ...proportionsLessons,
+  ...statisticsLessons,
+
   parity: {
     theory: [
       text(
@@ -280,7 +274,7 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
   precedence: {
     theory: [
       text(
-        'Start with grouped expressions. Apply powers and roots before multiplication and division, then addition and subtraction. For a run of explicit operations at the same level, work left to right. Group expressions to make the intended scope clear.',
+        'Start with grouped expressions. Apply powers and roots before multiplication and division, then addition and subtraction. Read a chain of additions and subtractions, or of explicit multiplications and divisions, from left to right. Stacked powers group from the top down. Group expressions to make the intended scope clear.',
       ),
       notation('group', 'power', 'multiply', 'fraction'),
     ],
@@ -536,7 +530,7 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'The first coordinate gives the horizontal position and the second gives the vertical position. A function graph contains the point (x, y) when y is the output at x.',
       ),
-      notation('variable'),
+      notation('variable', 'function-call', 'open-interval'),
     ],
     demonstration: [
       text(

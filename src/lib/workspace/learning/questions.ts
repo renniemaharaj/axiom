@@ -1,7 +1,9 @@
 import { classifyInteger } from '../../engine/education/number-classification';
 import type { Question } from './assessment';
 
-interface AssessmentBank {
+import { strandQuestions } from './strand-questions';
+
+export interface AssessmentBank {
   practice: readonly Question[];
   test: readonly Question[];
   notation: readonly string[];
@@ -34,6 +36,7 @@ function classification(value: number, explanation: string, concept: Question['c
 }
 
 export const assessments: Record<string, AssessmentBank> = {
+  ...strandQuestions,
   numbers: {
     notation: ['natural', 'integer', 'number-line-model', 'negate', 'parity-labels'],
     practice: [

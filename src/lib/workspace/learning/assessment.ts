@@ -16,6 +16,7 @@ interface QuestionBase {
   concept: ConceptId;
   explanation: string;
   hint?: string;
+  furtherHint?: string;
 }
 
 export type Question = QuestionBase &

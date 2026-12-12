@@ -35,12 +35,21 @@ export const progression: readonly TopicGroup[] = [
     ],
   },
   {
+    id: 'language',
+    title: 'Mathematical language and notation',
+    category: 'Language',
+    topics: [
+      lesson('notation'),
+      lesson('reading-expressions'),
+      lesson('notation-in-context'),
+      lesson('equality-inequality'),
+    ],
+  },
+  {
     id: 'arithmetic',
     title: 'Arithmetic foundations',
     category: 'Arithmetic',
     topics: [
-      lesson('notation'),
-      lesson('equality-inequality'),
       lesson('addition-subtraction', ['blocks']),
       lesson('multiplication-division'),
       lesson('factors'),
@@ -67,6 +76,25 @@ export const progression: readonly TopicGroup[] = [
     ],
   },
   {
+    id: 'fraction-methods',
+    title: 'Fractions, decimals and percentages',
+    category: 'Fractions and percentages',
+    topics: [
+      lesson('equivalent-fractions'),
+      lesson('fraction-sums'),
+      lesson('fraction-products'),
+      lesson('decimal-place'),
+      lesson('percent-operators'),
+      lesson('percent-change'),
+    ],
+  },
+  {
+    id: 'proportion',
+    title: 'Ratios, proportions and rates',
+    category: 'Proportion',
+    topics: [lesson('ratios'), lesson('rates'), lesson('direct-inverse')],
+  },
+  {
     id: 'algebra',
     title: 'Algebra',
     category: 'Algebra',
@@ -86,6 +114,18 @@ export const progression: readonly TopicGroup[] = [
       { ...lesson('shapes-measurements', ['rectangle', 'square', 'circle']), geometry: true },
       lesson('triangle-classification'),
       lesson('pythagoras'),
+    ],
+  },
+  {
+    id: 'statistics',
+    title: 'Statistics and probability',
+    category: 'Statistics and probability',
+    topics: [
+      lesson('data-frequency'),
+      lesson('centre-spread'),
+      lesson('grouped-data'),
+      lesson('cumulative-frequency'),
+      lesson('probability'),
     ],
   },
   {

@@ -21,11 +21,11 @@
   let chartOptions = $state<ReferenceOptions>({ row: 6, column: 5 });
   const proof = referenceById('pythagoras-proof');
   let visible = $state(true);
-  const review = recapGroup('recap-numbers');
+  const review = recapGroup('recap-language');
   const notation = referenceById('notation');
   let learningProgress = $state<AssessmentProgress>({
-    'test-zero': { correct: true, response: { ...blankResponse(), picks: ['0'] } },
-    'test-odd': { correct: false, response: { ...blankResponse(), picks: ['12'] } },
+    'test-minus': { correct: true, response: { ...blankResponse(), picks: ['Only the outer minus'] } },
+    'test-approx': { correct: false, response: { ...blankResponse(), picks: ['='] } },
   });
   let linked = $state<string>();
   const linkedReference = $derived(linked ? referenceById(linked) : undefined);
@@ -87,13 +87,13 @@
 
 {#if review && visible}
   <TileSurface id="showcase-recap" kind="reference" width={440} selected={false} experimental={false}>
-    <TileHeader title="Number foundations — Section review"
+    <TileHeader title="Mathematical language — Section review"
       >{#snippet icon()}<BookOpen size={15} />{/snippet}</TileHeader
     >
     <div class="reference-content">
       <RecapBoard
         group={review}
-        title="Number foundations — Recap & knowledge test"
+        title="Mathematical language — Recap & knowledge test"
         progress={learningProgress}
         save={(patch: AssessmentPatch) => (learningProgress = updateAssessment(learningProgress, patch))}
         onNavigate={(id: string) => (linked = id)}

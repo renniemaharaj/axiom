@@ -39,7 +39,7 @@ const definitions = {
     title: 'Mathematical symbols and notation',
     summary: 'A symbol can have different meanings depending on where it appears.',
     requires: ['what-is-a-number'],
-    related: ['axiom-notation', 'equality-inequality'],
+    related: ['reading-expressions', 'notation-in-context', 'axiom-notation', 'equality-inequality'],
   },
   'equality-inequality': {
     title: 'Equality and inequality',
@@ -82,7 +82,7 @@ const definitions = {
     title: 'Fractions and decimals',
     summary: 'Fractions and decimals can express the same value using different notation.',
     requires: ['multiplication-division'],
-    related: ['rational-numbers', 'axiom-notation'],
+    related: ['equivalent-fractions', 'notation-in-context', 'rational-numbers', 'axiom-notation'],
   },
   exponents: {
     title: 'Powers and exponents',
@@ -150,7 +150,7 @@ const definitions = {
     title: 'Absolute value',
     summary: 'Absolute value gives the distance from zero on the number line.',
     requires: ['integers'],
-    related: ['number-line'],
+    related: ['number-line', 'notation-in-context'],
   },
   'axiom-notation': {
     title: 'Axiom shift and normalization notation',
@@ -183,7 +183,7 @@ const definitions = {
     summary:
       'Coordinates locate points. A function graph gives one output for each input in its domain.',
     requires: ['number-line', 'algebra-expressions'],
-    related: ['complex-numbers'],
+    related: ['complex-numbers', 'notation-in-context', 'direct-inverse'],
   },
   'shapes-measurements': {
     title: 'Shapes and measurements',
@@ -225,6 +225,111 @@ const definitions = {
     title: 'Number types overview',
     summary: 'Natural, integer, rational, irrational, real and complex numbers describe different sets.',
     related: ['natural-integer', 'real-numbers', 'complex-numbers'],
+  },
+  'reading-expressions': {
+    title: 'Reading and translating expressions',
+    summary: 'Identify the outer operation to describe an expression without evaluating it.',
+    requires: ['notation'],
+    related: ['precedence', 'algebra-expressions'],
+  },
+  'notation-in-context': {
+    title: 'When notation changes meaning',
+    summary:
+      'The same mark can encode different structures. Read the surrounding syntax and identify the objects first.',
+    requires: ['reading-expressions'],
+    related: ['absolute-value', 'coordinates-graphs', 'fractions-decimals', 'exponents'],
+  },
+  'equivalent-fractions': {
+    title: 'Units and equivalent fractions',
+    summary: 'Repartitioning the same whole changes the count and size of its parts, not the quantity.',
+    requires: ['fractions-decimals', 'factors'],
+    related: ['rational-numbers', 'notation-in-context'],
+  },
+  'fraction-sums': {
+    title: 'Adding and subtracting fractions',
+    summary: 'Use equal-sized parts of the same whole before combining their counts.',
+    requires: ['equivalent-fractions'],
+    related: ['fraction-products'],
+  },
+  'fraction-products': {
+    title: 'Multiplying and dividing fractions',
+    summary:
+      'Multiplication scales a quantity; division can count how many portions of a given size fit.',
+    requires: ['equivalent-fractions'],
+    related: ['percent-operators'],
+  },
+  'decimal-place': {
+    title: 'Decimal place value and arithmetic',
+    summary:
+      'Decimal digits count powers of ten. Division either finishes or returns to a previous remainder.',
+    requires: ['equivalent-fractions'],
+    related: ['rational-numbers'],
+  },
+  'percent-operators': {
+    title: 'Percentages as operators',
+    summary:
+      'A percentage is a factor measured in hundredths. The base quantity determines what it scales.',
+    requires: ['decimal-place', 'fraction-products'],
+    related: ['axiom-notation', 'ratios'],
+  },
+  'percent-change': {
+    title: 'Changing and recovering a percentage base',
+    summary:
+      'A change multiplies the base by a factor. Undo it by division; compose changes by multiplication.',
+    requires: ['percent-operators'],
+    related: ['direct-inverse'],
+  },
+  ratios: {
+    title: 'Ratios and proportional sharing',
+    summary:
+      'A ratio records relative amounts in a specified order. The sum of the parts gives the share count.',
+    requires: ['equivalent-fractions', 'multiplication-division'],
+    related: ['percent-operators'],
+  },
+  rates: {
+    title: 'Unit rates and conversion',
+    summary: 'A unit rate compares quantities per one unit of the denominator. Keep the units attached.',
+    requires: ['ratios', 'decimal-place'],
+    related: ['direct-inverse'],
+  },
+  'direct-inverse': {
+    title: 'Direct and inverse proportion',
+    summary:
+      'Look for a constant quotient in direct proportion and a constant product in inverse proportion.',
+    requires: ['rates'],
+    related: ['algebra-expressions', 'coordinates-graphs'],
+  },
+  'data-frequency': {
+    title: 'Collecting and counting data',
+    summary: 'Choose the observational unit and collection method before comparing counts or shares.',
+    requires: ['ratios'],
+    related: ['probability'],
+  },
+  'centre-spread': {
+    title: 'Centre, quartiles and spread',
+    summary: 'Centre describes a typical value; spread describes differences within an ordered sample.',
+    requires: ['data-frequency', 'fraction-sums'],
+    related: ['cumulative-frequency'],
+  },
+  'grouped-data': {
+    title: 'Grouped data and histograms',
+    summary: 'A histogram encodes group frequency by area, not necessarily by height.',
+    requires: ['data-frequency', 'rates'],
+    related: ['cumulative-frequency'],
+  },
+  'cumulative-frequency': {
+    title: 'Cumulative frequencies and percentiles',
+    summary:
+      'Running totals count observations below successive boundaries. Differences recover the original frequencies.',
+    requires: ['grouped-data', 'centre-spread'],
+    related: ['percent-operators'],
+  },
+  probability: {
+    title: 'Probability and combined events',
+    summary:
+      'Count equally likely outcomes or combine probabilities, accounting for overlap and dependence.',
+    requires: ['data-frequency', 'fraction-products'],
+    related: ['percent-operators'],
   },
   'multiplication-chart': {
     title: 'Multiplication chart',
