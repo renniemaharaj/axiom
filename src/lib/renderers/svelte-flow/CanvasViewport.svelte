@@ -6,8 +6,9 @@
   import { motion } from '../../components/ui/motion';
   import ViewportTools from './ViewportTools.svelte';
 
-  let {
-    pan = $bindable(),
+  const {
+    pan,
+    setPan,
     showTools,
     responsiveFit,
     padding,
@@ -19,7 +20,8 @@
   }: Pick<
     CanvasProps,
     'authoredViewport' | 'fitRequest' | 'centerRequest' | 'playbackFocus' | 'padding' | 'onViewport'
-  > & { pan: boolean; showTools: boolean; responsiveFit: boolean } = $props();
+  > & { pan: boolean; setPan: (value: boolean) => void; showTools: boolean; responsiveFit: boolean } =
+    $props();
 
   const flow = useSvelteFlow();
   const viewport = useViewport();
@@ -103,9 +105,5 @@
 
 <div bind:this={marker} hidden></div>
 {#if showTools}
-  <ViewportTools
-    {pan}
-    setPan={(value: boolean) => (pan = value)}
-    fit={() => fitWorkspace(motion.normal)}
-  />
+  <ViewportTools {pan} {setPan} fit={() => fitWorkspace(motion.normal)} />
 {/if}

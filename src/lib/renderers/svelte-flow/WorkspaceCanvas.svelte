@@ -97,12 +97,12 @@
   maxZoom={2.5}
   panOnDrag={navigate && (effectivePan ? true : [1, 2])}
   zoomOnScroll={navigate}
-  zoomOnPinch={navigate}
-  {...navigate ? {} : { zoomActivationKey: null, panActivationKey: null }}
+  zoomOnPinch={navigate && !ctrlPressed}
   autoPanOnNodeFocus={navigate}
   autoPanOnNodeDrag={navigate}
   autoPanOnConnect={navigate}
-  panActivationKey={null}
+  panActivationKey={navigate ? 'Control' : null}
+  zoomActivationKey={null}
   nodesConnectable={edit}
   deleteKey={edit ? 'Backspace' : null}
   selectionOnDrag={!effectivePan}
@@ -133,7 +133,8 @@
     <HelpSpaces visuals={props.visuals} />
   {/if}
   <CanvasViewport
-    bind:pan
+    pan={effectivePan}
+    setPan={(value: boolean) => (pan = value)}
     showTools={navigate && (props.showTools ?? true)}
     fitRequest={props.fitRequest}
     centerRequest={navigate ? props.centerRequest : undefined}

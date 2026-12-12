@@ -17,6 +17,8 @@ Axiom is a browser-based math workspace for exploring arithmetic, symbolic algeb
 - **Explore interactive references.** Open contextual help alongside a tile or pin a reference to the canvas. Explore triangle classifications and a visual proof of the Pythagorean theorem.
 - **Save and share.** Save workspaces in the browser, export and reopen them as JSON, or [embed an interactive workspace](#embed-a-workspace) on another site.
 
+Hold **Ctrl** and drag or scroll on the canvas to pan with a trackpad. Release **Ctrl** to return to your previous canvas tool.
+
 ## Run locally
 
 Use Node.js 22.12 or later.
