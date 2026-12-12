@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatusMessage from '../../components/ui/StatusMessage.svelte';
   import TriangleRelationshipChoice from './TriangleRelationshipChoice.svelte';
   import InspectorRow from '../../components/inspector/InspectorRow.svelte';
   import InspectorSection from '../../components/inspector/InspectorSection.svelte';
@@ -60,7 +61,7 @@
 {/snippet}
 
 <InspectorSection title="Triangle constraints" expanded>
-  <p class="input-hint" role="status">{triangleStatusLabels[triangle.status]}</p>
+  <StatusMessage class="input-hint" inline message={triangleStatusLabels[triangle.status]} />
   {@render choice(
     'Classification',
     settings.classification,

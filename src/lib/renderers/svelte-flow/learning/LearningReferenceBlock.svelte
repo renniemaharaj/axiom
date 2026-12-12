@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LearningDisclosure from './LearningDisclosure.svelte';
   import type { ReferenceBlock } from '../../../workspace/references/model';
   import { notationById } from '../../../workspace/learning/notation';
   import NotationLink from './NotationLink.svelte';
@@ -30,11 +31,10 @@
 {:else if block.kind === 'complex-plane'}
   <LearningPoint complex />
 {:else if block.kind === 'proof'}
-  <details class="learning-disclosure">
-    <summary>Formal proof</summary>
+  <LearningDisclosure title="Formal proof">
     <p>{block.note}</p>
     <ol>
       {#each block.steps as step (step)}<li>{step}</li>{/each}
     </ol>
-  </details>
+  </LearningDisclosure>
 {/if}

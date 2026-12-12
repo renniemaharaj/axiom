@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '../../../components/ui/Button.svelte';
   import { Check, History } from 'lucide-svelte';
   import { format } from '../../../engine/mathematics/expression';
   import {
@@ -25,16 +26,15 @@
 </script>
 
 {#snippet historyStep(entry: typeof step, branchId: string)}
-  <button
-    type="button"
-    class:current={entry.id === step.id}
+  <Button
+    class={{ current: entry.id === step.id }}
     aria-current={entry.id === step.id ? 'step' : undefined}
     onclick={() => browse(entry.id, branchId, true)}
   >
     <History size={13} />
     <span><strong>{stepLabel(entry)}</strong><small>{stepText(entry)}</small></span>
     {#if entry.id === step.id}<Check size={14} />{/if}
-  </button>
+  </Button>
   {#each branches.filter((child) => child.parent === branchId && child.fork === entry.id) as child (child.id)}
     {@render historyBranch(child)}
   {/each}
@@ -47,11 +47,10 @@
     style:--branch-color={branchColor(lane.color)}
   >
     <header>
-      <button
-        type="button"
+      <Button
         aria-label={'Toggle ' + lane.name + ' history'}
         aria-expanded={!folded[lane.id]}
-        onclick={() => (folded[lane.id] = !folded[lane.id])}>{folded[lane.id] ? '▸' : '▾'}</button
+        onclick={() => (folded[lane.id] = !folded[lane.id])}>{folded[lane.id] ? '▸' : '▾'}</Button
       >
       {#if access.edit}
         <input
@@ -91,8 +90,8 @@
   </p>{/if}
 {#if access.edit && session.pin}
   <div class="panel-actions">
-    <button type="button" class="text-button" onclick={() => session.pin?.(item.id, branch.id, step.id)}
-      >Pin this state as an output</button
+    <Button tone="text" onclick={() => session.pin?.(item.id, branch.id, step.id)}
+      >Pin this state as an output</Button
     >
   </div>
 {/if}

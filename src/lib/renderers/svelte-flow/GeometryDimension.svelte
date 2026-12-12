@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { ButtonClick } from '../../components/ui/callbacks';
+  import Button from '../../components/ui/Button.svelte';
   import { unitFor } from '../../engine/measurement/units';
   import { operation, parse, type Expr } from '../../engine/mathematics/expression';
   import type { DimensionField } from '../../engine/geometry/definitions';
@@ -84,11 +86,8 @@
   });
 </script>
 
-<button
-  type="button"
-  class="dimension-expression"
-  class:full-relationship={full}
-  class:with-feature-role={!!role}
+<Button
+  class={['dimension-expression', { 'full-relationship': full, 'with-feature-role': role }]}
   aria-pressed={active}
   aria-controls={active ? 'dimension-source' : undefined}
   disabled={disabled || connected}
@@ -106,7 +105,7 @@
   data-provenance={geometry.triangle ? provenance : undefined}
   data-geometry-feature={features.join(' ')}
   data-feature-active={features.some((key) => highlight?.active.includes(key)) || undefined}
-  onclick={(event) => onSelect(event.currentTarget, event.detail === 2)}
+  onclick={(event: ButtonClick) => onSelect(event.currentTarget, event.detail === 2)}
 >
   {#if full && proof}
     <GeometryRelationship math={proof} />
@@ -131,4 +130,4 @@
           : undefined}
     {#if unit && unit !== '1'}<small>{unit === 'deg' ? '°' : unit}</small>{/if}
   {/if}
-</button>
+</Button>

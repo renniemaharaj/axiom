@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LearningDisclosure from './LearningDisclosure.svelte';
   import { conceptById, type ConceptId } from '../../../workspace/learning/concepts';
   import ConceptList from './ConceptList.svelte';
 
@@ -13,8 +14,7 @@
 </script>
 
 {#if concept && (concept.requires?.length || concept.proofRequires?.length || concept.related?.length)}
-  <details class="learning-disclosure">
-    <summary>Prerequisites and related concepts</summary>
+  <LearningDisclosure title="Prerequisites and related concepts">
     {#if concept.requires?.length}
       {@render relationships('For understanding the concept', concept.requires)}
     {/if}
@@ -24,7 +24,7 @@
     {#if concept.related?.length}
       {@render relationships('Related concepts', concept.related)}
     {/if}
-  </details>
+  </LearningDisclosure>
 {/if}
 
 {#snippet relationships(label: string, ids: readonly ConceptId[])}

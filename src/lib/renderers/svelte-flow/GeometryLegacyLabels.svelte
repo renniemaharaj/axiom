@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { ButtonClick } from '../../components/ui/callbacks';
+  import Button from '../../components/ui/Button.svelte';
   import type { Snippet } from 'svelte';
   import { parse } from '../../engine/mathematics/expression';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
@@ -39,15 +41,15 @@
         style:left={(marker.x / diagram.scene.width) * 100 + '%'}
         style:top={(marker.y / diagram.scene.height) * 100 + '%'}
       >
-        <button
-          type="button"
+        <Button
           class="derived-label"
           aria-label={output.definition.label + ' formula'}
           disabled={playing}
-          onclick={(event) => openFormula(output.definition.key, 'formula', event.currentTarget)}
+          onclick={(event: ButtonClick) =>
+            openFormula(output.definition.key, 'formula', event.currentTarget)}
         >
           <ExpressionNotation expression={parse(output.definition.symbol)} role="symbol" />
-        </button>
+        </Button>
       </div>
     {/if}
   {/if}

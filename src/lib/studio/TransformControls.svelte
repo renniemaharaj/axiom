@@ -42,7 +42,6 @@
       {#snippet children(id)}
         <Input
           {id}
-          class="inspector-control"
           bind:value={studio.editing.argument}
           placeholder={offered.find((action) => action.id === operation)?.parameter ??
             'Enter a replacement'}
@@ -63,7 +62,6 @@
         {#snippet children(id)}
           <Input
             {id}
-            class="inspector-control"
             type="number"
             min="0.1"
             max="20"
@@ -78,7 +76,6 @@
       {#snippet children(id)}
         <Input
           {id}
-          class="inspector-control"
           type="number"
           min="0.1"
           max="20"

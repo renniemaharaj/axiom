@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Input from '../../components/ui/Input.svelte';
+  import type { InputChange } from '../../components/ui/callbacks';
   import InspectorRow from '../../components/inspector/InspectorRow.svelte';
   import InspectorSection from '../../components/inspector/InspectorSection.svelte';
   import GeometryUnitOverrides from './GeometryUnitOverrides.svelte';
@@ -103,13 +105,12 @@
       {#each fields as field (field.key)}
         <InspectorRow label={field.label}>
           {#snippet children(id)}
-            <input
+            <Input
               {id}
-              class="inspector-control"
               aria-label={field.label + ' symbol'}
               value={geometry.state.symbols?.[field.key] ?? field.key}
               disabled={playing}
-              onchange={(event) =>
+              onchange={(event: InputChange) =>
                 onEdit({ kind: 'rename-dimension', key: field.key, name: event.currentTarget.value })}
             />
           {/snippet}

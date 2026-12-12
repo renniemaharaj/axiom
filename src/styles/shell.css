@@ -723,11 +723,6 @@
   top: 0;
 }
 
-.progression-create .icon-button {
-  width: var(--space-24);
-  height: var(--space-24);
-}
-
 .reference-page-button {
   min-width: var(--space-24);
   min-height: var(--space-24);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectFrame from '../../../components/ui/SelectFrame.svelte';
   import { format } from '../../../engine/mathematics/expression';
   import { getExpressionInteraction } from './expression-interaction.svelte';
 
@@ -14,19 +15,21 @@
 
 <label class="notation-field">
   <span>Partner</span>
-  <select
-    aria-label="Compatible factors"
-    value={partner ?? ''}
-    onchange={(event) => choosePartner(event.currentTarget.value)}
-    data-primary-control
-  >
-    <option value="" disabled>Choose a factor</option>
-    {#each candidates as entry, index (entry.node.id)}
-      <option value={entry.node.id}>
-        {format(entry.node)} · {entry.scales[0]?.recommended ? 'Rank ' + (index + 1) : 'Manual scale'}
-      </option>
-    {/each}
-  </select>
+  <SelectFrame>
+    <select
+      aria-label="Compatible factors"
+      value={partner ?? ''}
+      onchange={(event) => choosePartner(event.currentTarget.value)}
+      data-primary-control
+    >
+      <option value="" disabled>Choose a factor</option>
+      {#each candidates as entry, index (entry.node.id)}
+        <option value={entry.node.id}>
+          {format(entry.node)} · {entry.scales[0]?.recommended ? 'Rank ' + (index + 1) : 'Manual scale'}
+        </option>
+      {/each}
+    </select>
+  </SelectFrame>
 </label>
 {#if candidate}
   <label class="notation-field">
@@ -46,19 +49,21 @@
   {#if candidate.scales.some((scale) => scale.recommended && scale !== safeScale)}
     <label class="notation-field">
       <span>Alternatives</span>
-      <select
-        value={parameter}
-        onchange={(event) => (interaction.actions.parameter = event.currentTarget.value)}
-      >
-        <option value="">Choose a scale</option>
-        {#each candidate.scales
-          .filter((scale) => scale.recommended && scale !== safeScale)
-          .slice(0, 5) as scale (scale.scale.toString())}
-          <option value={scale.scale.toString()}
-            >{scale.scale.toString()} · {scale.left.toString()} × {scale.right.toString()}</option
-          >
-        {/each}
-      </select>
+      <SelectFrame>
+        <select
+          value={parameter}
+          onchange={(event) => (interaction.actions.parameter = event.currentTarget.value)}
+        >
+          <option value="">Choose a scale</option>
+          {#each candidate.scales
+            .filter((scale) => scale.recommended && scale !== safeScale)
+            .slice(0, 5) as scale (scale.scale.toString())}
+            <option value={scale.scale.toString()}
+              >{scale.scale.toString()} · {scale.left.toString()} × {scale.right.toString()}</option
+            >
+          {/each}
+        </select>
+      </SelectFrame>
     </label>
   {/if}
 {/if}

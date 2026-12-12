@@ -1,9 +1,13 @@
 .icon-button {
   @apply inline-grid place-items-center;
-  width: var(--control-icon);
-  height: var(--control-icon);
+  width: var(--icon-button-size, var(--control-icon));
+  height: var(--icon-button-size, var(--control-icon));
   border-radius: var(--radius-sm);
   color: var(--muted);
+}
+
+.icon-button.compact {
+  --icon-button-size: var(--space-24);
 }
 
 .icon-button:enabled:hover {
@@ -183,8 +187,7 @@
 }
 
 .ui-input,
-.ui-select select,
-.fields-grid input {
+.ui-select select {
   display: block;
   width: 100%;
   min-width: 0;
@@ -309,7 +312,76 @@
   color: var(--accent-ink);
 }
 
+.ui-segmented[data-presentation='compact'] {
+  display: flex;
+  min-width: 0;
+  padding: var(--space-2);
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.ui-segmented[data-presentation='compact'] button {
+  display: flex;
+  background: transparent;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  min-width: 0;
+  min-height: 22px;
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+.ui-segmented[data-presentation='compact'] button:hover {
+  background: var(--surface);
+}
+
+.ui-segmented[data-presentation='compact'] button[aria-pressed='true'] {
+  border-color: var(--accent-stroke);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.ui-segmented[data-presentation='compact'] button svg {
+  flex: none;
+}
+
+.ui-segmented[data-presentation='icons'] button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.ui-segmented[data-presentation='icons'] button:is(:hover, [aria-pressed='true']) {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
 input:is([type='range'], [type='checkbox'], [type='radio']),
 progress {
   accent-color: var(--accent);
+}
+
+.field-button {
+  min-height: var(--control-compact);
+  max-width: 100%;
+  padding: var(--space-3) var(--space-8);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.field-button:not(:disabled):hover {
+  border-color: var(--accent-stroke);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }

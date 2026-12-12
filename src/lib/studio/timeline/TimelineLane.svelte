@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '../../components/ui/Button.svelte';
   import type { InputChange } from '../../components/ui/callbacks';
   import { ChevronDown } from 'lucide-svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
@@ -51,12 +52,11 @@
     class:playing={playing &&
       playingSteps.some((step) => step.objectId === track.id && step.branch === branch.id)}
   >
-    <button
-      type="button"
+    <Button
       aria-label={'Toggle ' + branch.name + ' lane'}
       aria-expanded={!folded[key]}
       onclick={() => (folded[key] = !folded[key])}
-      ><ChevronDown size={13} class={folded[key] ? 'folded' : ''} /></button
+      ><ChevronDown size={13} class={folded[key] ? 'folded' : ''} /></Button
     >
     {#if scope === 'workspace' && mode !== 'active'}
       <Checkbox
@@ -65,9 +65,7 @@
         onchange={(event: InputChange) => toggleBranch(branch.id, event.currentTarget.checked)}
       />
     {/if}
-    <button type="button" class="branch-name" onclick={() => onBranch(track.id, branch.id)}
-      >{branch.name}</button
-    >
+    <Button class="branch-name" onclick={() => onBranch(track.id, branch.id)}>{branch.name}</Button>
   </div>
   <div class="track-clips" role="group" aria-label={branch.name + ' transformations'}>
     {#if !folded[key]}
@@ -88,13 +86,12 @@
       {/if}
       {#each groupDerivationSteps(lane.steps, (step) => step.state?.group) as group (group.id)}
         {#if group.label && group.steps[0]}
-          <button
-            type="button"
+          <Button
             class="trace-toggle"
             aria-expanded={!folded[group.id]}
-            style:left={group.steps[0].start * pixels + 'px'}
+            style={`left: ${group.steps[0].start * pixels}px`}
             onclick={() => (folded[group.id] = !folded[group.id])}
-            >{folded[group.id] ? '▸' : '▾'} {group.label} · {group.steps.length}</button
+            >{folded[group.id] ? '▸' : '▾'} {group.label} · {group.steps.length}</Button
           >
         {/if}
         {#if !folded[group.id]}

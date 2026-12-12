@@ -336,7 +336,12 @@ test('uses Individual and Balanced in the same shift controls and propagates onl
     'aria-pressed',
     'true',
   );
-  await panel.getByRole('button', { name: 'Balanced' }).click();
+  const modes = panel.getByRole('toolbar', { name: 'Transformation mode' });
+  await modes.getByRole('button', { name: 'Individual' }).press('End');
+  const balanced = modes.getByRole('button', { name: 'Balanced' });
+  await expect(balanced).toBeFocused();
+  await expect(balanced).toHaveAttribute('aria-pressed', 'false');
+  await balanced.press('Space');
   await expect(panel.getByLabel('Balanced shift method').locator('option:checked')).toHaveText(
     'Use pending 2-place shift',
   );
@@ -487,7 +492,7 @@ for (const constant of [8, 10]) {
     await page.getByLabel('Playback mode').selectOption('sequential');
     await expect(page.getByRole('checkbox', { name: 'Play Branch 1' })).toBeChecked();
     await page
-      .getByRole('group', { name: 'Playback speed' })
+      .getByRole('toolbar', { name: 'Playback speed' })
       .getByRole('button', { name: '4×', exact: true })
       .click();
     const boundary = (await main.locator('.clip').count()) * 1.25;

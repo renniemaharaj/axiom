@@ -1,4 +1,7 @@
 <script lang="ts">
+  import StatusMessage from '../../components/ui/StatusMessage.svelte';
+  import Input from '../../components/ui/Input.svelte';
+  import type { InputChange } from '../../components/ui/callbacks';
   import InspectorChoice from '../../components/inspector/InspectorChoice.svelte';
   import GeometryAnnotationSettings from './GeometryAnnotationSettings.svelte';
   import InspectorRow from '../../components/inspector/InspectorRow.svelte';
@@ -92,14 +95,14 @@
     {#each geometry.variables as name (name)}
       <InspectorRow label={name}>
         {#snippet children(id)}
-          <input
+          <Input
             {id}
-            class="inspector-control"
             aria-label={'Assign ' + name}
             value={geometry.state.assignments[name] ?? ''}
             disabled={playing}
             placeholder="Unassigned"
-            onchange={(event) => edit({ kind: 'assignment', name, text: event.currentTarget.value })}
+            onchange={(event: InputChange) =>
+              edit({ kind: 'assignment', name, text: event.currentTarget.value })}
           />
         {/snippet}
       </InspectorRow>
@@ -133,6 +136,6 @@
 {/if}
 {#if error}
   <InspectorSection>
-    <p class="inspector-error" role="alert">{error}</p>
+    <StatusMessage message={error} kind="error" inline assertive />
   </InspectorSection>
 {/if}

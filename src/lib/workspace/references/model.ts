@@ -62,7 +62,7 @@ export type ReferenceBlock =
   | { kind: 'diagram'; label: string; scene: Scene }
   | { kind: 'numbers'; fields: NumberField[]; squarePresets?: readonly number[] }
   | { kind: 'links'; ids: string[] }
-  | { kind: 'notation'; ids: string[] }
+  | { kind: 'notation'; ids: readonly string[] }
   | { kind: 'workpad'; expression: Expr }
   | { kind: 'sieve' }
   | { kind: 'complex-plane' }

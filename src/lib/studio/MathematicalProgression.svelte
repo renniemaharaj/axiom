@@ -72,6 +72,7 @@
               {#if studio.canEdit && shortcut}
                 <span class="progression-create">
                   <IconButton
+                    compact
                     icon={Plus}
                     size={13}
                     label={'Create ' + shortcut.name}

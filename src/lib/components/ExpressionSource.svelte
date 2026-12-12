@@ -12,6 +12,7 @@
     onInput,
     onBlur,
     invalid = false,
+    describedBy,
   }: {
     id?: string | undefined;
     label?: string | undefined;
@@ -23,6 +24,7 @@
     onInput?: (() => void) | undefined;
     onBlur?: (() => void) | undefined;
     invalid?: boolean;
+    describedBy?: string;
   } = $props();
 
   function onKey(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
@@ -50,6 +52,7 @@
   {id}
   {rows}
   aria-label={label}
+  aria-describedby={describedBy}
   aria-invalid={invalid || undefined}
   spellcheck="false"
   bind:this={element}

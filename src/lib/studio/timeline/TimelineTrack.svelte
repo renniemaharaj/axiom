@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '../../components/ui/Button.svelte';
   import { ChevronDown } from 'lucide-svelte';
   import TimelineClip from './TimelineClip.svelte';
   import TimelineLane from './TimelineLane.svelte';
@@ -20,16 +21,14 @@
   aria-label={track.name + ' timeline stack'}
 >
   <div class="timeline-row">
-    <button
-      type="button"
-      class="timeline-label stack-label"
-      class:current={focused === track.id}
+    <Button
+      class={['timeline-label stack-label', { current: focused === track.id }]}
       aria-label={'Toggle ' + track.name + ' timeline stack'}
       aria-expanded={!folded[track.id]}
       onclick={() => (folded[track.id] = !folded[track.id])}
     >
       <ChevronDown size={13} class={folded[track.id] ? 'folded' : ''} />{track.name}
-    </button>
+    </Button>
     {#if !folded[track.id] && track.steps.length}
       <div class="track-clips" role="group" aria-label={track.name + ' transformations'}>
         {#each track.steps as step (step.id)}<TimelineClip {step} />{/each}

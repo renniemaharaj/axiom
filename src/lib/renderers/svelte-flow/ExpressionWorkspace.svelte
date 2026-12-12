@@ -1,4 +1,6 @@
 <script lang="ts">
+  import IconButton from '../../components/IconButton.svelte';
+  import Button from '../../components/ui/Button.svelte';
   import { ChevronLeft, ChevronRight, CircleHelp } from 'lucide-svelte';
   import MathHint from './MathHint.svelte';
   import SvgScene from './SvgScene.svelte';
@@ -73,35 +75,38 @@
   </div>
   {#if derivation.steps.length > 1}
     <div class="solution-navigation nodrag nopan" role="group" aria-label="Solution steps">
-      <button
-        type="button"
-        aria-label="Previous solution step"
-        title="Previous solution step"
+      <IconButton
+        compact
+        size={14}
+        icon={ChevronLeft}
+        label="Previous solution step"
         disabled={position <= 0}
-        onclick={() => browse(path[position - 1]?.id)}><ChevronLeft size={14} /></button
-      >
-      <button
-        type="button"
-        bind:this={interaction.overlay.dial}
+        onclick={() => browse(path[position - 1]?.id)}
+      />
+      <Button
+        bind:element={interaction.overlay.dial}
         class="solution-counter"
         aria-label="Inspect solution history"
         title="Inspect solution history"
-        onclick={showHistory}>{Math.max(1, position + 1)} / {path.length}</button
+        onclick={showHistory}>{Math.max(1, position + 1)} / {path.length}</Button
       >
-      <button
-        type="button"
-        aria-label="Next solution step"
-        title="Next solution step"
+      <IconButton
+        compact
+        size={14}
+        icon={ChevronRight}
+        label="Next solution step"
         disabled={position < 0 || position >= path.length - 1}
-        onclick={() => browse(path[position + 1]?.id)}><ChevronRight size={14} /></button
-      >
+        onclick={() => browse(path[position + 1]?.id)}
+      />
       {#if step.conditions.some((line) => line.length)}
-        <button
-          type="button"
-          aria-label="Inspect mathematical conditions"
+        <IconButton
+          compact
+          size={14}
+          icon={CircleHelp}
+          label="Inspect mathematical conditions"
           title={step.conditions.flat().join(', ')}
-          onclick={showHistory}><CircleHelp size={14} /></button
-        >
+          onclick={showHistory}
+        />
       {/if}
     </div>
   {/if}

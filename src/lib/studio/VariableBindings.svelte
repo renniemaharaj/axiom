@@ -32,7 +32,6 @@
           {#snippet children(id)}
             <Input
               {id}
-              class="inspector-control"
               aria-label={'Manual value for ' + binding.name}
               value={fallback}
               placeholder="Unassigned"

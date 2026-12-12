@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Input from '../../components/ui/Input.svelte';
+  import type { InputChange } from '../../components/ui/callbacks';
+  import Button from '../../components/ui/Button.svelte';
   import InspectorRow from '../../components/inspector/InspectorRow.svelte';
   import InspectorSection from '../../components/inspector/InspectorSection.svelte';
   import SelectFrame from '../../components/ui/SelectFrame.svelte';
@@ -66,29 +69,27 @@
       {#each part.shape === 'square' ? squareCoordinates : rectangleCoordinates as coordinate (coordinate)}
         <InspectorRow label={coordinate}>
           {#snippet children(id)}
-            <input
+            <Input
               {id}
-              class="inspector-control"
               value={part[coordinate]}
-              onchange={(event) => partAt(index, { ...part, [coordinate]: event.currentTarget.value })}
+              onchange={(event: InputChange) =>
+                partAt(index, { ...part, [coordinate]: event.currentTarget.value })}
             />
           {/snippet}
         </InspectorRow>
       {/each}
-      <button
-        class="inspector-action"
-        type="button"
+      <Button
+        tone="field"
         onclick={() =>
           onEdit({
             kind: 'parts',
             parts: state.parts.filter((_, position) => position !== index),
-          })}>Remove region</button
+          })}>Remove region</Button
       >
     </fieldset>
   {/each}
-  <button
-    class="inspector-action"
-    type="button"
+  <Button
+    tone="field"
     disabled={playing || state.parts.length >= 24}
     onclick={() =>
       onEdit({
@@ -97,6 +98,6 @@
           ...state.parts,
           { shape: 'rectangle', mode: 'add', x: '0', y: '0', width: '2', height: '2' },
         ],
-      })}>Add region</button
+      })}>Add region</Button
   >
 </InspectorSection>

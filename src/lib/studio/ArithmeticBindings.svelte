@@ -1,4 +1,6 @@
 <script lang="ts">
+  import InspectorSection from '../components/inspector/InspectorSection.svelte';
+  import InspectorRow from '../components/inspector/InspectorRow.svelte';
   import { X } from 'lucide-svelte';
   import SelectFrame from '../components/ui/SelectFrame.svelte';
   import IconButton from '../components/IconButton.svelte';
@@ -17,8 +19,7 @@
   const connect = studio.objects.connect;
 </script>
 
-<div class="inspector-section">
-  <h3>Expression signals</h3>
+<InspectorSection title="Expression signals">
   {#each selectedVisual?.arithmetic?.connections ?? [] as connection (connection.id)}
     <div class="arithmetic-binding" data-state={connection.state}>
       <div class="binding-connection">
@@ -43,31 +44,34 @@
       </p>
     </div>
   {/each}
-  <label class="field-title" for="arithmetic-binding">Add resolved value</label>
-  <SelectFrame>
-    <select
-      id="arithmetic-binding"
-      onchange={(event) => {
-        const source = event.currentTarget.value;
-        if (!source || selected?.kind !== 'spatial') return;
-        connect({
-          source,
-          target: selected.id,
-          sourceHandle: branchOutput(mainBranch),
-          targetHandle: vacantInput(selected),
-        });
-        event.currentTarget.value = '';
-      }}
-    >
-      <option value="">Choose an expression</option>
-      {#each expressionItems as item (item.id)}
-        <option
-          value={item.id}
-          disabled={selectedVisual?.arithmetic?.connections.some(
-            (connection) => connection.sourceId === item.id && connection.type === 'value',
-          )}>{item.name}</option
+  <InspectorRow stacked label="Add resolved value">
+    {#snippet children(id)}
+      <SelectFrame>
+        <select
+          {id}
+          onchange={(event) => {
+            const source = event.currentTarget.value;
+            if (!source || selected?.kind !== 'spatial') return;
+            connect({
+              source,
+              target: selected.id,
+              sourceHandle: branchOutput(mainBranch),
+              targetHandle: vacantInput(selected),
+            });
+            event.currentTarget.value = '';
+          }}
         >
-      {/each}
-    </select>
-  </SelectFrame>
-</div>
+          <option value="">Choose an expression</option>
+          {#each expressionItems as item (item.id)}
+            <option
+              value={item.id}
+              disabled={selectedVisual?.arithmetic?.connections.some(
+                (connection) => connection.sourceId === item.id && connection.type === 'value',
+              )}>{item.name}</option
+            >
+          {/each}
+        </select>
+      </SelectFrame>
+    {/snippet}
+  </InspectorRow>
+</InspectorSection>

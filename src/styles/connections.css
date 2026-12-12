@@ -39,19 +39,6 @@
   pointer-events: none;
 }
 
-.structure-toggle {
-  flex: none;
-  color: var(--muted);
-  padding: var(--space-3);
-  border-radius: var(--radius-xs);
-}
-
-.structure-toggle:hover,
-.structure-toggle[aria-pressed='true'] {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-}
-
 .math-card .signal-result {
   flex: none;
   padding: 0 var(--space-8) var(--space-4);

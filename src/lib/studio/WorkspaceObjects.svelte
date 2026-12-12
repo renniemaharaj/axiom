@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ButtonClick } from '../components/ui/callbacks';
   import EmptyState from '../components/ui/EmptyState.svelte';
   import ActionGroup from '../components/ui/ActionGroup.svelte';
   import GeometryIcon from '../renderers/svelte-flow/GeometryIcon.svelte';
@@ -52,12 +53,10 @@
     {#each project.items as item (item.id)}
       {@const Icon = itemIcon(item)}
       {@const shape = item.kind === 'expression' && item.derivation?.steps[0]?.geometry?.shape}
-      <button
-        type="button"
-        class="object-row"
-        class:active={selection.includes(item.id)}
+      <Button
+        class={['object-row', { active: selection.includes(item.id) }]}
         aria-pressed={selection.includes(item.id)}
-        onclick={(event) => choose(item, event.shiftKey || event.metaKey || event.ctrlKey)}
+        onclick={(event: ButtonClick) => choose(item, event.shiftKey || event.metaKey || event.ctrlKey)}
       >
         {#if shape}<GeometryIcon {shape} />{:else}<Icon size={17} strokeWidth={1.75} />{/if}
         <span>{item.name}</span>
@@ -65,7 +64,7 @@
             size={13}
             class="trailing-icon"
           />{/if}
-      </button>
+      </Button>
     {:else}
       <EmptyState message="Add an object to start." />
     {/each}

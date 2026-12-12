@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
 
-  type Tone = 'plain' | 'primary' | 'secondary' | 'text';
+  type Tone = 'plain' | 'primary' | 'secondary' | 'text' | 'field';
 
   let {
     tone = 'plain',
@@ -22,6 +22,7 @@
     primary: 'primary-button',
     secondary: 'secondary-button',
     text: 'text-button',
+    field: 'field-button',
   };
 </script>
 

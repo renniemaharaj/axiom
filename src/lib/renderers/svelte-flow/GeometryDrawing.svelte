@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconButton from '../../components/IconButton.svelte';
   import { ChevronRight, ScanLine } from 'lucide-svelte';
   import type { Snippet } from 'svelte';
   import { geometryVisible, type GeometryPresentation } from '../../engine/geometry/presentation';
@@ -103,26 +104,25 @@
   {#if diagram.schematic}<span class="schematic">Schematic</span>{/if}
   <div class="diagram-tools">
     {#if geometry.definition.dimension === 3}
-      <button
-        type="button"
+      <IconButton
+        icon={ScanLine}
+        size={14}
         title="Volume cross section"
-        aria-label="Show volume cross section"
-        aria-pressed={mode === 'volume'}
-        onclick={() => changeMode('volume')}><ScanLine size={14} /></button
-      >
+        label="Show volume cross section"
+        pressed={mode === 'volume'}
+        onclick={() => changeMode('volume')}
+      />
     {:else}
-      <button
-        type="button"
-        title="Trace perimeter"
-        aria-label="Trace perimeter"
-        aria-pressed={mode === 'perimeter'}
-        onclick={() => changeMode('perimeter')}><ScanLine size={14} /></button
-      >
+      <IconButton
+        icon={ScanLine}
+        size={14}
+        label="Trace perimeter"
+        pressed={mode === 'perimeter'}
+        onclick={() => changeMode('perimeter')}
+      />
     {/if}
     {#if mode === 'perimeter' && diagram.edgeCount > 0}
-      <button type="button" aria-label="Trace next boundary edge" onclick={onTrace}
-        ><ChevronRight size={14} /></button
-      >
+      <IconButton icon={ChevronRight} size={14} label="Trace next boundary edge" onclick={onTrace} />
     {/if}
   </div>
 </div>

@@ -328,10 +328,6 @@
   height: auto;
 }
 
-.play-button:hover {
-  background: color-mix(in srgb, var(--accent-filled) 86%, var(--ink));
-}
-
 .math-card.sized {
   min-width: 170px;
   min-height: 125px;

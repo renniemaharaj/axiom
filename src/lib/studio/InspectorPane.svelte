@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InspectorSection from '../components/inspector/InspectorSection.svelte';
   import Button from '../components/ui/Button.svelte';
   import PanelHeading from '../components/ui/PanelHeading.svelte';
   import ScrollArea from '../components/ui/ScrollArea.svelte';
@@ -51,12 +52,11 @@
   </PanelHeading>
   <ScrollArea class="inspector-body">
     {#if selected && !studio.canEdit}
-      <div class="inspector-section">
-        <h3>{selected.name}</h3>
+      <InspectorSection title={selected.name}>
         <p>Read-only workspace</p>
-      </div>
+      </InspectorSection>
     {:else if selection.length > 1}
-      <div class="inspector-section">
+      <InspectorSection>
         <p class="section-label">SELECTION</p>
         <p class="empty-copy">{selection.length} objects selected</p>
         <div class="selection-actions">
@@ -68,7 +68,7 @@
           >
         </div>
         <Button tone="secondary" onclick={ungroupObjects}>Ungroup</Button>
-      </div>
+      </InspectorSection>
     {:else if selected?.kind === 'reference'}
       <ReferenceInspector item={selected} />
     {:else if selected}
@@ -110,14 +110,14 @@
         <SpatialProperties {selected} />
       {/if}
       {#if selected.group}
-        <div class="inspector-section">
+        <InspectorSection>
           <Button tone="secondary" onclick={ungroupObjects}>Ungroup object</Button>
-        </div>
+        </InspectorSection>
       {/if}
     {:else}
-      <div class="inspector-section">
+      <InspectorSection>
         <EmptyState message="Select an object to edit its properties." />
-      </div>
+      </InspectorSection>
     {/if}
     <StatusMessage message={notice} kind={statusKind} />
   </ScrollArea>

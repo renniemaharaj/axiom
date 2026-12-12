@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LearningDisclosure from './LearningDisclosure.svelte';
   import { ArrowLeft, ArrowRight } from 'lucide-svelte';
   import { tick, untrack } from 'svelte';
   import { required } from '../../../invariant';
@@ -111,13 +112,12 @@
     {/key}
 
     {#if practice && current.hint && !submitted}
-      <details class="learning-disclosure">
-        <summary>Hint and reference</summary>
+      <LearningDisclosure title="Hint and reference">
         <p>{current.hint}</p>
         <Button tone="text" onclick={() => onNavigate(current.concept)}
           >{conceptById(current.concept)?.title}</Button
         >
-      </details>
+      </LearningDisclosure>
     {/if}
     {#if submitted}
       <StatusMessage

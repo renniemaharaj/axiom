@@ -5,6 +5,9 @@
   const {
     icon: Icon,
     label,
+    title = label,
+    class: className,
+    compact = false,
     onclick,
     disabled = false,
     active = false,
@@ -15,6 +18,9 @@
   }: {
     icon: typeof Sigma;
     label: string;
+    title?: string;
+    class?: string;
+    compact?: boolean;
     onclick: (event: MouseEvent) => void;
     disabled?: boolean;
     active?: boolean;
@@ -26,14 +32,14 @@
 </script>
 
 <Button
-  class={active ? 'icon-button active' : 'icon-button'}
+  class={['icon-button', { active, compact }, className]}
   aria-expanded={expanded}
   aria-controls={controls}
   aria-pressed={pressed}
   {disabled}
   {onclick}
   aria-label={label}
-  title={label}
+  {title}
 >
   {#key Icon}
     <Icon {size} strokeWidth={1.75} aria-hidden="true" />

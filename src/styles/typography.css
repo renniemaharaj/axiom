@@ -29,8 +29,7 @@
   font: var(--type-body);
 }
 
-.type-control,
-.field-title {
+.type-control {
   font: var(--type-control);
 }
 

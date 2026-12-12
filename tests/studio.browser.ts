@@ -439,7 +439,12 @@ test('restarts playback on settings changes and limits playback to the active br
     'aria-pressed',
     'true',
   );
-  await settings.getByRole('button', { name: 'Active branch' }).click();
+  const scope = settings.getByRole('toolbar', { name: 'Playback scope' });
+  const branch = scope.getByRole('button', { name: 'Active branch' });
+  await scope.getByRole('button', { name: 'Whole workspace' }).press('ArrowLeft');
+  await expect(branch).toBeFocused();
+  await expect(settings.getByLabel('Playback mode')).toBeVisible();
+  await branch.press('Enter');
   await expect(settings.getByRole('button', { name: 'Active branch' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -453,6 +458,7 @@ test('restarts playback on settings changes and limits playback to the active br
   );
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
   await page.getByRole('button', { name: 'Stop playback' }).click();
 
   await page.getByRole('button', { name: 'Quadratic function', exact: true }).click();

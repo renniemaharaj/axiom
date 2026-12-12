@@ -1,4 +1,7 @@
 <script lang="ts">
+  import StatusMessage from '../components/ui/StatusMessage.svelte';
+  import InspectorSection from '../components/inspector/InspectorSection.svelte';
+  import InspectorRow from '../components/inspector/InspectorRow.svelte';
   import type { InputChange } from '../components/ui/callbacks';
   import Input from '../components/ui/Input.svelte';
   import Button from '../components/ui/Button.svelte';
@@ -18,9 +21,7 @@
   const parameterFields = studio.spatial.parameterFields;
 </script>
 
-<div class="inspector-section">
-  <h3>Spatial properties</h3>
-  <label class="field-title" for="binding">Bound expression</label>
+<InspectorSection title="Spatial properties">
   {#if ['fraction-bar', 'fraction-circle'].includes(selected.spec.kind)}
     <InspectorChoice
       label="Follow written denominator"
@@ -30,36 +31,42 @@
       }}
     />
   {/if}
-  <SelectFrame>
-    <select
-      id="binding"
-      value={selected.spec.expressionId ?? ''}
-      onchange={(event) => {
-        if (selected?.kind === 'spatial') setBinding(selected, event.currentTarget.value);
-      }}
-    >
-      <option value="">Unbound</option>
-      {#each expressionItems as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-    </select>
-  </SelectFrame>
+  <InspectorRow stacked label="Bound expression">
+    {#snippet children(id)}
+      <SelectFrame>
+        <select
+          {id}
+          value={selected.spec.expressionId ?? ''}
+          onchange={(event) => {
+            if (selected?.kind === 'spatial') setBinding(selected, event.currentTarget.value);
+          }}
+        >
+          <option value="">Unbound</option>
+          {#each expressionItems as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+        </select>
+      </SelectFrame>
+    {/snippet}
+  </InspectorRow>
   <div class="fields-grid">
     {#each parameterFields(selected) as field (field.key)}
-      <label
-        >{field.name}
-        <Input
-          type="number"
-          step={field.key === 'parts' ? '1' : 'any'}
-          min={field.key === 'parts' ? 1 : undefined}
-          placeholder={field.fallback === undefined ? 'Auto' : undefined}
-          value={selected.spec.parameters[field.key] ?? field.fallback ?? ''}
-          onchange={(event: InputChange) => {
-            if (selected?.kind !== 'spatial') return;
-            const input = event.currentTarget;
-            const automatic = field.fallback === undefined && !input.value && !input.validity.badInput;
-            updateParameter(selected, field.key, automatic ? undefined : input.valueAsNumber);
-          }}
-        />
-      </label>
+      <InspectorRow label={field.name} stacked>
+        {#snippet children(id)}
+          <Input
+            {id}
+            type="number"
+            step={field.key === 'parts' ? '1' : 'any'}
+            min={field.key === 'parts' ? 1 : undefined}
+            placeholder={field.fallback === undefined ? 'Auto' : undefined}
+            value={selected.spec.parameters[field.key] ?? field.fallback ?? ''}
+            onchange={(event: InputChange) => {
+              if (selected?.kind !== 'spatial') return;
+              const input = event.currentTarget;
+              const automatic = field.fallback === undefined && !input.value && !input.validity.badInput;
+              updateParameter(selected, field.key, automatic ? undefined : input.valueAsNumber);
+            }}
+          />
+        {/snippet}
+      </InspectorRow>
     {/each}
   </div>
   {#if selected.spec.kind === 'rectangle' && selected.spec.expressionId}
@@ -72,5 +79,5 @@
     >
   {/if}
   <SignalLinks ports={selectedVisual?.inputs} />
-  {#if selectedVisual?.error}<p class="input-hint">{selectedVisual.error}</p>{/if}
-</div>
+  <StatusMessage message={selectedVisual?.error ?? ''} kind="error" class="input-hint" inline />
+</InspectorSection>

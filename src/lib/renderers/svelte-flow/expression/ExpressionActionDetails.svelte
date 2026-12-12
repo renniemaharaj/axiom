@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Button from '../../../components/ui/Button.svelte';
+  import IconButton from '../../../components/IconButton.svelte';
   import ConfirmationActions from '../../../components/ui/ConfirmationActions.svelte';
   import { X } from 'lucide-svelte';
   import { format } from '../../../engine/mathematics/expression';
@@ -40,12 +42,7 @@
     {:else if pickup}Choose a destination
     {:else}{draft?.label ?? offer?.name}{/if}
   </strong>
-  <button
-    type="button"
-    title="Close mathematical actions"
-    aria-label="Close mathematical actions"
-    onclick={() => dismiss(true)}><X size={15} /></button
-  >
+  <IconButton icon={X} size={15} label="Close mathematical actions" onclick={() => dismiss(true)} />
 </div>
 {#if mode === 'explain' || mode === 'inverse'}
   {#if structure && structure.node.id === focus && structure.sign === -1}<p>
@@ -74,7 +71,7 @@
       <span>{offer?.parameter}</span>
       <input bind:value={interaction.actions.parameter} autocomplete="off" />
     </label>
-    <div class="panel-actions"><button type="submit" class="text-button">Preview</button></div>
+    <div class="panel-actions"><Button type="submit" tone="text">Preview</Button></div>
   </form>
 {:else if mode === 'confirm' && draft}
   <div class="preview-notation">
@@ -91,16 +88,16 @@
   />
 {:else if mode === 'choose'}
   {#each availableDrops as change}
-    <button type="button" class="rule-choice" onclick={() => inspectDrop(change)}>
+    <Button class="rule-choice" onclick={() => inspectDrop(change)}>
       <strong>{change.label}</strong><span>{format(change.after)}</span>
-    </button>
+    </Button>
   {/each}
 {:else if pickup}
   <p>Choose a highlighted mathematical element.</p>
   <div class="factor-list" aria-label="Valid drop targets">
     {#each Object.keys(dragTargets) as owner (owner)}
       {@const node = selection && indexExpression(selection.root).get(owner)?.node}
-      {#if node}<button type="button" onclick={() => select(owner)}>{format(node)}</button>{/if}
+      {#if node}<Button onclick={() => select(owner)}>{format(node)}</Button>{/if}
     {/each}
   </div>
 {/if}

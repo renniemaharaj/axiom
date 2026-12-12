@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Input from '../../components/ui/Input.svelte';
+  import Button from '../../components/ui/Button.svelte';
   import InspectorSection from '../../components/inspector/InspectorSection.svelte';
   import type { GeometryProjection } from '../../engine/geometry/geometry';
   import type { GeometryEdit } from '../../engine/geometry/state';
@@ -53,57 +55,25 @@
 
 <InspectorSection title="Transformations" expanded={false}>
   <div class="inspector-control-group">
-    <input
-      class="inspector-control"
-      aria-label="Scale factor"
-      placeholder="Scale factor"
-      bind:value={scale}
-    />
-    <button
-      class="inspector-action"
-      type="button"
+    <Input aria-label="Scale factor" placeholder="Scale factor" bind:value={scale} />
+    <Button
+      tone="field"
       disabled={playing || !scale.trim()}
-      onclick={() => onEdit({ kind: 'scale', factor: scale })}>Scale</button
+      onclick={() => onEdit({ kind: 'scale', factor: scale })}>Scale</Button
     >
   </div>
   <div class="inspector-control-group">
-    <input class="inspector-control" aria-label="Rotation angle in degrees" bind:value={angle} />
-    <button
-      class="inspector-action"
-      type="button"
-      disabled={playing}
-      onclick={() => transform('rotate')}
-    >
-      Rotate
-    </button>
-    <button
-      class="inspector-action"
-      type="button"
-      disabled={playing}
-      onclick={() => transform('reflect')}
-    >
-      Reflect
-    </button>
+    <Input aria-label="Rotation angle in degrees" bind:value={angle} />
+    <Button tone="field" disabled={playing} onclick={() => transform('rotate')}>Rotate</Button>
+    <Button tone="field" disabled={playing} onclick={() => transform('reflect')}>Reflect</Button>
   </div>
   <div class="inspector-control-group">
-    <input class="inspector-control" aria-label="Translation x" bind:value={x} />
-    <input class="inspector-control" aria-label="Translation y" bind:value={y} />
-    <button
-      class="inspector-action"
-      type="button"
-      disabled={playing}
-      onclick={() => transform('translate')}
-    >
-      Translate
-    </button>
+    <Input aria-label="Translation x" bind:value={x} />
+    <Input aria-label="Translation y" bind:value={y} />
+    <Button tone="field" disabled={playing} onclick={() => transform('translate')}>Translate</Button>
   </div>
   {#each geometry.definition.derivations ?? [] as illustration (illustration)}
-    <button
-      class="inspector-action"
-      type="button"
-      disabled={playing}
-      onclick={() => onEdit({ kind: 'derive', illustration })}
-    >
+    <Button tone="field" disabled={playing} onclick={() => onEdit({ kind: 'derive', illustration })}>
       {illustration === 'faces'
         ? 'Show faces'
         : illustration === 'layers'
@@ -111,6 +81,6 @@
           : illustration === 'decompose'
             ? 'Decompose regions'
             : 'Derive area'}
-    </button>
+    </Button>
   {/each}
 </InspectorSection>

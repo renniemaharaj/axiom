@@ -39,6 +39,7 @@
     {rows}
     bind:element
     bind:value
+    describedBy={id + '-hint'}
     invalid={!!error}
     {onInput}
     {onCommit}
@@ -46,10 +47,10 @@
   />
 </div>
 {#if error}
-  <StatusMessage message={error} kind="error" class="input-hint" inline assertive />
+  <StatusMessage id={id + '-hint'} message={error} kind="error" class="input-hint" inline assertive />
 {:else}
-  <p class="input-hint">{hint}</p>
+  <p id={id + '-hint'} class="input-hint">{hint}</p>
 {/if}
 {#if applyLabel}
-  <Button class="inspector-action edit-button" onclick={onCommit}>{applyLabel}</Button>
+  <Button tone="field" class="edit-button" onclick={onCommit}>{applyLabel}</Button>
 {/if}

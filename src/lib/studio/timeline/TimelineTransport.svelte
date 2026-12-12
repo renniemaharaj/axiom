@@ -10,7 +10,6 @@
     StepForward,
   } from 'lucide-svelte';
   import IconButton from '../../components/IconButton.svelte';
-  import Button from '../../components/ui/Button.svelte';
   import ActionGroup from '../../components/ui/ActionGroup.svelte';
   import { getStudio } from '../studio.svelte';
   const { playback } = getStudio();
@@ -44,18 +43,14 @@
     onclick={() => play(-1)}
     disabled={!duration}
   />
-  <Button
+  <IconButton
+    icon={playing ? Pause : Play}
     class="play-button"
-    aria-label={playing ? 'Pause' : 'Play timeline'}
-    title={playing ? 'Pause' : 'Play timeline'}
+    label={playing ? 'Pause' : 'Play timeline'}
+    size={15}
     onclick={() => play(1)}
     disabled={!duration}
-  >
-    {#if playing}<Pause size={15} fill="currentColor" />{:else}<Play
-        size={15}
-        fill="currentColor"
-      />{/if}
-  </Button>
+  />
   <IconButton icon={Square} label="Stop playback" size={14} onclick={stop} disabled={!duration} />
   <IconButton
     icon={StepForward}

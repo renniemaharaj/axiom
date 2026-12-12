@@ -37,12 +37,20 @@
   gap: var(--space-3);
 }
 
-.play-button {
-  @apply grid place-items-center;
+.icon-button.play-button {
   width: 33px;
   height: 29px;
   border-radius: var(--radius-sm);
   background: var(--accent-filled);
+  color: var(--on-accent-filled);
+}
+
+.play-button svg {
+  fill: currentColor;
+}
+
+.icon-button.play-button:enabled:hover {
+  background: color-mix(in srgb, var(--accent-filled) 86%, var(--ink));
   color: var(--on-accent-filled);
 }
 
@@ -359,55 +367,6 @@
   color: var(--muted);
   font-size: var(--text-metadata);
   font-weight: var(--weight-semibold);
-}
-
-.playback-field select {
-  min-width: 0;
-  padding: var(--space-3) var(--space-7);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--ink);
-}
-
-.playback-segment {
-  display: flex;
-  min-width: 0;
-  padding: var(--space-2);
-  gap: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-}
-
-.playback-segment button {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-4);
-  min-width: 0;
-  min-height: 22px;
-  padding: var(--space-1) var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  color: var(--ink);
-  font-size: var(--text-caption);
-  white-space: nowrap;
-}
-
-.playback-segment button:hover {
-  background: var(--surface);
-}
-
-.playback-segment button[aria-pressed='true'] {
-  border-color: var(--accent-stroke);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-.playback-segment button svg {
-  flex: none;
 }
 
 .playback-check {

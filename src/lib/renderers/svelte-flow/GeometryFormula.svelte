@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconButton from '../../components/IconButton.svelte';
   import { ArrowLeftRight, Equal, ExternalLink, Repeat2, Variable, X } from 'lucide-svelte';
   import MathActionButton from '../../components/MathActionButton.svelte';
   import StatusMessage from '../../components/ui/StatusMessage.svelte';
@@ -22,9 +23,7 @@
 >
   <div class="formula-heading">
     <h3>{props.geometry.definition.name} · {props.output.definition.label}</h3>
-    <button class="close" type="button" aria-label="Close formula operations" onclick={props.onClose}>
-      <X size={13} aria-hidden="true" />
-    </button>
+    <IconButton compact icon={X} size={13} label="Close formula operations" onclick={props.onClose} />
   </div>
   {#if expression}
     <div class="selection">

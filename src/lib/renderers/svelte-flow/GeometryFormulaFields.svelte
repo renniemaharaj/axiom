@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectFrame from '../../components/ui/SelectFrame.svelte';
   import ExpressionSource from '../../components/ExpressionSource.svelte';
   import Button from '../../components/ui/Button.svelte';
   import type { FormulaEditor, GeometryFormulaProps } from './geometry-formula-editor.svelte';
@@ -26,15 +27,17 @@
       applyRule();
     }}
   >
-    <select
-      aria-label="Geometry operation"
-      value={chosen.id}
-      onchange={(event) => editor.setRule(event.currentTarget.value)}
-    >
-      {#each editor.offers as offer (offer.id)}
-        <option value={offer.id}>{offer.name}</option>
-      {/each}
-    </select>
+    <SelectFrame>
+      <select
+        aria-label="Geometry operation"
+        value={chosen.id}
+        onchange={(event) => editor.setRule(event.currentTarget.value)}
+      >
+        {#each editor.offers as offer (offer.id)}
+          <option value={offer.id}>{offer.name}</option>
+        {/each}
+      </select>
+    </SelectFrame>
     {#if chosen.parameter}
       <input
         aria-label="Operation argument"

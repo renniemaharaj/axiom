@@ -51,6 +51,7 @@
 }
 
 .math-card.help {
+  --icon-button-size: var(--space-24);
   min-width: 0;
   width: 100%;
   border-color: var(--accent-stroke);
@@ -59,11 +60,6 @@
 .math-card.help .card-heading {
   cursor: default;
   gap: var(--space-3);
-}
-
-.math-card.help .icon-button {
-  width: var(--space-24);
-  height: var(--space-24);
 }
 
 .math-card.help .reference-content {

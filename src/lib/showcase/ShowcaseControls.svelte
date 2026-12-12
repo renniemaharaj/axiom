@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MathGlyph from '../components/MathGlyph.svelte';
+  import SegmentedControl from '../components/ui/SegmentedControl.svelte';
   import type { ClosePopover } from '../components/ui/callbacks';
   import { Check, CircleHelp, Ellipsis, Pencil, Plus } from 'lucide-svelte';
   import ActionGroup from '../components/ui/ActionGroup.svelte';
@@ -19,6 +21,12 @@
   import InspectorRow from '../components/inspector/InspectorRow.svelte';
 
   import NumberStepper from '../components/ui/NumberStepper.svelte';
+  const directions = [
+    { value: 'left', label: 'Shift decimal left' },
+    { value: 'right', label: 'Shift decimal right' },
+  ] as const;
+  let direction = $state<'left' | 'right'>('left');
+  let presentation = $state<'compact' | 'icons'>('compact');
   let count = $state(3);
   let confirming = $state(false);
   let confirmed = $state(false);
@@ -60,6 +68,27 @@
     </MathActionToolbar>
   </InspectorSection>
 
+  <InspectorSection title="Segmented choices">
+    <SegmentedControl
+      label="Option presentation"
+      presentation="compact"
+      options={[
+        { value: 'compact', label: 'Labeled icons' },
+        { value: 'icons', label: 'Icons only' },
+      ]}
+      value={presentation}
+      onSelect={(next: 'compact' | 'icons') => (presentation = next)}
+    />
+    <SegmentedControl
+      label="Shift direction"
+      {presentation}
+      options={directions}
+      value={direction}
+      onSelect={(next: 'left' | 'right') => (direction = next)}
+    >
+      {#snippet graphic(value)}<MathGlyph glyph={value} size={17} />{/snippet}
+    </SegmentedControl>
+  </InspectorSection>
   <InspectorSection title="Inputs and validation">
     <InspectorRow label="Expression name">
       {#snippet children(id)}<Input {id} value="Surface area" />{/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectFrame from '../components/ui/SelectFrame.svelte';
   import { BookOpen, Focus, ListChecks, ListX, Maximize2, Minimize2, Pin, PinOff } from 'lucide-svelte';
   import type { InputChange } from '../components/ui/callbacks';
   import Checkbox from '../components/ui/Checkbox.svelte';
@@ -99,16 +100,17 @@
     {/each}
     <InspectorRow label="Help layout">
       {#snippet children(id)}
-        <select
-          class="ui-input"
-          {id}
-          value={help?.layout ?? 'auto'}
-          onchange={(event) =>
-            update({ layout: event.currentTarget.value === 'columns' ? 'columns' : 'auto' })}
-        >
-          <option value="auto">Automatic</option>
-          <option value="columns">Side columns</option>
-        </select>
+        <SelectFrame>
+          <select
+            {id}
+            value={help?.layout ?? 'auto'}
+            onchange={(event) =>
+              update({ layout: event.currentTarget.value === 'columns' ? 'columns' : 'auto' })}
+          >
+            <option value="auto">Automatic</option>
+            <option value="columns">Side columns</option>
+          </select>
+        </SelectFrame>
       {/snippet}
     </InspectorRow>
     <Checkbox

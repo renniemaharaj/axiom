@@ -58,39 +58,42 @@
     {:else}<Icon size={16} strokeWidth={1.8} />{/if}
   {/snippet}
   {#if supported && references && access.help && access.edit}
-    <span class="nodrag nopan">
-      <IconButton
-        icon={BookOpen}
-        label={helpEnabled ? 'Hide help space' : 'Show help space'}
-        active={helpEnabled}
-        pressed={helpEnabled}
-        onclick={() => references.updateHelp(id, { enabled: !helpEnabled })}
-      />
-    </span>
+    <IconButton
+      class="nodrag nopan"
+      icon={BookOpen}
+      label={helpEnabled ? 'Hide help space' : 'Show help space'}
+      active={helpEnabled}
+      pressed={helpEnabled}
+      onclick={() => references.updateHelp(id, { enabled: !helpEnabled })}
+    />
   {/if}
   {#if data.item.kind === 'reference' && data.item.parentId && references && access.edit}
-    <span class="nodrag nopan">
-      <IconButton
-        icon={Unlink}
-        label="Detach reference from parent"
-        onclick={() => references.detach(id)}
-      />
-    </span>
+    <IconButton
+      class="nodrag nopan"
+      icon={Unlink}
+      label="Detach reference from parent"
+      onclick={() => references.detach(id)}
+    />
   {/if}
   {#if data.item.kind === 'reference' && access.edit && references?.close}
-    <span class="nodrag nopan">
-      <IconButton icon={X} label="Close reference tile" onclick={() => references.close?.(id)} />
-    </span>
+    <IconButton
+      class="nodrag nopan"
+      icon={X}
+      label="Close reference tile"
+      onclick={() => references.close?.(id)}
+    />
   {/if}
   {#if expression && !data.geometry && access.edit}
-    <button
-      type="button"
-      class="structure-toggle nodrag nopan"
-      aria-pressed={expanded}
-      aria-label={expanded ? 'Collapse structural outputs' : 'Expand structural outputs'}
-      title={expanded ? 'Collapse structural outputs' : 'Expand structural outputs'}
-      onclick={() => interaction.toggleStructure(id)}><ListTree size={15} /></button
-    >
+    <IconButton
+      compact
+      icon={ListTree}
+      size={15}
+      class="nodrag nopan"
+      pressed={expanded}
+      active={expanded}
+      label={expanded ? 'Collapse structural outputs' : 'Expand structural outputs'}
+      onclick={() => interaction.toggleStructure(id)}
+    />
   {/if}
   {#if data.geometry}
     {#if data.geometry.triangle}
@@ -105,13 +108,13 @@
       </span>
     {/if}
     {#if access.edit}
-      <button
-        type="button"
-        class="structure-toggle nodrag nopan"
-        aria-label="Geometry inspector"
-        title="Geometry inspector"
-        onclick={() => interaction.geometryInspect(id)}><Ellipsis size={17} /></button
-      >
+      <IconButton
+        compact
+        icon={Ellipsis}
+        class="nodrag nopan"
+        label="Geometry inspector"
+        onclick={() => interaction.geometryInspect(id)}
+      />
     {/if}
   {:else if access.move}
     <GripHorizontal class="node-grip" size={17} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatusMessage from '../../components/ui/StatusMessage.svelte';
   import InspectorChoice from '../../components/inspector/InspectorChoice.svelte';
   import InspectorRow from '../../components/inspector/InspectorRow.svelte';
   import InspectorSection from '../../components/inspector/InspectorSection.svelte';
@@ -131,7 +132,7 @@
       />
     {/if}
   {/if}
-  {#if error}<p class="inspector-error" role="alert">{error}</p>{/if}
+  <StatusMessage message={error} kind="error" inline assertive />
 </InspectorSection>
 
 {#snippet angleInput(label: string, key: 'bearing' | 'observed', value?: string)}

@@ -66,16 +66,8 @@
   font-weight: var(--weight-semibold);
 }
 
-.field-title,
 .inspector-source-label {
   display: block;
-}
-
-.field-title {
-  margin-bottom: var(--space-5);
-  color: var(--muted);
-  font-size: var(--text-detail);
-  font-weight: var(--weight-normal);
 }
 
 .expression-editor {
@@ -125,22 +117,6 @@
   cursor: default;
 }
 
-.inspector-action {
-  min-height: var(--control-compact);
-  max-width: 100%;
-  padding: var(--space-3) var(--space-8);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  color: var(--ink);
-}
-
-.inspector-action:not(:disabled):hover {
-  border-color: var(--accent-stroke);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
 .inspector-control-group {
   display: flex;
   flex-wrap: wrap;
@@ -179,15 +155,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-8);
   margin-top: var(--space-8);
-}
-
-.fields-grid > label {
-  color: var(--muted);
-  font-size: var(--text-detail);
-}
-
-.fields-grid > label > input {
-  margin-top: var(--space-4);
 }
 
 .symbol-detail,

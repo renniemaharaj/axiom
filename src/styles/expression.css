@@ -284,33 +284,16 @@
   gap: var(--space-6);
 }
 
-.notation-switch {
-  display: inline-flex;
-  padding: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-
-.notation-switch button {
-  padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius-xs);
-  color: var(--muted);
-}
-
-.notation-switch button[aria-pressed='true'],
-.notation-glyphs button[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
 .notation-field span {
   white-space: nowrap;
   color: var(--muted);
 }
 
-.notation-field input,
-.notation-field select {
+.notation-field .ui-select {
+  max-width: 69%;
+}
+
+.notation-field input {
   min-width: 0;
   max-width: 69%;
   min-height: 28px;

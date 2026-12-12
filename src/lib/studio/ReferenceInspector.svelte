@@ -62,8 +62,7 @@
     </div>
   </section>
 {:else}
-  <div class="inspector-section">
-    <h3>{item.name}</h3>
+  <InspectorSection title={item.name}>
     <p>This reference is unavailable.</p>
-  </div>
+  </InspectorSection>
 {/if}

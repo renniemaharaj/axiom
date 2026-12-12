@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SelectFrame from '../../components/ui/SelectFrame.svelte';
+  import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import type { ClosePopover, InputChange } from '../../components/ui/callbacks';
   import { ChevronDown, Settings2, GitBranch, Layers3, X, CircleHelp, RotateCcw } from 'lucide-svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -12,7 +14,11 @@
   const { onPlaybackSettingsChange } = playback;
   const duration = $derived(playback.duration);
   const scope = $derived(playback.scope);
-  const rates = [0.5, 1, 1.5, 2, 4];
+  const rates = [0.5, 1, 1.5, 2, 4].map((value) => ({ value, label: value + '×' }));
+  const scopes = [
+    { value: 'branch', label: 'Active branch' },
+    { value: 'workspace', label: 'Whole workspace' },
+  ] as const;
   function setScope(next: PlaybackScope) {
     if (playback.scope === next) return;
     playback.scope = next;
@@ -48,49 +54,53 @@
     </header>
     <div class="playback-field">
       <span>Scope</span>
-      <div class="playback-segment" role="group" aria-label="Playback scope">
-        <button type="button" aria-pressed={scope === 'branch'} onclick={() => setScope('branch')}>
-          <GitBranch size={13} />Active branch
-        </button>
-        <button type="button" aria-pressed={scope === 'workspace'} onclick={() => setScope('workspace')}>
-          <Layers3 size={13} />Whole workspace
-        </button>
-      </div>
+      <SegmentedControl
+        label="Playback scope"
+        presentation="compact"
+        options={scopes}
+        value={scope}
+        onSelect={setScope}
+      >
+        {#snippet graphic(value)}
+          {@const Icon = value === 'branch' ? GitBranch : Layers3}
+          <Icon size={13} aria-hidden="true" />
+        {/snippet}
+      </SegmentedControl>
     </div>
     {#if scope === 'workspace'}
       <label class="playback-field"
         >Mode
-        <select
-          aria-label="Playback mode"
-          value={playback.mode}
-          onchange={(event) => {
-            const requested = event.currentTarget.value;
-            if (requested === 'active' || requested === 'sequential' || requested === 'parallel')
-              playback.mode = requested;
-            onPlaybackSettingsChange(true);
-          }}
-        >
-          <option value="active">Active branches</option>
-          <option value="sequential">Sequential branches</option>
-          <option value="parallel">Parallel comparison</option>
-        </select>
+        <SelectFrame>
+          <select
+            aria-label="Playback mode"
+            value={playback.mode}
+            onchange={(event) => {
+              const requested = event.currentTarget.value;
+              if (requested === 'active' || requested === 'sequential' || requested === 'parallel')
+                playback.mode = requested;
+              onPlaybackSettingsChange(true);
+            }}
+          >
+            <option value="active">Active branches</option>
+            <option value="sequential">Sequential branches</option>
+            <option value="parallel">Parallel comparison</option>
+          </select>
+        </SelectFrame>
       </label>
     {/if}
     <div class="playback-field">
       <span>Speed</span>
-      <div class="playback-segment playback-rates" role="group" aria-label="Playback speed">
-        {#each rates as rate (rate)}
-          <button
-            type="button"
-            aria-pressed={playback.speed === rate}
-            onclick={() => {
-              if (playback.speed === rate) return;
-              playback.speed = rate;
-              onPlaybackSettingsChange();
-            }}>{rate}×</button
-          >
-        {/each}
-      </div>
+      <SegmentedControl
+        label="Playback speed"
+        presentation="compact"
+        options={rates}
+        value={playback.speed}
+        onSelect={(rate: number) => {
+          if (playback.speed === rate) return;
+          playback.speed = rate;
+          onPlaybackSettingsChange();
+        }}
+      />
     </div>
     <div class="playback-check">
       <Checkbox

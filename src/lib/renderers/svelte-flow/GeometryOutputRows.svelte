@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { ButtonClick } from '../../components/ui/callbacks';
+  import Button from '../../components/ui/Button.svelte';
   import GeometryDimensionOutput from './GeometryDimensionOutput.svelte';
   import NodeOutputRow from './NodeOutputRow.svelte';
   import NodeConnector from './NodeConnector.svelte';
@@ -78,13 +80,12 @@
       <NodeOutputRow output={definition.key} state={output.status}>
         {#if geometry.triangle}<span class="output-heading">{definition.label}</span>{/if}
         {#if formula && geometryVisible(presentation, 'formulas')}
-          <button
-            type="button"
+          <Button
             class="math-expression"
             aria-label={definition.label + ' formula'}
             title="Open mathematical operations"
             disabled={playing}
-            onclick={(event) => openFormula(definition.key, 'formula', event.currentTarget)}
+            onclick={(event: ButtonClick) => openFormula(definition.key, 'formula', event.currentTarget)}
           >
             <GeometryNotation expression={formulaEquation(output, formula)} role="result" fit />
             {#if geometry.triangle && output.substitution && result && format(output.substitution) !== format(result)}
@@ -93,19 +94,19 @@
                 <GeometryNotation expression={output.substitution} role="detail" fit />
               </span>
             {/if}
-          </button>
+          </Button>
         {/if}
         {#if geometryVisible(presentation, 'results')}
           {#if result && output.status !== 'invalid'}
-            <button
-              type="button"
+            <Button
               class="math-expression result"
               aria-label={definition.label + ' result'}
               disabled={playing}
               title={relationship
                 ? relationshipNames[relationship] + ' · ' + (output.dependencies ?? []).join(', ')
                 : 'Open mathematical operations'}
-              onclick={(event) => openFormula(definition.key, 'result', event.currentTarget)}
+              onclick={(event: ButtonClick) =>
+                openFormula(definition.key, 'result', event.currentTarget)}
             >
               <span
                 class="result-value"
@@ -119,7 +120,7 @@
                 <GeometryNotation expression={result} role="result" fit />
                 {#if unit !== '1'}<span class="math-unit">{unit}</span>{/if}
               </span>
-            </button>
+            </Button>
           {:else if 'reason' in output.result}
             <span class="result feedback" title={output.result.reason}>{output.result.reason}</span>
           {/if}

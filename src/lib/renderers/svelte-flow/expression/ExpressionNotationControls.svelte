@@ -1,11 +1,14 @@
 <script lang="ts">
+  import SelectFrame from '../../../components/ui/SelectFrame.svelte';
+  import Button from '../../../components/ui/Button.svelte';
+  import SegmentedControl from '../../../components/ui/SegmentedControl.svelte';
   import MathGlyph from '../../../components/MathGlyph.svelte';
   import StatusMessage from '../../../components/ui/StatusMessage.svelte';
   import { format } from '../../../engine/mathematics/expression';
   import { pendingShift } from '../../../engine/mathematics/pending-shift';
   import ExpressionNotation from '../ExpressionNotation.svelte';
   import { getExpressionInteraction } from './expression-interaction.svelte';
-  import { transformations, shiftDirections } from './expression-types';
+  import { transformations, shiftDirections, type Notation } from './expression-types';
   import NormalizationFields from './NormalizationFields.svelte';
   const interaction = getExpressionInteraction();
   const parameter = $derived(interaction.actions.parameter);
@@ -22,6 +25,13 @@
   const notationPreview = $derived(interaction.notation.notationPreview);
   const apply = interaction.actions.apply;
   const recommendation = $derived(interaction.notation.recommendation);
+  const modes = transformations.map((value) => ({ value, label: value }));
+  const shifts = shiftDirections.map((value) => ({ value, label: 'Shift decimal ' + value }));
+  const glyphs = $derived(
+    transformationMode === 'Balanced' && (candidates.length || partners.length)
+      ? [...shifts, { value: 'normalize' as const, label: 'Normalize paired factors' }]
+      : shifts,
+  );
 </script>
 
 <form
@@ -33,36 +43,22 @@
 >
   {#if notation !== 'pending'}
     <div class="notation-choice-row">
-      <div class="notation-switch" role="group" aria-label="Transformation mode">
-        {#each transformations as choice}
-          <button
-            type="button"
-            aria-pressed={transformationMode === choice}
-            onclick={() => changeMode(choice)}>{choice}</button
-          >
-        {/each}
-      </div>
-      <div class="notation-glyphs action-row" role="group" aria-label="Notation">
-        {#each shiftDirections as direction}
-          <button
-            type="button"
-            aria-label={'Shift decimal ' + direction}
-            title={'Shift decimal ' + direction}
-            aria-pressed={notation === direction}
-            onclick={() => openNotation(direction, transformationMode)}
-            ><MathGlyph glyph={direction} size={17} /></button
-          >
-        {/each}
-        {#if transformationMode === 'Balanced' && (candidates.length || partners.length)}
-          <button
-            type="button"
-            aria-label="Normalize paired factors"
-            title="Normalize paired factors"
-            aria-pressed={notation === 'normalize'}
-            onclick={() => openNotation('normalize')}><MathGlyph glyph="normalize" size={17} /></button
-          >
-        {/if}
-      </div>
+      <SegmentedControl
+        label="Transformation mode"
+        presentation="compact"
+        options={modes}
+        value={transformationMode}
+        onSelect={changeMode}
+      />
+      <SegmentedControl
+        label="Notation"
+        presentation="icons"
+        options={glyphs}
+        value={notation}
+        onSelect={(choice: Exclude<Notation, 'pending'>) => openNotation(choice, transformationMode)}
+      >
+        {#snippet graphic(choice)}<MathGlyph glyph={choice} size={17} />{/snippet}
+      </SegmentedControl>
     </div>
   {/if}
 
@@ -72,16 +68,18 @@
     {#if consumptionTargets.length}
       <label class="notation-field">
         <span>Apply to</span>
-        <select
-          aria-label="Apply pending shift to"
-          bind:value={interaction.gestures.partner}
-          data-primary-control
-        >
-          <option value={undefined} disabled>Choose a number</option>
-          {#each consumptionTargets as target (target.id)}
-            <option value={target.id}>{format(target)}</option>
-          {/each}
-        </select>
+        <SelectFrame>
+          <select
+            aria-label="Apply pending shift to"
+            bind:value={interaction.gestures.partner}
+            data-primary-control
+          >
+            <option value={undefined} disabled>Choose a number</option>
+            {#each consumptionTargets as target (target.id)}
+              <option value={target.id}>{format(target)}</option>
+            {/each}
+          </select>
+        </SelectFrame>
       </label>
     {:else}
       <p>Choose a calculation within this scope first.</p>
@@ -89,17 +87,19 @@
   {:else if transformationMode === 'Balanced'}
     <label class="notation-field">
       <span>Balance</span>
-      <select aria-label="Balanced shift method" bind:value={interaction.notation.balanceChoice}>
-        {#each pendingMatches as shift (shift.id)}
-          <option value={'pending:' + shift.id}
-            >Use pending {pendingShift(shift)?.places}-place shift</option
-          >
-        {/each}
-        {#each partners as peer (peer.id)}
-          <option value={'partner:' + peer.id}>Compensate with {format(peer)}</option>
-        {/each}
-        <option value="defer">Defer the inverse shift</option>
-      </select>
+      <SelectFrame>
+        <select aria-label="Balanced shift method" bind:value={interaction.notation.balanceChoice}>
+          {#each pendingMatches as shift (shift.id)}
+            <option value={'pending:' + shift.id}
+              >Use pending {pendingShift(shift)?.places}-place shift</option
+            >
+          {/each}
+          {#each partners as peer (peer.id)}
+            <option value={'partner:' + peer.id}>Compensate with {format(peer)}</option>
+          {/each}
+          <option value="defer">Defer the inverse shift</option>
+        </select>
+      </SelectFrame>
     </label>
   {/if}
 
@@ -135,8 +135,8 @@
   {/if}
 
   <div class="panel-actions">
-    <button type="submit" class="text-button primary" disabled={!notationPreview?.change}>
+    <Button type="submit" tone="text" class="primary" disabled={!notationPreview?.change}>
       {historical ? 'Apply on new branch' : 'Apply transformation'}
-    </button>
+    </Button>
   </div>
 </form>
