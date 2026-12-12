@@ -1,6 +1,14 @@
 <script lang="ts">
-  import { ChevronDown, Layers3, PanelLeftClose, Plus } from 'lucide-svelte';
+  import {
+    ChevronDown,
+    ChevronsDownUp,
+    ChevronsUpDown,
+    Layers3,
+    PanelLeftClose,
+    Plus,
+  } from 'lucide-svelte';
   import IconButton from '../components/IconButton.svelte';
+  import ActionGroup from '../components/ui/ActionGroup.svelte';
   import Button from '../components/ui/Button.svelte';
   import PanelHeading from '../components/ui/PanelHeading.svelte';
   import ScrollArea from '../components/ui/ScrollArea.svelte';
@@ -11,6 +19,10 @@
 
   const studio = getStudio();
   const expanded = $state<Record<string, boolean>>({ numbers: true });
+
+  function setAllExpanded(value: boolean) {
+    for (const group of progression) expanded[group.id] = value;
+  }
 </script>
 
 <section class="progression-pane" aria-label="Mathematical Progression">
@@ -24,7 +36,13 @@
       />
     {/if}
   </PanelHeading>
-  <p class="progression-description">A structured path from the foundations upward.</p>
+  <div class="progression-summary">
+    <p class="progression-description">A structured path from the foundations upward.</p>
+    <ActionGroup label="Mathematical progression sections">
+      <IconButton icon={ChevronsDownUp} label="Collapse all" onclick={() => setAllExpanded(false)} />
+      <IconButton icon={ChevronsUpDown} label="Expand all" onclick={() => setAllExpanded(true)} />
+    </ActionGroup>
+  </div>
   <ScrollArea class="progression-scroll">
     {#each progression as group, index (group.id)}
       <Button
