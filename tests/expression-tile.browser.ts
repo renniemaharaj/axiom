@@ -784,38 +784,41 @@ test('moves the surviving 60 to its centered keyframe without a position jump', 
   const glyphs = tile.locator('.playback-notation > svg text');
   const operator = glyphs.filter({ hasText: /^×$/ }).locator('..');
   const result = glyphs.filter({ hasText: /^60$/ });
-  async function position(time: string, phase: 'start' | 'moving' | 'finished') {
+  async function position(time: string, operatorOpacity?: string | RegExp) {
     await scrubber.fill(time);
     await expect(scrubber).toHaveValue(time);
-    // Wait for the scrubbed scene, not the range input's immediate value change.
-    if (phase === 'finished') await expect(glyphs).toHaveText(['60']);
-    else await expect(operator).toHaveAttribute('opacity', phase === 'start' ? '1' : '0');
-    await expect(result).toHaveCount(1);
-    return result.evaluate((glyph): { x: number; y: number } => {
-      const card = glyph.closest('.math-card');
+    // Wait for a distinct rendered scene, not just the range input's value.
+    if (operatorOpacity === undefined) await expect(glyphs).toHaveText(['60']);
+    else await expect(operator).toHaveAttribute('opacity', operatorOpacity);
+    return result.evaluate((glyph) => {
+      const card = glyph.closest<HTMLElement>('.math-card');
       if (!card) throw new Error('Expected a card around the glyph.');
       const box = glyph.getBoundingClientRect();
       const bounds = card.getBoundingClientRect();
+      // Measure in card-local pixels so viewport pan and zoom cannot affect the comparison.
+      const width = card.offsetWidth;
+      const zoom = bounds.width / width;
       return {
-        x: box.x + box.width / 2 - bounds.x,
-        y: box.y + box.height / 2 - bounds.y,
+        x: (box.x + box.width / 2 - bounds.x) / zoom,
+        y: (box.y + box.height / 2 - bounds.y) / zoom,
+        width,
       };
     });
   }
 
-  const first = await position('0', 'start');
-  const middle = await position('0.625', 'moving');
-  const endOfMotion = await position('1.249', 'moving');
-  const keyframe = await position('1.25', 'finished');
-  const following = await position('1.35', 'finished');
+  const first = await position('0', '1');
+  const middle = await position('0.5', /^0\./);
+  const endOfMotion = await position('1.249', '0');
+  const keyframe = await position('1.25');
+  // Rewind so the post-keyframe assertion cannot match the previous single-glyph scene.
+  await position('1.249', '0');
+  const following = await position('1.35');
 
   expect(first.x - middle.x, JSON.stringify({ first, middle })).toBeGreaterThan(2);
   expect(middle.x - keyframe.x, JSON.stringify({ middle, keyframe })).toBeGreaterThan(2);
-  expect(Math.abs(endOfMotion.x - keyframe.x), JSON.stringify({ endOfMotion, keyframe })).toBeLessThan(
-    1,
-  );
-  expect(Math.abs(endOfMotion.y - keyframe.y)).toBeLessThan(1);
-  expect(following).toEqual(keyframe);
-  const card = required(await tile.boundingBox(), 'Expected await tile.boundingBox()');
-  expect(Math.abs(keyframe.x - card.width / 2)).toBeLessThan(5);
+  for (const [sample, point] of Object.entries({ endOfMotion, following })) {
+    const jump = Math.hypot(point.x - keyframe.x, point.y - keyframe.y);
+    expect(jump, JSON.stringify({ [sample]: point, keyframe })).toBeLessThan(1);
+  }
+  expect(Math.abs(keyframe.x - keyframe.width / 2)).toBeLessThan(5);
 });
