@@ -43,7 +43,7 @@
     {#if entry.related.length}
       <nav class="reference-related" aria-label="Related concepts">
         {#each entry.related as id (id)}
-          <Button onclick={() => onNavigate?.(id)}>{conceptById(id)?.title}</Button>
+          <Button tone="text" onclick={() => onNavigate?.(id)}>{conceptById(id)?.title}</Button>
         {/each}
       </nav>
     {/if}

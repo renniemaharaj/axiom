@@ -66,6 +66,7 @@ export const pythagoreanReferences: ReferenceDefinition[] = [
   {
     id: 'pythagoras',
     category: ['Geometry', 'Triangles', 'Theorems'],
+    standalonePresentation: 'canvas',
     example: 'triangle',
     title: 'Pythagorean theorem',
     description: 'Compare the squares on the three sides of a right triangle.',
@@ -114,6 +115,7 @@ export const pythagoreanReferences: ReferenceDefinition[] = [
   {
     id: 'pythagoras-proof',
     category: ['Geometry', 'Triangles', 'Theorems'],
+    standalonePresentation: 'canvas',
     example: 'triangle',
     title: 'Geometric proof of Pythagoras',
     description: 'Slide four congruent triangles to compare the uncovered areas.',
@@ -149,6 +151,7 @@ export const pythagoreanReferences: ReferenceDefinition[] = [
   {
     id: 'pythagoras-rearrangements',
     category: ['Geometry', 'Triangles', 'Theorems'],
+    standalonePresentation: 'canvas',
     example: 'triangle',
     title: 'Using Pythagoras',
     description:

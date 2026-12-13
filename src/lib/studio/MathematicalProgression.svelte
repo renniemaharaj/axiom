@@ -1,14 +1,6 @@
 <script lang="ts">
-  import {
-    ChevronDown,
-    ChevronsDownUp,
-    ChevronsUpDown,
-    Layers3,
-    PanelLeftClose,
-    Plus,
-  } from 'lucide-svelte';
+  import { ChevronDown, ChevronsDownUp, Layers3, PanelLeftClose, Plus } from 'lucide-svelte';
   import IconButton from '../components/IconButton.svelte';
-  import ActionGroup from '../components/ui/ActionGroup.svelte';
   import Button from '../components/ui/Button.svelte';
   import PanelHeading from '../components/ui/PanelHeading.svelte';
   import ScrollArea from '../components/ui/ScrollArea.svelte';
@@ -20,8 +12,8 @@
   const studio = getStudio();
   const expanded = $state<Record<string, boolean>>({ numbers: true });
 
-  function setAllExpanded(value: boolean) {
-    for (const group of progression) expanded[group.id] = value;
+  function collapseAll() {
+    for (const group of progression) expanded[group.id] = false;
   }
 </script>
 
@@ -38,10 +30,7 @@
   </PanelHeading>
   <div class="progression-summary">
     <p class="progression-description">A structured path from the foundations upward.</p>
-    <ActionGroup label="Mathematical progression sections">
-      <IconButton icon={ChevronsDownUp} label="Collapse all" onclick={() => setAllExpanded(false)} />
-      <IconButton icon={ChevronsUpDown} label="Expand all" onclick={() => setAllExpanded(true)} />
-    </ActionGroup>
+    <IconButton icon={ChevronsDownUp} label="Collapse all" onclick={collapseAll} />
   </div>
   <ScrollArea class="progression-scroll">
     {#each progression as group, index (group.id)}
@@ -65,11 +54,11 @@
               <Button
                 class="progression-topic"
                 aria-current={studio.references.selectedId === topic.reference ? 'true' : undefined}
-                onclick={() => studio.references.open(topic.reference)}
+                onclick={() => studio.references.openFromContext(topic.reference)}
               >
                 <strong>{index + 1}.{topicIndex + 1}</strong> <span>{topic.title}</span>
               </Button>
-              {#if studio.canEdit && shortcut}
+              {#if studio.canEdit && !studio.canvases.documentReference && shortcut}
                 <span class="progression-create">
                   <IconButton
                     compact
@@ -79,7 +68,7 @@
                     onclick={() => studio.spatial.addSpatial(shortcut)}
                   />
                 </span>
-              {:else if studio.canEdit && (topic.tools?.length || topic.geometry)}
+              {:else if studio.canEdit && !studio.canvases.documentReference && (topic.tools?.length || topic.geometry)}
                 <div class="progression-tools"><ProgressionTools {topic} /></div>
               {/if}
             </li>

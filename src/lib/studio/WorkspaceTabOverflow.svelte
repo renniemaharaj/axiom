@@ -19,11 +19,11 @@
 </script>
 
 {#if overflow}
-  <Dropdown label="More canvases">
+  <Dropdown label="More workspace tabs">
     {#snippet trigger(id, open, toggle)}
       <IconButton
         icon={ChevronDown}
-        label="More canvases"
+        label="More workspace tabs"
         controls={id}
         expanded={open}
         onclick={toggle}

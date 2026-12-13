@@ -1,5 +1,8 @@
 import { SvelteMap } from 'svelte/reactivity';
 import type { Project, ReferenceCanvas } from '../workspace/project';
+import type { ReferencePresentation } from '../workspace/references/model';
+import { standaloneDocument } from '../workspace/references/presentation';
+import { referenceById } from '../workspace/references/registry';
 import type { Studio } from './studio.svelte';
 
 export const mainCanvas = '';
@@ -12,6 +15,42 @@ export class StudioCanvases {
   constructor(private readonly studio: Studio) {
     this.entries = studio.document.project.referenceCanvases ?? [];
   }
+
+  private activeEntry = $derived(this.entries.find((entry) => entry.reference === this.active));
+  eligibleDocument = $derived.by(
+    () =>
+      this.activeEntry &&
+      standaloneDocument(this.studio.document.project, referenceById(this.activeEntry.reference)),
+  );
+  documentReference = $derived(
+    this.activeEntry?.presentation !== 'canvas' ? this.eligibleDocument : undefined,
+  );
+
+  private rememberScroll(): void {
+    const item = this.documentReference;
+    const panel = this.studio.layout.presentationElement;
+    if (item && panel) this.studio.references.explore(item.id).scrollTop = panel.scrollTop;
+  }
+
+  setPresentation = (presentation: ReferencePresentation): void => {
+    if (!this.studio.canEdit || !this.eligibleDocument) return;
+    const { document, layout, playback, selection } = this.studio;
+    this.rememberScroll();
+    playback.stop();
+    selection.setFocus([this.eligibleDocument.id]);
+    layout.viewportTarget = layout.viewport;
+    layout.centerRequest = undefined;
+    layout.fitRequest++;
+    this.entries = this.entries.map((entry) =>
+      entry.reference === this.active ? { ...entry, presentation } : entry,
+    );
+    if (presentation === 'document' && layout.compact) {
+      layout.leftOpen = false;
+      layout.rightOpen = false;
+    }
+    document.persist(document.workspaceSnapshot());
+    void layout.focusActiveTab();
+  };
 
   private capture() {
     const { document, layout, selection, playback, geometry, formulas, editing } = this.studio;
@@ -85,6 +124,7 @@ export class StudioCanvases {
     const project = saved?.project ?? entry?.project;
     if (!project) return;
 
+    this.rememberScroll();
     this.parked.set(this.active, this.capture());
     const { document, selection, layout, playback, geometry, formulas, editing } = this.studio;
     playback.stop();
@@ -97,6 +137,7 @@ export class StudioCanvases {
     selection.selection = (saved?.selection ?? entry?.selection ?? []).filter((id) =>
       project.items.some((item) => item.id === id),
     );
+    if (this.documentReference) selection.selection = [this.documentReference.id];
     selection.symbol = saved?.symbol;
     geometry.dimensionTarget = saved?.dimension;
     formulas.formulaTarget = saved?.formula;
@@ -112,6 +153,8 @@ export class StudioCanvases {
     if (saved) {
       layout.rightOpen = saved.rightOpen;
       layout.timelineClosed = saved.timelineClosed;
+    } else if (this.documentReference && layout.compact) {
+      layout.rightOpen = false;
     }
     document.notify('');
   };
@@ -161,12 +204,14 @@ export class StudioCanvases {
     if (this.active === reference) this.switchTo(mainCanvas);
     this.entries = this.entries.filter((entry) => entry.reference !== reference);
     this.parked.delete(reference);
+    this.studio.references.clearSessions(reference);
     this.studio.document.persist();
   };
 
   closeAll = (): void => {
     if (!this.entries.length) return;
     if (this.active) this.switchTo(mainCanvas);
+    for (const entry of this.entries) this.studio.references.clearSessions(entry.reference);
     this.entries = [];
     this.parked.clear();
     this.studio.document.persist();

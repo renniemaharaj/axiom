@@ -166,23 +166,6 @@
   margin-top: var(--space-7);
 }
 
-.text-button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-height: 28px;
-  padding: var(--space-3) var(--space-8);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-}
-
-.text-button:hover,
-.text-button.primary {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-}
-
 .parameter-label {
   display: grid;
   gap: var(--space-3);

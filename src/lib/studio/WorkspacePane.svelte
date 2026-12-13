@@ -33,7 +33,7 @@
     <MathematicalProgression />
     <ReferenceLibrary />
   {/if}
-  <WorkspaceObjects />
+  {#if !studio.canvases.documentReference}<WorkspaceObjects />{/if}
 </aside>
 <PaneResizer
   pane="workspace"

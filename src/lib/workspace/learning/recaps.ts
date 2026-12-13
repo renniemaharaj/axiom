@@ -10,6 +10,7 @@ export function recapGroup(reference: string): TopicGroup | undefined {
 export const recapReferences = progression.map((group, index): ReferenceDefinition => ({
   id: recapId(group.id),
   title: index + 1 + '. ' + group.title + ' — ' + recapTitle,
+  standalonePresentation: 'document',
   standaloneWidth: 440,
   category: [group.category],
   description: 'Review the ideas, practise, or try a short knowledge test.',

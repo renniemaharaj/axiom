@@ -95,7 +95,7 @@
     {#each block.ids as id (id)}
       {@const target = referenceById(id)}
       {#if target && target.id !== referenceId}
-        <Button onclick={() => onNavigate(id)}>{target.title}</Button>
+        <Button tone="text" onclick={() => onNavigate(id)}>{target.title}</Button>
       {/if}
     {/each}
   </nav>

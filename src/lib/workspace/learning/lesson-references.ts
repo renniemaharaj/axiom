@@ -20,6 +20,7 @@ export const lessonReferences = Object.entries(lessonContent).flatMap(
           concept.title,
           ...(concept.related ?? []).map((related) => conceptById(related)?.title ?? ''),
         ],
+        standalonePresentation: 'document',
         standaloneWidth: 440,
         content: () => lesson.theory,
         demonstration: () => lesson.demonstration,

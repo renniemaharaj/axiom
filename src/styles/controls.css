@@ -20,17 +20,15 @@
   background: var(--accent-soft);
 }
 
-.save-button,
 .primary-button,
 .secondary-button {
   @apply inline-flex items-center justify-center gap-2;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  font-size: var(--text-control);
-  font-weight: var(--weight-strong);
+  font: var(--type-control);
+  font-weight: var(--weight-medium);
 }
 
-.save-button,
 .primary-button {
   background: var(--accent);
   color: var(--on-accent);
@@ -47,20 +45,37 @@
   padding: 0 var(--space-10);
 }
 
-.primary-button:enabled:hover,
-.save-button:enabled:hover {
+.primary-button:enabled:hover {
   background: var(--accent-hover);
 }
 
 .secondary-button {
   padding: var(--space-6) var(--space-9);
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-  border-color: var(--accent-stroke);
+  min-height: var(--control-compact);
+  color: var(--ink);
+  background: var(--bg);
+  border-color: var(--border-strong);
 }
 
 .secondary-button:enabled:hover {
-  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  min-height: var(--control-compact);
+  padding-inline: var(--space-6);
+  border-radius: var(--radius-sm);
+  font: var(--type-control);
+  color: var(--accent-ink);
+}
+
+.text-button:enabled:hover {
+  background: var(--surface);
+  text-decoration: underline;
 }
 
 .menu-anchor {
@@ -250,13 +265,12 @@
   font: var(--type-control);
 }
 
-.ui-tabs button:hover,
-.ui-tabs button[aria-selected='true'] {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
+.ui-tabs button:hover {
+  background: var(--surface);
 }
 
 .ui-tabs button[aria-selected='true'] {
+  color: var(--accent-ink);
   border-color: var(--accent);
 }
 

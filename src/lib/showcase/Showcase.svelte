@@ -3,6 +3,7 @@
   import IconButton from '../components/IconButton.svelte';
   import Tabs from '../components/ui/Tabs.svelte';
   import ScrollArea from '../components/ui/ScrollArea.svelte';
+  import ShowcaseDocument from './ShowcaseDocument.svelte';
   import ShowcaseControls from './ShowcaseControls.svelte';
   import ShowcaseTypography from './ShowcaseTypography.svelte';
   import ShowcaseTile from './ShowcaseTile.svelte';
@@ -13,6 +14,7 @@
     { id: 'controls', label: 'Controls' },
     { id: 'typography', label: 'Typography' },
     { id: 'tile', label: 'Canvas tile' },
+    { id: 'document', label: 'Document and tile' },
     { id: 'help', label: 'Reference help' },
   ] as const;
 
@@ -38,6 +40,8 @@
           <ShowcaseTypography />
         {:else if tab === 'tile'}
           <ShowcaseTile />
+        {:else if tab === 'document'}
+          <ShowcaseDocument />
         {:else}
           <ShowcaseReference />
         {/if}

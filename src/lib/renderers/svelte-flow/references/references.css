@@ -85,6 +85,7 @@
 .reference-content {
   display: flex;
   flex-direction: column;
+  font: var(--reference-body, var(--type-body));
   min-width: 0;
   width: 100%;
   gap: var(--space-8);
@@ -124,7 +125,7 @@
   flex-wrap: wrap;
   align-items: center;
   padding: var(--space-4) var(--space-8);
-  background: var(--accent-soft);
+  background: var(--surface);
   border-radius: var(--radius-sm);
 }
 
@@ -161,7 +162,7 @@
 
 .reference-table-scroll caption {
   text-align: left;
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
 .reference-table-scroll th,
@@ -187,7 +188,7 @@
 
 .reference-table-scroll [aria-pressed='true'] {
   color: var(--accent-ink);
-  font-weight: 700;
+  font-weight: var(--weight-semibold);
   outline: 1px solid var(--accent-stroke);
   outline-offset: -2px;
 }
@@ -269,14 +270,15 @@
 }
 
 .reference-content .ui-tabs button {
-  flex: 1 0 auto;
+  flex: 1 0 0;
+  min-width: max-content;
   min-height: var(--control-compact);
   padding-inline: var(--space-5);
-  font-size: var(--text-detail);
+  font: var(--type-control);
 }
 
 .reference-content [role='tabpanel'] > * + * {
-  margin-top: var(--space-8);
+  margin-block-start: var(--reference-block-gap, var(--space-8));
 }
 
 .number-system {
@@ -326,7 +328,11 @@
   text-align: center;
 }
 
-.reference-observation,
+.reference-observation {
+  padding-inline-start: var(--space-12);
+  border-inline-start: 2px solid var(--border-strong);
+}
+
 .experiment-objectives [aria-current='step'] {
   padding: var(--space-8);
   border-radius: var(--radius-sm);
@@ -494,7 +500,7 @@
 
 .product-table [data-cell][aria-pressed='true'] {
   background: var(--accent-filled);
-  color: var(--on-accent);
+  color: var(--on-accent-filled);
   font-weight: var(--weight-medium);
 }
 
@@ -510,17 +516,6 @@
   background: var(--accent-soft);
 }
 
-.reference-content .ui-tabs button {
-  flex: 1 0 0;
-  min-width: max-content;
-  background: transparent;
-  font-weight: var(--weight-normal);
-}
-
-.reference-content .ui-tabs button:hover {
-  background: var(--surface);
-}
-
 .math-card.reference .reference-content {
   max-height: 540px;
 }
@@ -529,16 +524,16 @@
   max-height: none;
 }
 
-.reference-content {
-  font: var(--type-body);
-}
-
 .reference-content :is(h3, h4, strong, th) {
   font-weight: var(--weight-medium);
 }
 
-.reference-content :is(h3, h4) {
-  font: var(--type-section-heading);
+.reference-content h3 {
+  font: var(--reference-heading, var(--type-panel-heading));
+}
+
+.reference-content h4 {
+  font: var(--reference-subheading, var(--type-tile-title));
 }
 
 .reference-content .reference-table-scroll:not(.product-table) {
@@ -722,17 +717,12 @@
   color: var(--accent-ink);
 }
 
-.reference-content .ui-tabs button[aria-selected='true'] {
-  background: transparent;
-  color: var(--accent-ink);
-}
-
 .product-table table {
   min-width: calc(var(--product-columns) * 17px);
 }
 
 .learning-lesson [role='tabpanel'] > * + * {
-  margin-block-start: var(--space-12);
+  margin-block-start: var(--reference-block-gap, var(--space-12));
 }
 .learning-lesson .reference-diagram {
   padding-block: var(--space-8);

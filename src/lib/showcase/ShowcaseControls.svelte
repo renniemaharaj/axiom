@@ -35,8 +35,10 @@
 
 <div class="showcase-grid">
   <InspectorSection title="Commands">
+    <p class="type-description">Confirm the task in the dialog; keep its entry point secondary.</p>
     <ActionGroup label="Example commands" class="showcase-actions">
-      <Button tone="primary" onclick={() => (confirming = true)}><Plus size={16} /> Open dialog</Button>
+      <Button tone="secondary" onclick={() => (confirming = true)}><Plus size={16} /> Open dialog</Button
+      >
       <Button tone="secondary" disabled>Unavailable</Button>
       <Dropdown label="Example actions">
         {#snippet trigger(id, open, toggle)}

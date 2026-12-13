@@ -43,11 +43,6 @@
   text-overflow: ellipsis;
 }
 
-.object-type {
-  color: var(--muted);
-  font-size: var(--text-metadata);
-}
-
 .inspector-section {
   min-width: 0;
   padding: var(--space-12);
@@ -62,8 +57,6 @@
 .inspector-source-label {
   margin-bottom: var(--space-6);
   color: var(--ink);
-  font-size: var(--text-control);
-  font-weight: var(--weight-semibold);
 }
 
 .inspector-source-label {
@@ -97,15 +90,10 @@
   min-height: calc(var(--control-compact) - 12px);
   resize: vertical;
   outline: none;
-  font-family: var(--font-source);
-  font-size: var(--text-detail);
-  line-height: var(--leading-control);
 }
 
 .input-hint {
   margin-top: var(--space-6);
-  color: var(--muted);
-  font-size: var(--text-detail);
 }
 
 .edit-button {
@@ -258,25 +246,8 @@
   color: var(--muted);
 }
 
-.reference-inspector-identity {
-  font: var(--type-section-heading);
-  margin: var(--space-10);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-}
-
-.reference-details h3 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  margin-bottom: var(--space-8);
-}
-
-.reference-details h3::after {
-  content: '';
-  height: 1px;
-  flex: 1;
-  background: var(--border);
+.reference-inspector-identity h3 {
+  font: var(--type-panel-heading);
 }
 
 .reference-details p {
@@ -308,10 +279,6 @@
 
 .reference-quick-link:hover {
   background: var(--accent-soft);
-}
-
-.reference-inspector-identity {
-  background: var(--surface);
 }
 
 .reference-quick-link.ui-button {

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { CopyX, PanelLeftOpen, PanelRightOpen, Plus } from 'lucide-svelte';
-  import CanvasTab from './CanvasTab.svelte';
-  import CanvasOverflow from './CanvasOverflow.svelte';
+  import WorkspaceTab from './WorkspaceTab.svelte';
+  import WorkspaceTabOverflow from './WorkspaceTabOverflow.svelte';
   import IconButton from '../components/IconButton.svelte';
   import { referenceById } from '../workspace/references/registry';
   import { getStudio } from './studio.svelte';
@@ -22,35 +22,23 @@
     })),
   ]);
 
-  async function focusTab(id: string) {
-    await tick();
-    const tab = [...(list?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])].find(
-      (button) => button.dataset.canvas === id,
-    );
-    if (tab) {
-      tab.focus();
-      tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-    } else {
-      layout.canvasElement?.focus({ preventScroll: true });
-    }
-  }
-
   function select(id: string) {
     if (canvases.active !== id) {
       canvases.switchTo(id);
+      if (canvases.documentReference && layout.compact) layout.leftOpen = false;
       studio.document.persist();
     }
-    void focusTab(id);
+    void layout.focusActiveTab();
   }
 
   function close(id: string) {
     canvases.close(id);
-    void focusTab(canvases.active);
+    void layout.focusActiveTab();
   }
 
   function closeAll() {
     canvases.closeAll();
-    void focusTab(mainCanvas);
+    void layout.focusActiveTab();
   }
 
   function onKey(event: KeyboardEvent) {
@@ -111,17 +99,17 @@
       class="canvas-tabs"
       role="tablist"
       tabindex="-1"
-      aria-label="Canvases"
+      aria-label="Workspace tabs"
       bind:this={list}
       bind:offsetWidth={listWidth}
       onkeydown={onKey}
     >
       {#each tabs as tab (tab.id)}
-        <CanvasTab {...tab} active={canvases.active === tab.id} {select} {close} />
+        <WorkspaceTab {...tab} active={canvases.active === tab.id} {select} {close} />
       {/each}
     </div>
   </div>
-  <CanvasOverflow overflow={listWidth > barWidth} {tabs} active={canvases.active} {select} />
+  <WorkspaceTabOverflow overflow={listWidth > barWidth} {tabs} active={canvases.active} {select} />
   {#if studio.canEdit && (!settings || (settings.left && settings.toolbar))}
     <IconButton icon={Plus} label="Browse references" onclick={() => layout.focusReferenceSearch()} />
     <IconButton

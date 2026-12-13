@@ -42,6 +42,7 @@ function factors(parent: VisualItem | undefined) {
 }
 
 export const multiplicationReference: ReferenceDefinition = {
+  standalonePresentation: 'document',
   id: 'multiplication-chart',
   category: ['Arithmetic', 'Tables'],
   title: 'Multiplication chart',

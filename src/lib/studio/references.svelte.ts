@@ -23,7 +23,14 @@ export class StudioReferences {
     return item?.kind === 'reference' ? item.reference : this.studio.canvases.active;
   }
 
-  private sessions = new Map<string, ReferenceSession>();
+  private tabSessions = new Map<string, Map<string, ReferenceSession>>();
+
+  private get sessions(): Map<string, ReferenceSession> {
+    const tab = this.studio.canvases.active;
+    const sessions = this.tabSessions.get(tab) ?? new Map<string, ReferenceSession>();
+    this.tabSessions.set(tab, sessions);
+    return sessions;
+  }
 
   explore = (id: string): ReferenceSession => {
     const existing = this.sessions.get(id);
@@ -40,8 +47,9 @@ export class StudioReferences {
     this.studio.layout.revealInspector();
   };
 
-  clearSessions = (): void => {
-    this.sessions.clear();
+  clearSessions = (tab?: string): void => {
+    if (tab === undefined) this.tabSessions.clear();
+    else this.tabSessions.delete(tab);
   };
 
   target = $state.raw<{ definition: ReferenceDefinition; ids: string[] }>();
@@ -99,7 +107,7 @@ export class StudioReferences {
     } else if (matches.length > 1) {
       this.target = { definition, ids: selected.length ? selected : matches };
     } else {
-      this.openCanvas(definition);
+      this.openStandalone(definition);
     }
   };
 
@@ -109,8 +117,13 @@ export class StudioReferences {
     this.open(reference);
     await tick();
 
+    if (canvases.documentReference?.reference === reference) {
+      if (layout.compact) layout.leftOpen = false;
+      await layout.focusActiveTab();
+      return;
+    }
     if (canvases.active !== before) {
-      document.getElementById('canvas-tab-' + (canvases.active || 'main'))?.focus();
+      await layout.focusActiveTab();
       return;
     }
 
@@ -136,21 +149,20 @@ export class StudioReferences {
     else objects.removeObjects([id]);
   };
 
-  private openCanvas(definition: ReferenceDefinition): void {
+  private openStandalone(definition: ReferenceDefinition): void {
     const { document, canvases } = this.studio;
-    const exampleId = document.newId();
     const position = { x: 0, y: 32 };
     let example: WorkspaceItem | undefined;
     if (definition.example === 'number-line') {
       example = {
-        id: exampleId,
+        id: document.newId(),
         kind: 'spatial',
         name: 'Number line',
         position,
         spec: { kind: 'number-line', parameters: { position: 0, discrete: 1 } },
       };
     } else if (definition.example === 'triangle') {
-      let triangle = geometryItem('triangle', exampleId, position);
+      let triangle = geometryItem('triangle', document.newId(), position);
       const sides = definition.exampleSides ?? [3, 4, 5];
       for (const [index, key] of ['a', 'b', 'c'].entries()) {
         const head = triangle.derivation?.head;
@@ -176,6 +188,7 @@ export class StudioReferences {
     };
     canvases.open({
       reference: definition.id,
+      presentation: definition.standalonePresentation,
       selection: [item.id],
       project: {
         version: 1,
@@ -185,7 +198,9 @@ export class StudioReferences {
         clips: [],
       },
     });
-    this.studio.layout.revealInspector();
+    if (!canvases.documentReference || !this.studio.layout.compact) {
+      this.studio.layout.revealInspector();
+    }
   }
 
   private dimensions(definition: ReferenceDefinition) {
@@ -196,11 +211,11 @@ export class StudioReferences {
   }
 
   private focus(item: ReferenceItem, center = true) {
-    const { selection, layout } = this.studio;
+    const { selection, layout, canvases } = this.studio;
     selection.selection = [item.id];
     selection.symbol = undefined;
-    layout.revealInspector();
-    if (!center) return;
+    if (!canvases.documentReference || !layout.compact) layout.revealInspector();
+    if (!center || canvases.documentReference) return;
     const parent = item.parentId && this.find(item.parentId);
     const reference = parent && this.find(item.id);
     layout.centerRequest = {

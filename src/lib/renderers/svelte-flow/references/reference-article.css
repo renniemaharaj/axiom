@@ -1,0 +1,98 @@
+.reference-article {
+  --reference-body: var(--type-reading-body);
+  --reference-heading: var(--type-reading-heading);
+  --reference-subheading: var(--type-reading-subheading);
+  --reference-block-gap: var(--space-16);
+  --reading-measure: 68ch;
+  width: min(100%, 46rem);
+  margin-inline: auto;
+  padding: var(--space-24) clamp(var(--space-12), 3vw, var(--space-32)) var(--space-32);
+  overflow-wrap: anywhere;
+}
+
+/* Dense tables can use a wider page without lengthening the surrounding prose. */
+.reference-article:has(> .chart) {
+  width: min(100%, 54rem);
+}
+
+.reference-article-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-16);
+  margin-bottom: var(--space-16);
+}
+
+.reference-article-header h1 {
+  margin-block-start: var(--space-4);
+  text-wrap: balance;
+}
+
+.reference-article > .reference-content,
+.reference-article > .reference-content.chart:not(.show-array) {
+  padding: 0;
+  gap: var(--reference-block-gap);
+  overflow: visible;
+}
+
+.reference-article .reference-content .ui-tabs {
+  position: static;
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: var(--space-4);
+}
+
+.reference-article .reference-content .ui-tabs button {
+  flex: 0 0 auto;
+  min-height: var(--control-icon);
+  padding-inline: var(--space-8);
+  font: var(--type-control);
+}
+
+.reference-article
+  :is(p, .reference-list, .reference-observation, .learning-disclosure, .learning-board) {
+  max-inline-size: var(--reading-measure);
+}
+
+.reference-article :is(.lesson-expression, .reference-sequence, .reference-diagram, .sieve-experiment) {
+  max-inline-size: 35rem;
+}
+
+.reference-article .learning-assessment :is(.learning-choices, .learning-match) {
+  max-inline-size: 30rem;
+}
+
+.reference-article .learning-assessment .expression-editor {
+  width: min(100%, 28ch);
+}
+
+.reference-article .reference-content .reference-table-scroll {
+  max-height: none;
+  overflow-x: auto;
+}
+
+.reference-article .reference-table-scroll:not(.product-table) table {
+  width: auto;
+  min-width: min(100%, 40ch);
+}
+
+.reference-article .chart-controls {
+  justify-content: flex-start;
+  gap: var(--space-8);
+}
+
+.reference-article .reference-content .reference-table-scroll:not(.product-table) :is(th, td) {
+  padding: var(--space-5) var(--space-8);
+}
+
+.reference-article .reference-formula {
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--space-6) var(--space-10);
+}
+
+.reference-article .reference-formula > [role='math'] {
+  max-width: 100%;
+  overflow-x: auto;
+}

@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import type { CanvasCenterRequest } from '../renderers/svelte-flow/canvas-props';
 import { loadPaneSizes, savePaneSizes, type Pane, type PaneSizes } from '../resize/panes';
 import { expressionCharacter } from '../workspace/keyboard';
@@ -6,7 +7,9 @@ import type { Studio } from './studio.svelte';
 
 export class StudioLayout {
   dark: boolean;
-  compact = window.matchMedia('(max-width: 590px)').matches;
+  get compact(): boolean {
+    return matchMedia('(max-width: 590px)').matches;
+  }
   leftOpen: boolean;
   rightOpen: boolean;
   timelineClosed = $state(false);
@@ -15,6 +18,7 @@ export class StudioLayout {
   viewportTarget: WorkspaceViewport | undefined;
   panePreview = $state<PaneSizes>({});
   canvasElement = $state<HTMLDivElement>();
+  presentationElement = $state<HTMLDivElement>();
   workspacePane = $state<HTMLElement>();
   inspectorPane = $state<HTMLElement>();
   timelinePane = $state<HTMLDivElement>();
@@ -48,6 +52,17 @@ export class StudioLayout {
       settings?.presentation.viewport === 'fit' ? undefined : studio.document.project.viewport,
     );
   }
+
+  focusActiveTab = async (): Promise<void> => {
+    await tick();
+    const tab = document.getElementById('canvas-tab-' + (this.studio.canvases.active || 'main'));
+    if (tab) {
+      tab.focus();
+      tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    } else {
+      this.presentationElement?.focus({ preventScroll: true });
+    }
+  };
 
   revealInspector = (): void => {
     if (this.studio.embed && !this.studio.embed.settings.interface.right) this.editPanel = 'inspector';
@@ -142,6 +157,7 @@ export class StudioLayout {
 
     if (
       event.code === 'Space' &&
+      !this.studio.canvases.documentReference &&
       (!this.studio.embed || this.studio.embed.settings.interface.transport) &&
       !modified &&
       !target?.closest('button, [role="button"]')

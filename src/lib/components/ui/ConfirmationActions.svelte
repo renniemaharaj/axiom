@@ -16,5 +16,5 @@
 
 <div class="panel-actions">
   <Button tone="text" onclick={onCancel}>{cancelLabel}</Button>
-  <Button tone="text" class="primary" onclick={onConfirm}>{confirmLabel}</Button>
+  <Button tone="primary" onclick={onConfirm}>{confirmLabel}</Button>
 </div>

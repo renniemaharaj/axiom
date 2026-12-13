@@ -75,12 +75,14 @@
     {#if response.text}<p class="learning-symbol">{response.text}</p>{/if}
   {:else}
     <label for={id}>Your answer</label>
-    <ExpressionSource
-      {id}
-      bind:value={response.text}
-      onCommit={submit}
-      onCancel={() => (response.text = '')}
-    />
+    <div class="expression-editor">
+      <ExpressionSource
+        {id}
+        bind:value={response.text}
+        onCommit={submit}
+        onCancel={() => (response.text = '')}
+      />
+    </div>
   {/if}
 {:else if question.kind === 'manipulation' && expression}
   {#if submitted}<div role="math" aria-label={format(expression)}>

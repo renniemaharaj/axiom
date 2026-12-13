@@ -180,12 +180,10 @@ export class StudioDocument {
       next.mainSelection?.filter((id) => next.items.some((item) => item.id === id)) ??
         (first ? [first.id] : []),
     );
-    if (next.previewTime !== undefined) {
-      this.studio.playback.seek(next.previewTime);
-      this.persist(this.workspaceSnapshot());
-    }
+    if (next.previewTime !== undefined) this.studio.playback.seek(next.previewTime);
     this.studio.layout.fitRequest++;
     this.studio.canvases.restore(next);
+    this.persist(this.workspaceSnapshot());
   };
 
   importFile = async (event: Event): Promise<void> => {

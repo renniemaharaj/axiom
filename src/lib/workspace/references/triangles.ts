@@ -230,6 +230,7 @@ export const triangleReferences: ReferenceDefinition[] = [
   {
     id: 'current-triangle',
     category,
+    standalonePresentation: 'canvas',
     example: 'triangle',
     title: 'Triangle properties',
     description: 'Inspect the triangle’s classifications, measurements and constraints.',
@@ -242,6 +243,7 @@ export const triangleReferences: ReferenceDefinition[] = [
   {
     id: 'triangle-classification',
     category,
+    standalonePresentation: 'canvas',
     example: 'triangle',
     title: 'Triangle classifications',
     related: classifications.map(idFor),
@@ -262,6 +264,7 @@ export const triangleReferences: ReferenceDefinition[] = [
   },
   ...classifications.map((classification): ReferenceDefinition => ({
     id: idFor(classification),
+    standalonePresentation: 'canvas',
     example: 'triangle',
     exampleSides: (
       {

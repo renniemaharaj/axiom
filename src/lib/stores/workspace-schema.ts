@@ -379,6 +379,7 @@ const workspace = z.extend(canvas, {
     z.array(
       z.object({
         reference: text,
+        presentation: z.optional(z.enum(['canvas', 'document'])),
         project: canvas,
         selection: z.optional(z.array(text)),
       }),

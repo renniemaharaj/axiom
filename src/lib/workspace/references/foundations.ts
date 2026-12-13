@@ -49,8 +49,11 @@ const foundingIds = [
   'number-systems',
 ];
 
-function foundation(definition: ReferenceDefinition): ReferenceDefinition {
+function foundation(
+  definition: Omit<ReferenceDefinition, 'standalonePresentation'>,
+): ReferenceDefinition {
   return {
+    standalonePresentation: 'canvas',
     example: 'number-line',
     standaloneWidth: 354,
     applicability: (parent) =>

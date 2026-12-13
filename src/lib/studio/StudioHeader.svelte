@@ -53,7 +53,7 @@
       onclick={toggleTheme}
     />
     <IconButton icon={Code2} label="Export embed" onclick={() => (exportOpen = true)} />
-    <Button class="save-button" aria-label="Save workspace" onclick={saveWorkspace}
+    <Button tone="secondary" class="save-button" aria-label="Save workspace" onclick={saveWorkspace}
       ><Save size={15} /> <span>Save</span></Button
     >
   </div>

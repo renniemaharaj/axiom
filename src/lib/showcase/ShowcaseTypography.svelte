@@ -18,16 +18,12 @@
 </script>
 
 <div class="showcase-typography">
-  <p class="type-app-title">Application title</p>
-  <p class="type-workspace-title">Workspace title</p>
-  <p class="type-panel-heading">Panel heading</p>
-  <p class="type-section-heading">Section heading</p>
-  <p class="type-tile-title">Tile title</p>
-  <p class="type-body">Standard interface text</p>
-  <p class="type-control">Control label</p>
-  <p class="type-description">Secondary description</p>
-  <p class="type-metadata">Metadata</p>
-  <p class="type-caption">Caption</p>
+  <h2 class="type-reading-title">Reading mathematics</h2>
+  <p class="type-reading-body">
+    Use the reading measure for explanations, not for control labels or notation.
+  </p>
+  <h3 class="type-reading-heading">Working with an expression</h3>
+  <h4 class="type-reading-subheading">Written source and typeset result</h4>
   <InspectorExpressionSource
     id="showcase-expression"
     hint="Enter applies the expression."
@@ -43,5 +39,5 @@
     }}
   />
   <ExpressionNotation {expression} role="display" fit />
-  <p class="type-math-result">12 cm²</p>
+  <p class="type-metadata">Notation size follows its mathematical role.</p>
 </div>

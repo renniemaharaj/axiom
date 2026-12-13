@@ -39,11 +39,13 @@ Timeline and proof transports compose `ActionGroup` and labeled `IconButton`s. T
 
 ## Learning references
 
-Author curriculum in `workspace/learning/` and `workspace/references/`, not in new topic-specific Svelte views. For a lesson, register its concept and progression entry, then compose `theory`, `demonstration` and `experiment` in `lesson-content.ts`. Use static `ReferenceBlock[]` for fixed content or an experiment function when options affect the blocks. `ReferenceContent` and `ReferenceBlockView` dispatch those blocks to the same renderers in standalone tiles and help spaces.
+Author curriculum in `workspace/learning/` and `workspace/references/`, not in new topic-specific Svelte views. For a lesson, register its concept and progression entry, then compose `theory`, `demonstration` and `experiment` in `lesson-content.ts`. Use static `ReferenceBlock[]` for fixed content or an experiment function when options affect the blocks. `ReferenceContent` and `ReferenceBlockView` dispatch those blocks to the same renderers in documents, standalone tiles, and help spaces.
 
 Choose `formula` for an identity, `workpad` for a manipulable expression, `numbers` for bounded parameters, `sequence` for stepped scenes, `notation` for registry entries, and `proof` for a note and ordered steps. Use concept ids for prerequisites and related ideas; `ConceptList` renders both dependencies and recap key ideas. `LearningDisclosure` provides native summary navigation for prerequisites, proofs, practice hints and recap notation. Recaps use the same notation block as lessons. Add a block renderer only when an existing kind cannot express the teaching interaction.
 
-Keep a section review on its reference tile so the canvas, inspector, and timeline keep their usual roles. Recap links a key idea to its lesson, Practice offers hints and retries, and Knowledge test records answers. Render the assessment only in the selected mode; store submissions on the reference item rather than creating a separate practice canvas.
+Mark self-contained references with `standalonePresentation: 'document'`. Standalone tabs render those references in a scrolling `ReferenceArticle`, using the same `StandaloneReference` item renderer as canvas nodes. References that need another object (such as a guided exercise on a linked number line) use `'canvas'`. A reference pinned to a canvas stays there, regardless of its standalone preference. Older tabs with no presentation override use the definition preference only if the project contains nothing but the matching independent reference. The version 1 `referenceCanvases` envelope still stores the item, selection, and assessment data; the optional `presentation` field records the chosen host. View on canvas switches hosts in place, so the item, options, and session are not copied or reset.
+
+Keep a section review on its reference item. Recap links a key idea to its lesson, Practice offers hints and retries, and Knowledge test records answers. Render the assessment only in the selected mode; store submissions on the reference item rather than creating a separate practice canvas.
 
 A demonstration should show a worked example. An experiment should ask the learner to predict something, change an input, and inspect the consequence. For example, the parity demonstration pairs seven counters, then eight; its experiment changes the integer without introducing unrelated classifications. Use `NumberStepper` for bounded numeric entry and keep a slider when dragging directly represents the mathematical action. Group fields by content width so they can wrap as the reference tile narrows.
 
@@ -56,6 +58,7 @@ Both themes supply the same surface, foreground, border, accent, focus, and vali
 | Role | Application |
 | --- | --- |
 | Application title, workspace title | Product identity and editable document title. |
+| Reading title and body | Reference document titles and prose. |
 | Panel and section headings | Workspace, Inspector, Timeline, and labeled subdivisions. |
 | Tile title | Shared tile header name. |
 | Body and control | Default interface copy and field labels. |
@@ -71,3 +74,13 @@ Run `npm run dev` and open `/_ui` on the local Vite server. The showcase mounts 
 Keep a component at 150 lines or fewer after formatting. Count its markup, script, styles, comments, and blank lines. Extract a feature view or a focused behavior module when responsibilities diverge. Keep a reusable implementation only where its consumers share the interaction or presentation contract. Run `npm run check:ui` for the size check and `npm run quality` for formatting, lint, typing, architecture checks, unit and Chromium suites, build, and audit. The quality workflow runs these commands in CI.
 
 Keep automated coverage proportional to complexity, risk, and regression potential. Prefer engine or workspace tests for mathematical and state contracts, and browser tests for meaningful integration workflows, accessibility behaviors, or known regressions. Do not add dedicated tests for routine button clicks, menu toggles, panel visibility, or opening and closing tabs.
+
+### Composing a reference surface
+
+- Start with the host, not a topic stylesheet. `WorkspacePresentation` owns the active panel and its scrolling; `ReferenceArticle` supplies a category, a reading title and an optional host action. Tabs, disclosures, diagrams, tables, workpads and reviews come from the reference content renderer. Do not put canvas tools or a second timeline in the article.
+- Align the title, navigation and first content block. Use the article’s 68ch prose measure, bounded workpads and content-sized numeric fields. A table can take more horizontal space than prose. Keep mathematical glyphs and diagram coordinates on the notation/scene scale; do not enlarge the entire page to make math prominent.
+- Reading title, section and subheading roles are 24/600, 18/600 and 15/500. Use the 14px reading body with extra leading for instruction; use the compact tile, panel, control, description and metadata roles for the surrounding studio. Set host defaults through `--reference-body`, `--reference-heading` and `--reference-subheading`, not per lesson.
+- Give the current task one dominant action when needed (e.g. **Check answer**, then **Next**). Use secondary buttons for alternatives or routine commands such as Save, text buttons for navigation, plain buttons for rows, and labeled icon buttons for toolbar utilities. Selection uses a current row, underline or pressed state; keyboard focus gets its own outline. Neither needs a primary button.
+- Keep tab-local reading position, workpad histories, review mode and unsubmitted answers in the open session. Only authored options and graded submissions belong on the persisted reference item. Navigating to another tab or changing hosts must not clone the reference or grade a draft.
+
+In `/_ui`, **Document and tile** demonstrates a single live experiment in both hosts. **Typography** pairs educational copy with a real source field and typeset result; **Controls** contrasts a secondary dialog trigger with its primary confirmation.

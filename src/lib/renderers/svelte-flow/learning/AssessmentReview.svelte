@@ -37,7 +37,7 @@
   <h4>Recommended revision</h4>
   <nav class="reference-related" aria-label="Recommended revision">
     {#each revise as id (id)}
-      <Button onclick={() => onNavigate(id)}>{conceptById(id)?.title}</Button>
+      <Button tone="text" onclick={() => onNavigate(id)}>{conceptById(id)?.title}</Button>
     {/each}
   </nav>
 {/if}

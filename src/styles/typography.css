@@ -1,3 +1,19 @@
+.type-reading-title {
+  font: var(--type-reading-title);
+}
+
+.type-reading-heading {
+  font: var(--type-reading-heading);
+}
+
+.type-reading-subheading {
+  font: var(--type-reading-subheading);
+}
+
+.type-reading-body {
+  font: var(--type-reading-body);
+}
+
 .type-app-title,
 .brand {
   font: var(--type-app-title);

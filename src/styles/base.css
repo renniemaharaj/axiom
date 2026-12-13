@@ -37,3 +37,7 @@ summary:focus-visible {
   background: var(--bg);
   font: var(--type-body);
 }
+
+.studio:has(.document-scroll) {
+  min-height: 0;
+}

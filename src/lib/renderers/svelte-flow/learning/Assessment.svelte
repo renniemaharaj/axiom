@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { provideWorkpads } from './lesson-workpad.svelte';
+  import type { ReviewSession } from './review-session.svelte';
   import LearningDisclosure from './LearningDisclosure.svelte';
   import { ArrowLeft, ArrowRight } from 'lucide-svelte';
   import { tick, untrack } from 'svelte';
@@ -7,24 +9,24 @@
   import Progress from '../../../components/ui/Progress.svelte';
   import StatusMessage from '../../../components/ui/StatusMessage.svelte';
   import {
-    blankResponse,
     gradeQuestion,
     type AssessmentPatch,
     type AssessmentProgress,
     type Question,
-    type Response,
   } from '../../../workspace/learning/assessment';
   import { conceptById } from '../../../workspace/learning/concepts';
   import AssessmentResponse from './AssessmentResponse.svelte';
   import AssessmentReview from './AssessmentReview.svelte';
 
   const {
+    session,
     questions,
     practice = false,
     progress,
     save,
     onNavigate,
   }: {
+    session: ReviewSession;
     questions: readonly Question[];
     practice?: boolean;
     progress: AssessmentProgress;
@@ -36,25 +38,25 @@
   const answered = $derived(
     questions.filter((question) => progress[gradeKey(question)] !== undefined).length,
   );
-  let index = $state(
-    untrack(() => questions.findIndex((question) => progress[gradeKey(question)] === undefined)),
+  const attempt = untrack(() =>
+    session.attempt(
+      practice ? 'practice' : 'test',
+      questions,
+      questions.findIndex((q) => !progress[gradeKey(q)]),
+    ),
   );
-  let review = $state(untrack(() => index < 0));
-  let responses = $state<Record<string, Response>>({});
+  provideWorkpads((initial) => attempt.workpad(current.id, initial));
   let heading = $state<HTMLElement>();
   let nextButton = $state<HTMLButtonElement>();
   let invalid = $state(false);
   const current = $derived(
-    required(questions[Math.max(0, index)], 'An assessment requires at least one question.'),
+    required(questions[attempt.index], 'An assessment requires at least one question.'),
   );
   const submission = $derived(progress[gradeKey(current)]);
-  const response = $derived(submission?.response ?? responses[current.id] ?? blankResponse());
+  const response = $derived(
+    submission?.response ?? required(attempt.responses[current.id], 'Missing question draft.'),
+  );
   const submitted = $derived(submission !== undefined);
-
-  $effect(() => {
-    const id = current.id;
-    if (!untrack(() => responses[id])) responses[id] = blankResponse();
-  });
 
   async function submit() {
     if (submitted) return;
@@ -68,8 +70,8 @@
   }
 
   async function go(next: number) {
-    review = next >= questions.length;
-    if (!review) index = Math.max(0, next);
+    attempt.review = next >= questions.length;
+    if (!attempt.review) attempt.index = Math.max(0, next);
     invalid = false;
     await tick();
     heading?.focus();
@@ -78,27 +80,28 @@
   function retry(all: boolean) {
     if (all) {
       save(Object.fromEntries(questions.map((question) => [gradeKey(question), null])));
-      responses = {};
+      attempt.retry();
       void go(0);
     } else {
       save({ [gradeKey(current)]: null });
-      responses[current.id] = blankResponse();
-      void go(index);
+      attempt.retry(current.id);
+      void go(attempt.index);
     }
   }
 </script>
 
 <section class="learning-assessment" aria-label={practice ? 'Practice' : 'Knowledge test'}>
-  {#if !review}<span class="learning-meta">Question {Math.max(0, index) + 1} of {questions.length}</span
+  {#if !attempt.review}<span class="learning-meta"
+      >Question {attempt.index + 1} of {questions.length}</span
     >{/if}
   <Progress label="Questions answered" value={answered} max={questions.length} />
 
-  {#if review}
+  {#if attempt.review}
     <h4 tabindex="-1" bind:this={heading}>Results</h4>
     <AssessmentReview {questions} {progress} {gradeKey} {onNavigate} />
     <div class="learning-question-actions">
       <Button onclick={() => go(questions.length - 1)}>Review answers</Button>
-      <Button tone="primary" onclick={() => retry(true)}>Start again</Button>
+      <Button tone="secondary" onclick={() => retry(true)}>Start again</Button>
     </div>
   {:else}
     <h4 tabindex="-1" bind:this={heading}>{current.prompt}</h4>
@@ -129,14 +132,14 @@
     {/if}
 
     <div class="learning-question-actions">
-      <Button disabled={index <= 0} onclick={() => go(index - 1)}
+      <Button disabled={attempt.index <= 0} onclick={() => go(attempt.index - 1)}
         ><ArrowLeft size={14} /> Previous</Button
       >
       {#if submitted && practice}<Button onclick={() => retry(false)}>Try again</Button>{/if}
       {#if !submitted}<Button tone="primary" onclick={submit}>Check answer</Button>{/if}
       {#if submitted}
-        <Button tone="primary" bind:element={nextButton} onclick={() => go(index + 1)}>
-          {index >= questions.length - 1 ? 'Results' : 'Next'}
+        <Button tone="primary" bind:element={nextButton} onclick={() => go(attempt.index + 1)}>
+          {attempt.index >= questions.length - 1 ? 'Results' : 'Next'}
           <ArrowRight size={14} />
         </Button>
       {/if}

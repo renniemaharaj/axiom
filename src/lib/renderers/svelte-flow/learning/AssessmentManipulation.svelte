@@ -5,13 +5,13 @@
   import { parse, ungroup } from '../../../engine/mathematics/expression';
   import type { Question, Response, TransformAction } from '../../../workspace/learning/assessment';
   import LessonExpression from './LessonExpression.svelte';
-  import { LessonWorkpad } from './lesson-workpad.svelte';
+  import { useWorkpad } from './lesson-workpad.svelte';
 
   const {
     question,
     response,
   }: { question: Extract<Question, { kind: 'manipulation' }>; response: Response } = $props();
-  const pad = untrack(() => new LessonWorkpad(parse(question.initial)));
+  const pad = untrack(() => useWorkpad(parse(question.initial)));
   let error = $state('');
   $effect(() => {
     const expression = pad.step.parent ? pad.step.expressions[0] : undefined;

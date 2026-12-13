@@ -1,3 +1,4 @@
+import type { ReviewSession } from '../learning/review-session.svelte';
 import type { LessonWorkpad } from '../learning/lesson-workpad.svelte';
 import type { AssessmentPatch } from '../../../workspace/learning/assessment';
 import type { Point } from '../../../engine/scene/model';
@@ -11,6 +12,8 @@ export type ReferenceSection = 'theory' | 'demonstration' | 'experiment';
 export interface ReferenceSession {
   section: ReferenceSection;
   completed: number;
+  scrollTop?: number;
+  review?: ReviewSession;
   activePad?: LessonWorkpad | undefined;
   workpads?: Map<string, LessonWorkpad>;
 }

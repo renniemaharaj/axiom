@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ReviewSession } from './review-session.svelte';
   import Tabs from '../../../components/ui/Tabs.svelte';
   import { assessments } from '../../../workspace/learning/questions';
   import type { TopicGroup } from '../../../workspace/references/progression';
@@ -10,12 +11,14 @@
   const {
     group,
     title,
+    session = new ReviewSession(),
     progress,
     save,
     onNavigate,
   }: {
     group: TopicGroup;
     title: string;
+    session?: ReviewSession | undefined;
     progress: AssessmentProgress;
     save: (patch: AssessmentPatch) => void;
     onNavigate: (id: string) => void;
@@ -26,12 +29,11 @@
     { id: 'practice', label: 'Practice' },
     { id: 'test', label: 'Knowledge test' },
   ] as const;
-  let selected = $state<(typeof modes)[number]['id']>('recap');
 </script>
 
 {#if bank}
   <section class="learning-board" aria-label={title}>
-    <Tabs label="Learning modes" options={modes} bind:selected>
+    <Tabs label="Learning modes" options={modes} bind:selected={session.mode}>
       {#snippet children(mode)}
         {#if mode === 'recap'}
           <RecapSummary {group} notation={bank.notation} {onNavigate} />
@@ -40,6 +42,7 @@
             <Assessment
               questions={mode === 'practice' ? bank.practice : bank.test}
               practice={mode === 'practice'}
+              {session}
               {progress}
               {save}
               {onNavigate}

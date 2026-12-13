@@ -1,5 +1,24 @@
 import { expect, test } from '@playwright/test';
 
+test('collapses all progression sections and reopens them individually', async ({ page }) => {
+  await page.goto('/');
+  const path = page.getByRole('region', { name: 'Mathematical Progression' });
+  const numbers = path.getByRole('button', { name: /Number foundations/ });
+  const language = path.getByRole('button', { name: /Mathematical language and notation/ });
+
+  await expect(numbers).toHaveAttribute('aria-expanded', 'true');
+  await language.click();
+  await expect(language).toHaveAttribute('aria-expanded', 'true');
+  await expect(path.getByRole('button', { name: 'Expand all' })).toHaveCount(0);
+
+  await path.getByRole('button', { name: 'Collapse all' }).press('Enter');
+  await expect(path.locator('button[aria-expanded="true"]')).toHaveCount(0);
+
+  await language.press('Enter');
+  await expect(language).toHaveAttribute('aria-expanded', 'true');
+  await expect(numbers).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('reads an expression without calculating and progressively reveals clues', async ({ page }) => {
   await page.goto('/');
   const path = page.getByRole('region', { name: 'Mathematical Progression' });

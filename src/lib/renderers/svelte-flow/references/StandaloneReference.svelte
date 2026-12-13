@@ -11,9 +11,11 @@
     type AssessmentProgress,
   } from '../../../workspace/learning/assessment';
   import { recapGroup } from '../../../workspace/learning/recaps';
+  import { ReviewSession } from '../learning/review-session.svelte';
   import RecapBoard from '../learning/RecapBoard.svelte';
   import Button from '../../../components/ui/Button.svelte';
   import ReferenceContent from './ReferenceContent.svelte';
+  import './references.css';
   import { referenceInteraction, type ReferenceInteraction } from './interaction';
 
   import { useCanvasAccess } from '../canvas-access';
@@ -30,6 +32,9 @@
     });
   const definition = $derived(referenceById(item.reference));
   const group = $derived(recapGroup(item.reference));
+  const review = untrack(() =>
+    group && session ? (session.review ??= new ReviewSession()) : undefined,
+  );
   let reading = $state<string>();
   const related = $derived(reading ? referenceById(reading) : undefined);
   const open = commands?.openFromContext ?? commands?.open;
@@ -58,6 +63,7 @@
     {:else}
       <RecapBoard
         {group}
+        session={review}
         title={definition.title}
         progress={localAssessment ?? item.assessment ?? {}}
         save={saveAssessment}

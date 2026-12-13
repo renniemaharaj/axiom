@@ -1,6 +1,6 @@
 import type { AssessmentProgress } from './learning/assessment';
 import { linePositionExpression } from '../engine/spatial/number-line';
-import type { HelpPreferences, ReferenceOptions } from './references/model';
+import type { HelpPreferences, ReferenceOptions, ReferencePresentation } from './references/model';
 import type { GeometryTransition } from '../engine/geometry/geometry-animation';
 import { tileNotationSize } from '../engine/layout/notation-typography';
 import type { GeometryPresentation } from '../engine/geometry/presentation';
@@ -130,8 +130,10 @@ export interface CanvasProject {
   transitions?: Record<string, Record<string, { duration: number; easing: Easing }>> | undefined;
 }
 
+// Kept in the version 1 referenceCanvases envelope for workspace compatibility.
 export interface ReferenceCanvas {
   reference: string;
+  presentation?: ReferencePresentation | undefined;
   project: CanvasProject;
   selection?: string[] | undefined;
 }

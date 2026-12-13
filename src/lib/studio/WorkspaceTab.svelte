@@ -22,7 +22,7 @@
     type="button"
     role="tab"
     id={'canvas-tab-' + (id || 'main')}
-    aria-controls="studio-canvas"
+    aria-controls="workspace-presentation"
     aria-selected={active}
     title={name}
     data-canvas={id}
@@ -33,9 +33,8 @@
       <BookOpen size={16} />
     {:else}
       <Layers3 size={17} />
-      <span class="canvas-label">Canvas</span>
     {/if}
-    <span class:canvas-main-label={!id}>{name}</span>
+    <span>{name}</span>
   </button>
   {#if id}
     <IconButton icon={X} size={13} label={'Close ' + name + ' tab'} onclick={() => close(id)} />

@@ -97,7 +97,7 @@
             aria-label={definition.title}
             aria-current={references.selectedId === definition.id ? 'true' : undefined}
             title={definition.description}
-            onclick={() => references.open(definition.id)}
+            onclick={() => references.openFromContext(definition.id)}
           >
             <span class="reference-result-icon"><Icon size={17} /></span>
             <span class="reference-result-copy"

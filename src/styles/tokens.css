@@ -23,8 +23,13 @@
   --type-panel-heading: var(--weight-semibold) var(--text-body) / var(--leading-control) var(--font-ui);
   --type-section-heading: var(--weight-medium) var(--text-detail) / var(--leading-control) var(--font-ui);
   --type-tile-title: var(--weight-medium) var(--text-control) / var(--leading-control) var(--font-ui);
+  --type-reading-title: var(--weight-semibold) 1.5rem / 1.25 var(--font-ui);
+  --type-reading-heading: var(--weight-semibold) 1.125rem / var(--leading-control) var(--font-ui);
+  --type-reading-subheading: var(--weight-medium) var(--text-object) / var(--leading-control)
+    var(--font-ui);
+  --type-reading-body: var(--weight-normal) var(--text-body) / 1.65 var(--font-ui);
   --type-body: var(--weight-normal) var(--text-control) / var(--leading-ui) var(--font-ui);
-  --type-control: var(--weight-normal) var(--text-detail) / var(--leading-control) var(--font-ui);
+  --type-control: var(--weight-normal) var(--text-control) / var(--leading-control) var(--font-ui);
   --type-description: var(--weight-normal) var(--text-detail) / var(--leading-ui) var(--font-ui);
   --type-metadata: var(--weight-normal) var(--text-metadata) / var(--leading-control) var(--font-ui);
   --type-caption: var(--weight-medium) var(--text-caption) / var(--leading-control) var(--font-ui);

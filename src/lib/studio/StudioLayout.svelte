@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import { getStudio } from './studio.svelte';
   import ReferenceTarget from './ReferenceTarget.svelte';
-  import CanvasPane from './CanvasPane.svelte';
+  import WorkspacePresentation from './WorkspacePresentation.svelte';
 
   const {
     header,
@@ -44,7 +44,7 @@
     {/if}
 
     <div class="work-area" class:inspector-hidden={!layout.rightOpen}>
-      <CanvasPane />
+      <WorkspacePresentation />
       {#if layout.rightOpen}
         {#if inspector}
           {@render inspector()}
@@ -54,7 +54,7 @@
           {/await}
         {/if}
       {/if}
-      {#if !settings || settings.interface.timeline}
+      {#if !studio.canvases.documentReference && (!settings || settings.interface.timeline)}
         {#if timeline}
           {@render timeline()}
         {:else}

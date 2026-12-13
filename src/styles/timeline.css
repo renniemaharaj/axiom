@@ -24,11 +24,6 @@
   @apply flex items-center gap-2;
 }
 
-.timeline-heading {
-  font-weight: var(--weight-medium);
-  font-size: var(--text-control);
-}
-
 .timeline-heading svg {
   color: var(--accent-ink);
 }

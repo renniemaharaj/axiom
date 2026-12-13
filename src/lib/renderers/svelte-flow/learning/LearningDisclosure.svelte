@@ -15,11 +15,17 @@
 
   details summary {
     cursor: pointer;
-    font: var(--type-panel-heading);
+    font: var(--reference-subheading, var(--type-tile-title));
     padding-block: var(--space-5);
   }
 
   details :global(ol) {
+    list-style: decimal;
+    margin-top: var(--space-8);
     padding-inline-start: var(--space-24);
+  }
+
+  details :global(ol li + li) {
+    margin-block-start: var(--space-5);
   }
 </style>

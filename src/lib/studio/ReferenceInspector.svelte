@@ -1,7 +1,7 @@
 <script lang="ts">
   import WorkpadEditor from '../renderers/svelte-flow/learning/WorkpadEditor.svelte';
   import InspectorSection from '../components/inspector/InspectorSection.svelte';
-  import { ChevronRight } from 'lucide-svelte';
+  import { BookOpen, ChevronRight } from 'lucide-svelte';
   import Button from '../components/ui/Button.svelte';
   import type { ReferenceItem } from '../workspace/project';
   import { allReferences, referenceById } from '../workspace/references/registry';
@@ -9,7 +9,7 @@
   import { getStudio } from './studio.svelte';
 
   const { item }: { item: ReferenceItem } = $props();
-  const { references, layout } = getStudio();
+  const { references, layout, canvases } = getStudio();
   const pad = $derived(references.explore(item.id).activePad);
   const definition = $derived(referenceById(item.reference));
   const quickLinks = $derived(
@@ -42,12 +42,17 @@
   <section class="inspector-section reference-details">
     <h3>About this reference</h3>
     <p>{definition.description}</p>
+    {#if canvases.eligibleDocument?.id === item.id && !canvases.documentReference}
+      <Button tone="text" onclick={() => canvases.setPresentation('document')}>
+        <BookOpen size={15} /> Read as document
+      </Button>
+    {/if}
   </section>
   <nav class="inspector-section reference-details" aria-label="Reference quick links">
     <h3>Quick links</h3>
     {#each quickLinks as entry (entry.id)}
       {@const LinkIcon = referenceIcon(entry)}
-      <Button class="reference-quick-link" onclick={() => references.open(entry.id)}>
+      <Button class="reference-quick-link" onclick={() => references.openFromContext(entry.id)}>
         <LinkIcon size={16} /> <span>{entry.title}</span>
         <ChevronRight size={14} />
       </Button>

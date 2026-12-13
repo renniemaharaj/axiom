@@ -224,6 +224,12 @@ test('grades and locks a manually rewritten algebra answer', async ({ page }) =>
     .press('Enter');
   await editor.fill('2x+6');
   await editor.press('Enter');
+  await page.getByRole('button', { name: 'View on canvas' }).press('Enter');
+  await expect(page.getByRole('tab', { name: 'Knowledge test', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: 'Inspect solution history' })).toHaveText('2 / 2');
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.getByText(/Correct\. The factor 2/)).toBeVisible();
   await expect(editor).toHaveCount(0);

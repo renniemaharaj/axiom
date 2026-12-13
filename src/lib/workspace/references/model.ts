@@ -43,6 +43,8 @@ export interface ReferenceObjective {
   control?: LineAction;
 }
 
+export type ReferencePresentation = 'canvas' | 'document';
+
 export type ReferenceExample = 'number-line' | 'triangle';
 
 export interface ReferenceExperiment {
@@ -101,6 +103,7 @@ export interface ReferenceDefinition {
   category: readonly string[];
   title: string;
   description: string;
+  standalonePresentation: ReferencePresentation;
   standaloneWidth?: number;
   keywords?: readonly string[];
   related?: readonly string[];

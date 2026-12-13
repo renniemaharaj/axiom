@@ -135,7 +135,7 @@
   {/if}
 
   <div class="panel-actions">
-    <Button type="submit" tone="text" class="primary" disabled={!notationPreview?.change}>
+    <Button type="submit" tone="primary" disabled={!notationPreview?.change}>
       {historical ? 'Apply on new branch' : 'Apply transformation'}
     </Button>
   </div>
