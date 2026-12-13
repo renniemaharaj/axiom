@@ -1,3 +1,5 @@
+import { rateWall } from '../preparation/quantity-checks';
+import { strip, table, bar } from '../illustrations';
 import { formula, text } from '../../references/content';
 import { vary } from '../number-exploration';
 import { evaluatedFormula, notation, workpad, type LessonContent } from './blocks';
@@ -7,6 +9,10 @@ export const proportionsLessons = {
     theory: [
       text(
         'A recipe says red to blue is 2 : 3. For every two measures of red there are three of blue. Red divided by blue is two thirds; red divided by the whole is two fifths. The order and the referent matter as much as the numbers.',
+      ),
+      strip([2, 3], ['2 red', '3 blue'], 'Two red measures beside three blue measures'),
+      text(
+        'Read across the dividing line for red to blue. Trace from end to end for the whole. The same two red measures have a different denominator in the two readings.',
       ),
       notation('ratio', 'fraction'),
       text(
@@ -19,6 +25,7 @@ export const proportionsLessons = {
       ),
       formula('2*(35/5)=14', 'First allocation'),
       formula('3*(35/5)=21', 'Second allocation'),
+      bar(14, 35),
       formula('14/35=40%', 'Part to whole, not red to blue'),
     ],
     experiment: vary(
@@ -43,6 +50,18 @@ export const proportionsLessons = {
     theory: [
       text(
         'A rate compares quantities with units, such as kilometres per hour. Normalise a journey to one hour by dividing both distance and time by the hours travelled. Distance divided by elapsed time gives average speed, even if the speed changed during the journey.',
+      ),
+      table(
+        'Repeat a steady journey',
+        ['Time (h)', 'Distance (km)'],
+        [
+          ['½', '6'],
+          ['1', '12'],
+          ['2', '24'],
+        ],
+      ),
+      text(
+        'Read down either column as time passes. Read across a row to pair a distance with the time it actually took.',
       ),
       text(
         'To convert a unit, multiply by a ratio of equal quantities. There are 1000 metres per kilometre and 3600 seconds per hour. Match units so the original ones cancel.',
@@ -72,6 +91,15 @@ export const proportionsLessons = {
     theory: [
       text(
         'At fixed speed, doubling the time doubles the distance: distance divided by time stays fixed. This is direct proportion, y = kx. Merely increasing together is not enough: a taxi fare with a fixed starting fee need not double when distance doubles.',
+      ),
+      rateWall,
+      table(
+        'A fixed fee changes the pattern',
+        ['Distance (km)', 'Trip at 2 per km', 'With a starting fee of 3'],
+        [
+          ['1', '2', '5'],
+          ['2', '4', '7'],
+        ],
       ),
       text(
         'For a fixed nonzero distance, doubling the speed halves the travel time. The product of speed and time stays fixed. This is inverse proportion, y = k/x with x nonzero.',

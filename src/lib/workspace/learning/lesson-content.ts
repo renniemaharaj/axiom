@@ -1,3 +1,13 @@
+import { bar, grid, legDiagram, line, picture, splitGrid, strip, table } from './illustrations';
+import { pairingScene, triangularScene } from '../../engine/education/classification-scenes';
+import { groupsWall, powerWall, orderWall } from './preparation/quantity-checks';
+import {
+  balanceWall,
+  groupWall,
+  sideWall,
+  scopeWall,
+  contextWall,
+} from './preparation/structure-checks';
 import type { ReferenceBlock } from '../references/model';
 import { links, list, text } from '../references/content';
 import { notation, formulaExample, workpad, type LessonContent } from './lessons/blocks';
@@ -34,6 +44,10 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'Zero is even because it is 2 times 0. Negative integers follow the same rule, so −4 is even and −3 is odd.',
       ),
+      picture('Four pairs with one counter left over', pairingScene(9)),
+      text(
+        'Each outline encloses a pair. Counting the outlines tells you how many twos fit; the loose dot tells you whether any unit remains.',
+      ),
       notation('integer', 'negate'),
     ],
     demonstration: [text('Pair up seven counters, then add one more.'), ...pairs(7), ...pairs(8)],
@@ -50,6 +64,11 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
     theory: [
       text(
         'Read each symbol in context. Between two expressions, − indicates subtraction. Before one expression, it asks for the opposite. × between factors means multiply, while the letter x can be a variable. A variable is a letter standing for a value.',
+      ),
+      formulaExample('5-(-2)', 'Subtract [the opposite of two]'),
+      line(-2, 2),
+      text(
+        'Read the inside sign first: the number two is reflected across zero. The outside sign has something on each side: it tells you to subtract the entire signed quantity from five.',
       ),
       notation(
         'add',
@@ -100,6 +119,12 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'A comparison is a statement that can be true or false. The open side of < or > faces the larger value. An extra bar allows equality.',
       ),
+      line(-4, -1),
+      text(
+        'Trace from the left mark to the right one. Even though four units is a greater distance than one unit, the position −4 is less than −1.',
+      ),
+      formulaExample('-4<-1', 'Negative four is less than negative one'),
+      orderWall,
       notation('equal', 'not-equal', 'less', 'greater', 'at-most', 'at-least'),
     ],
     demonstration: [
@@ -121,6 +146,11 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'On the number line, adding a positive amount moves right. Subtracting it moves left. Subtracting a negative has the same effect as adding its opposite.',
       ),
+      line(3, -2),
+      text(
+        'Start at the lower marker, −2. Count five spaces, not five marks, toward the right. Your arrival position is 3. An addend describes a change, not necessarily the endpoint.',
+      ),
+      formulaExample('-2+5=3'),
       notation('add', 'subtract', 'negate'),
       links('number-line', 'integer-operations'),
     ],
@@ -141,6 +171,11 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'Three groups of four make twelve. Division reverses the question and asks how many groups fit, or how large each group is. Division by zero is undefined.',
       ),
+      grid(3, 4),
+      text(
+        'Read each row as one group. Cover two rows: four tiles remain in the uncovered row. Read the same array by columns and you see four equal groups of three instead.',
+      ),
+      formulaExample('3*4=4*3'),
       notation('multiply', 'divide', 'fraction'),
       links('multiplication-chart', 'integer-operations'),
     ],
@@ -159,6 +194,12 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'If 12 = 3 × 4, both 3 and 4 are factors of 12, and 12 is a multiple of both. Each nonzero integer divides zero. Zero itself is excluded as a divisor. Positive factor pairs of |n| can be used to form signed pairs for negative n.',
       ),
+      grid(2, 6),
+      grid(3, 4),
+      text(
+        'Both rectangles use twelve tiles with none left over. The different side lengths are witnesses: they show which integers divide twelve exactly.',
+      ),
+      groupsWall,
       notation('multiply', 'abs'),
     ],
     demonstration: [...factors(12)],
@@ -175,6 +216,10 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
     theory: [
       text(
         'Primes and composites are positive integers greater than 1. Two is the only even prime. Every larger even integer has 2 as an additional factor.',
+      ),
+      grid(1, 5),
+      text(
+        'Five tiles make this strip or the same strip turned upright. Two equal rows would leave a spare tile. A prime has exactly two distinct positive divisors: one and itself. One is not prime because these would be the same divisor.',
       ),
     ],
     demonstration: [
@@ -195,6 +240,17 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       ]),
       text(
         'Use the digits of the magnitude for negative integers. Zero is divisible by every nonzero integer.',
+      ),
+      table(
+        'Why the final digit can test evenness',
+        ['Digits', 'Complete tens', 'Ones left'],
+        [
+          ['34', '3 groups of 10', '4'],
+          ['35', '3 groups of 10', '5'],
+        ],
+      ),
+      text(
+        'Ten objects always make five pairs. After pairing every ten, only the ones digit can leave an object without a partner.',
       ),
     ],
     demonstration: [
@@ -217,6 +273,11 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'The denominator determines the size of a part. The numerator counts those parts. A decimal uses tenths, hundredths and smaller place values. A percentage expresses a value per hundred.',
       ),
+      bar(3, 4),
+      text(
+        'Look at one piece first: four equal lengths fill the whole. Read one as a quarter, then count three of that unit. This reading needs both the number of equal parts and the number selected.',
+      ),
+      formulaExample('3/4=0.75'),
       notation('fraction', 'percent'),
       links('axiom-notation'),
     ],
@@ -238,6 +299,11 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'In 2³, 2 is the base and 3 is the exponent. A nonzero base raised to zero is 1. A negative integer exponent gives the reciprocal of the corresponding positive power.',
       ),
+      grid(3, 3),
+      formulaExample('3^2=3*3', 'Three squared: two factors of three'),
+      text(
+        'The raised two does not name two rows. It records that the same length supplies both dimensions of this square.',
+      ),
       notation('power', 'group'),
     ],
     demonstration: [
@@ -257,6 +323,9 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'A radical is notation for a root. The square root symbol selects the nonnegative root. A cube root asks for a value whose cube is the given number and can be negative.',
       ),
+      grid(4, 4),
+      formulaExample('sqrt(16)=4', 'Which nonnegative side length gives sixteen cells?'),
+      powerWall,
       notation('root', 'power'),
       links('complex-numbers'),
     ],
@@ -276,6 +345,12 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'Start with grouped expressions. Apply powers and roots before multiplication and division, then addition and subtraction. Read a chain of additions and subtractions, or of explicit multiplications and divisions, from left to right. Stacked powers group from the top down. Group expressions to make the intended scope clear.',
       ),
+      splitGrid(4, 2, 3),
+      text(
+        'Every row here contains the whole group two plus three. Four rows repeat both parts. Without that grouping, the multiplier can apply to just one term.',
+      ),
+      formulaExample('4*(2+3)', 'Four copies of the whole row'),
+      scopeWall,
       notation('group', 'power', 'multiply', 'fraction'),
     ],
     demonstration: [
@@ -295,6 +370,10 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
     theory: [
       text(
         'Some texts begin the natural numbers at 1. The convention in Axiom includes 0. Adding the negatives of the positive naturals gives the integers.',
+      ),
+      line(-2, 2),
+      text(
+        'Count unit steps from zero in each direction. Both ends are integers. Only the end on the nonnegative side can count objects.',
       ),
       notation('natural', 'integer', 'member'),
       links('number-systems'),
@@ -319,6 +398,10 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'Integers are rational because each can be written with denominator 1. A decimal is rational when it terminates or repeats from some point onward.',
       ),
+      bar(3, 8),
+      text(
+        'This length is three steps of size one eighth from zero. The ratio describes the point exactly, even when another fraction uses more steps to reach it.',
+      ),
       notation('rational', 'fraction'),
       links('number-systems'),
     ],
@@ -338,6 +421,17 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
     theory: [
       text(
         'An irrational decimal neither terminates nor eventually repeats. The square root symbol asks for the nonnegative number whose square equals the value inside it. The real numbers here mean all points on the number line.',
+      ),
+      table(
+        'Narrowing the square root of two',
+        ['Trial side', 'Area', 'Compared with 2'],
+        [
+          ['1.41', '1.9881', 'below'],
+          ['1.42', '2.0164', 'above'],
+        ],
+      ),
+      text(
+        'The bracket gives the length a location but does not make either endpoint its exact value. The contradiction proof in Demonstration explains why no integer ratio gives the exact length.',
       ),
       notation('root', 'pi', 'e', 'real'),
       links('number-systems'),
@@ -370,6 +464,15 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'Every point on the number line corresponds to a real number. The rational and irrational sets are disjoint, and together they form the reals.',
       ),
+      table(
+        'Same line, different kinds of points',
+        ['Point', 'Reason for membership'],
+        [
+          ['½', 'Ratio of integers'],
+          ['√2', 'Real square root, not an integer ratio'],
+        ],
+      ),
+      formulaExample('1/2<sqrt(2)'),
       notation('real', 'rational'),
       links('number-systems'),
     ],
@@ -390,6 +493,18 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'In a + bi, a is the real part and b is the coefficient of the imaginary part. The plane represents the pair (a, b). When b = 0, the value is real.',
       ),
+      table(
+        'Two directions from the origin',
+        ['Number', 'Across (real)', 'Up (imaginary coefficient)'],
+        [
+          ['2 + 3i', '2', '3'],
+          ['2 − 3i', '2', '−3'],
+          ['2', '2', '0'],
+        ],
+      ),
+      text(
+        'A negative vertical coordinate directs you down. All three points have the same horizontal coordinate; only the last lies on the real axis.',
+      ),
       notation('imaginary-unit', 'complex'),
       links('number-systems'),
     ],
@@ -408,6 +523,10 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'A nonnegative square can make an equal-sided grid. A positive cube counts unit cubes in a stack. Zero is both a square and a cube. Negative integers can be cubes because three negative factors give a negative result.',
       ),
+      ...powers(2),
+      text(
+        'Count across and down for the square, then count layers for the cube. Equal edge lengths do not give equal counts in two and three dimensions.',
+      ),
       notation('power', 'root'),
     ],
     demonstration: [text('Build a cube by stacking three copies of the same square.'), ...powers(3)],
@@ -424,6 +543,10 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
     theory: [
       text(
         'The triangular sequence starts with 0, 1, 3, 6, 10 and grows by one longer row at each step. A proper positive divisor is a positive divisor smaller than the whole number.',
+      ),
+      picture('Rows of one, two, three and four dots', triangularScene(4)),
+      text(
+        'Cover the bottom row. The smaller triangle has six dots. The next term is not four times six: it adds the four new dots to those already there.',
       ),
     ],
     demonstration: [
@@ -443,6 +566,10 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
   },
   'absolute-value': {
     theory: [
+      line(-3, 3),
+      text(
+        'Measure the gap to zero, not a directed trip. Each marker is three unit intervals from zero, so the same magnitude describes two different positions.',
+      ),
       notation('abs'),
       text('Opposite numbers are equally far from zero. The absolute value of zero is zero.'),
     ],
@@ -459,6 +586,15 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
     theory: [
       text(
         'These three symbols are Axiom-specific shorthand. Write decimal shifts conventionally as division or multiplication by a power of ten. Write normalization as multiplying one factor by a nonzero scale and dividing another by the same scale.',
+      ),
+      table(
+        'Keep track of scale',
+        ['Stage', 'Working product', 'Still to do'],
+        [
+          ['Translate 25% of 80', '25 × 80', 'divide by 100'],
+          ['Rescale the factors', '100 × 20', 'divide by 100'],
+          ['Multiply', '2000', 'divide by 100'],
+        ],
       ),
       notation('shift-left', 'shift-right', 'normalize'),
     ],
@@ -486,6 +622,10 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
   'proof-by-contradiction': {
     theory: [
       text('If assuming the opposite leads to two incompatible results, that assumption is false.'),
+      line(4, 3),
+      text(
+        'Imagine a claim that three is the last integer. Its successor is already an integer beyond it. Changing the proposed last number only moves this same contradiction along the line.',
+      ),
     ],
     demonstration: [
       text(
@@ -502,6 +642,12 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'To solve an equation, find the values that make it true. Applying the same reversible operation to both sides preserves its solutions.',
       ),
+      strip([4, 3], ['x', '3'], 'Strip divided into an unknown length and three known units'),
+      strip([7], ['7'], 'Equal strip measuring seven units'),
+      text(
+        'Read the upper strip as x plus three, and the lower one as seven. The equals sign says their ends line up. Removing three units from both right ends keeps the remaining lengths equal.',
+      ),
+      balanceWall,
       notation('variable', 'equal', 'or'),
     ],
     demonstration: [text('Subtract 3 from both sides, then simplify to isolate x.'), workpad('x+3=7')],
@@ -513,6 +659,12 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
   'algebra-area': {
     theory: [
       text('The areas of the pieces add up to the whole rectangle’s area.'),
+      splitGrid(3, 4, 2),
+      text(
+        'Follow one row across the colour change: four tiles then two tiles. Repeat the entire row three times. A vertical cut separates twelve tiles from six without adding or removing any.',
+      ),
+      formulaExample('3*(4+2)=3*4+3*2'),
+      groupWall,
       notation('multiply', 'group'),
     ],
     demonstration: [
@@ -530,6 +682,14 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'The first coordinate gives the horizontal position and the second gives the vertical position. A function graph contains the point (x, y) when y is the output at x.',
       ),
+      text(
+        'A function assigns exactly one output to each allowed input. Two inputs can share an output; the same input cannot be assigned two different outputs.',
+      ),
+      ...linearGraph(1),
+      text(
+        'Read the marker as an ordered pair: one across, then three up. The comma separates two coordinates; it does not ask you to add them.',
+      ),
+      contextWall,
       notation('variable', 'function-call', 'open-interval'),
     ],
     demonstration: [
@@ -551,6 +711,10 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
     theory: [
       text(
         'A rectangle’s area is width × height. Its perimeter is twice the sum of width and height. Area uses square units.',
+      ),
+      grid(2, 5),
+      text(
+        'Cover a single cell with your finger. That cell is one square unit. Now follow only the outside edges: this is a length, so it is counted in units, not square units.',
       ),
       notation('multiply', 'power'),
     ],
@@ -574,9 +738,26 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
       text(
         'Opposite and adjacent depend on the angle you choose. The hypotenuse always lies opposite the right angle.',
       ),
+      legDiagram(1),
+      formulaExample('3/5', 'Sine of the marked angle'),
+      text(
+        'The small square marks the right angle. The leg across from θ has length three; the sloping side across from the square has length five. Sine compares these two lengths, in that order.',
+      ),
+      sideWall,
       notation('sin', 'cos', 'tan', 'arcsin', 'arccos', 'arctan', 'degrees', 'radians', 'angle'),
     ],
-    demonstration: [formulaExample('sin(30°)=1/2'), formulaExample('tan(45°)=1')],
+    demonstration: [
+      legDiagram(1),
+      formulaExample('3/5', 'Sine at the lower acute angle'),
+      legDiagram(1, true),
+      formulaExample('4/5', 'Sine at the upper acute angle'),
+      text(
+        'The triangle did not move. Your reference angle changed, so you looked across to a different side. The denominator still measures the same hypotenuse.',
+      ),
+      text('Other right triangles give other ratios. For example:'),
+      formulaExample('sin(30°)=1/2'),
+      formulaExample('tan(45°)=1'),
+    ],
     experiment: [
       text('Substitute 30° for the angle x, then try 60°. Which sine is larger?'),
       workpad('sin(x)'),
@@ -586,6 +767,11 @@ export const lessonContent: Partial<Record<ConceptId, LessonContent>> = {
     theory: [
       text(
         'Branches let you explore several paths from the same expression. Expanding a product and collecting terms are different steps that can lead to equivalent forms.',
+      ),
+      splitGrid(2, 3, 1),
+      formulaExample('2*(3+1)=2*3+2*1'),
+      text(
+        'Distributing follows the cut down the array. Factoring follows complete rows instead. The two paths describe the same tiles; a branch records the path rather than changing the quantity.',
       ),
     ],
     demonstration: [

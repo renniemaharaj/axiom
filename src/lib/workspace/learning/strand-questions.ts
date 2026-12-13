@@ -1,3 +1,5 @@
+import { unitRows, bar, strip } from './illustrations';
+import { distributionPicture } from './lessons/grouped-times';
 import type { Question } from './assessment';
 import type { AssessmentBank } from './questions';
 
@@ -111,16 +113,19 @@ export const strandQuestions = {
   'fraction-methods': {
     notation: ['fraction', 'divide', 'percent', 'approximate'],
     practice: [
-      choice(
-        'partition',
-        'equivalent-fractions',
-        'Split every fifth into three equal pieces. Which count represents the original two fifths?',
-        ['2 of 15', '6 of 15', '6 of 5'],
-        '6 of 15',
-        'Each of the two shaded pieces makes three smaller pieces.',
-        'Keep the whole fixed.',
-        'Count new pieces inside the shaded part separately from all new pieces.',
-      ),
+      {
+        ...choice(
+          'partition',
+          'equivalent-fractions',
+          'Split every fifth into three equal pieces. Which count represents the original two fifths?',
+          ['2 of 15', '6 of 15', '6 of 5'],
+          '6 of 15',
+          'Each of the two shaded pieces makes three smaller pieces.',
+          'Keep the whole fixed.',
+          'Count new pieces inside the shaded part separately from all new pieces.',
+        ),
+        illustration: bar(2, 5),
+      },
       answer(
         'sum',
         'fraction-sums',
@@ -141,18 +146,21 @@ export const strandQuestions = {
       ),
     ],
     test: [
-      choice(
-        'improper',
-        'equivalent-fractions',
-        'Which description fits eleven quarters?',
-        [
+      {
+        ...choice(
+          'improper',
+          'equivalent-fractions',
+          'Which description fits eleven quarters?',
+          [
+            'Two wholes and three quarters',
+            'Eleven equal parts of four wholes',
+            'One whole and one quarter',
+          ],
           'Two wholes and three quarters',
-          'Eleven equal parts of four wholes',
-          'One whole and one quarter',
-        ],
-        'Two wholes and three quarters',
-        'Two sets of four quarters leave three quarters.',
-      ),
+          'Two sets of four quarters leave three quarters.',
+        ),
+        illustration: unitRows(11, 4),
+      },
       answer(
         'portions',
         'fraction-products',
@@ -198,15 +206,22 @@ export const strandQuestions = {
   proportion: {
     notation: ['ratio', 'fraction', 'divide', 'multiply', 'variable'],
     practice: [
-      answer(
-        'share',
-        'ratios',
-        'Share 42 seeds in the ratio 3 : 4. How many are in the smaller share?',
-        '18',
-        'Each of seven equal units contains six seeds.',
-        'Count the units for both shares together.',
-        'Divide 42 by seven before allocating three units.',
-      ),
+      {
+        ...answer(
+          'share',
+          'ratios',
+          'Share 42 seeds in the ratio 3 : 4. How many are in the smaller share?',
+          '18',
+          'Each of seven equal units contains six seeds.',
+          'Count the units for both shares together.',
+          'Divide 42 by seven before allocating three units.',
+        ),
+        illustration: strip(
+          [3, 4],
+          ['3 shares', '4 shares'],
+          'Seven equal measures split into groups of three and four',
+        ),
+      },
       answer(
         'speed',
         'rates',
@@ -285,6 +300,18 @@ export const strandQuestions = {
         'The count is the area, not the height.',
         'Width times the missing height is eight.',
       ),
+      {
+        kind: 'choice',
+        id: 'equal-area',
+        concept: 'grouped-data',
+        prompt: 'Compare the last two classes. Which contains more journeys?',
+        illustration: distributionPicture('histogram'),
+        options: ['10 to under 20', '20 to under 40', 'They contain equal counts.'],
+        correct: 'They contain equal counts.',
+        hint: 'Check both the width and the height of each rectangle.',
+        explanation:
+          'The last rectangle is twice as wide and half as tall. Its area, which represents the count, is unchanged.',
+      },
     ],
     test: [
       choice(

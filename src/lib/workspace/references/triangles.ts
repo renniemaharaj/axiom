@@ -1,3 +1,5 @@
+import { legDiagram } from '../learning/illustrations';
+import { prediction } from '../learning/prediction';
 import { label, point, polygon, segment } from '../../engine/education/diagrams';
 import {
   triangleAngles,
@@ -60,7 +62,13 @@ function currentTriangle({ parent }: ReferenceContext): ReferenceBlock[] {
   const geometry = parent?.geometry;
   const triangle = geometry?.triangle;
   if (!geometry || !triangle || !parent)
-    return [classificationTable(), links('triangle-classification')];
+    return [
+      text(
+        'A side classification compares lengths. An angle classification compares angles. Read the requirements separately: the same triangle can satisfy more than one row.',
+      ),
+      classificationTable(),
+      links('triangle-classification'),
+    ];
 
   const { settings, inferred, status, conflicts, facts, classificationConflict } = triangle;
   const candidates = classifications.map((key) => ({ key, assessment: triangleClass(parent, key) }));
@@ -88,6 +96,9 @@ function currentTriangle({ parent }: ReferenceContext): ReferenceBlock[] {
 
   return [
     text(triangleStatusLabels[status]),
+    text(
+      'Selected describes the constraint you asked for. Inferred describes what follows from the measurements. A possible classification still needs evidence; it is not a second measurement.',
+    ),
     list('Classification and constraints', [
       'Selected · ' +
         triangleClassLabels[settings.classification] +
@@ -175,6 +186,9 @@ function classContent(classification: Classification, context: ReferenceContext)
     return [
       rules,
       diagram,
+      text(
+        'Follow the height down to the base. The two halves match when folded along that line. Each half is a right triangle with hypotenuse s and shorter horizontal leg s/2.',
+      ),
       formula('h=s sqrt(3)/2', 'Height for side s'),
       formula('K=s^2 sqrt(3)/4', 'Area'),
       general,
@@ -184,6 +198,9 @@ function classContent(classification: Classification, context: ReferenceContext)
     return [
       rules,
       diagram,
+      text(
+        'Choose the base between the ends of the two equal sides. The perpendicular height from the apex bisects that base: the horizontal leg in either half is b/2, not b.',
+      ),
       formula('h=sqrt(s^2-(b/2)^2)', 'Height for equal sides s and base b'),
       ...area.slice(0, 1),
       general,
@@ -204,6 +221,10 @@ function classContent(classification: Classification, context: ReferenceContext)
         : undefined;
     return [
       rules,
+      legDiagram(1),
+      text(
+        'In this example the side opposite the square corner is the hypotenuse. Its length is five. Look across from θ for the opposite leg of three. The leg of four meets θ and is the adjacent leg.',
+      ),
       ...(sides
         ? [
             text(
@@ -223,7 +244,19 @@ function classContent(classification: Classification, context: ReferenceContext)
       links('pythagoras', 'pythagoras-proof', 'pythagoras-rearrangements', 'triangle-classification'),
     ];
   }
-  return [rules, diagram, ...area, cosine, formula('A+B+C=180°'), general];
+  return [
+    rules,
+    diagram,
+    text(
+      classification === 'obtuse'
+        ? 'Extend the base in a straight line until you reach the foot of the perpendicular. The height can lie outside the triangle; the base length does not include the extension.'
+        : 'Use the bottom edge as the base. The height measures straight across to its line at a right angle, not along a sloping side.',
+    ),
+    ...area,
+    cosine,
+    formula('A+B+C=180°'),
+    general,
+  ];
 }
 
 export const triangleReferences: ReferenceDefinition[] = [
@@ -258,6 +291,10 @@ export const triangleReferences: ReferenceDefinition[] = [
       text(
         'A triangle can have several classifications. A right triangle with two equal legs is also isosceles. An equilateral triangle is also acute and isosceles.',
       ),
+      altitudeDiagram('equilateral'),
+      text(
+        'Use two questions on this example. Are all three sides equal? Are all angles below a right angle? A yes to one question does not exclude a yes to the other.',
+      ),
       classificationTable(),
       links(...classifications.map(idFor)),
     ],
@@ -284,6 +321,16 @@ export const triangleReferences: ReferenceDefinition[] = [
       ' triangles.',
     defaultHelp: true,
     applicability: (parent) => triangleClass(parent, classification),
+    ...(classification === 'right' && {
+      exploration: prediction(
+        'Scale factor',
+        1,
+        1,
+        5,
+        'Scale all three lengths of a three-four-five triangle. Before revealing the new measurements, predict whether the marked angle must change. The drawing is fitted to the same frame; compare the length labels.',
+        (k) => [legDiagram(k), formula(`${3 * k}/${4 * k}=3/4`, 'Same opposite-to-adjacent ratio')],
+      ),
+    }),
     content: (context) => classContent(classification, context),
   })),
 ];

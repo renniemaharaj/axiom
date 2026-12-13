@@ -1,3 +1,5 @@
+import { picture } from '../learning/illustrations';
+import { prediction } from '../learning/prediction';
 import { advancedProofNote } from '../learning/proofs';
 import { rearrangementScene, squareAreaScene, squareTones } from '../../engine/education/pythagoras';
 import { decimal, formula, links, list, text } from './content';
@@ -76,6 +78,25 @@ export const pythagoreanReferences: ReferenceDefinition[] = [
       parent.geometry?.triangle?.settings.explore === 'pythagoras' ||
       parent.geometryTransition?.to.triangle?.settings.explore === 'pythagoras',
     independentOptions,
+    demonstration: () => [
+      picture('Squares on the sides of a three-four-five triangle', squareAreaScene(3, 4)),
+      text(
+        'First measure areas: nine and sixteen square units cover twenty-five square units. Then take the nonnegative square root to find the length, five units.',
+      ),
+      formula('sqrt(3^2+4^2)=5'),
+    ],
+    exploration: prediction(
+      'Scale of both legs',
+      1,
+      1,
+      4,
+      'Double both legs of the example. Do the three square areas double too? Predict before revealing the measurements.',
+      (k) => [
+        picture('Similar right triangle and its external squares', squareAreaScene(3 * k, 4 * k)),
+        formula(`(${3 * k})^2+(${4 * k})^2=${25 * k * k}`, 'Combined area in square units'),
+        text(`All lengths scale by ${k}; every area scales by ${k * k}.`),
+      ],
+    ),
     content(context: ReferenceContext): ReferenceBlock[] {
       const { a, b, c } = lengths(context);
       return [
@@ -142,6 +163,9 @@ export const pythagoreanReferences: ReferenceDefinition[] = [
         },
         formula('(a+b)^2', 'Outer square area'),
         formula('4(ab/2)=2ab', 'Area of the four triangles'),
+        text(
+          'In each arrangement, start with the same outer square and remove the same four triangles. Sliding them changes the shape of the uncovered region but not its area. Read the subtraction below as that removal.',
+        ),
         formula('c^2=(a+b)^2-2ab'),
         formula('c^2=a^2+2ab+b^2-2ab'),
         formula('c^2=a^2+b^2'),
@@ -163,6 +187,11 @@ export const pythagoreanReferences: ReferenceDefinition[] = [
         'Use the positive square root for a length. For either leg, subtract the other leg’s square from the hypotenuse square.',
       ),
       formula('c=sqrt(a^2+b^2)'),
+      picture(
+        'Squares of areas nine, sixteen and twenty-five on the sides of a right triangle',
+        squareAreaScene(3, 4),
+      ),
+      formula('sqrt(5^2-4^2)=3', 'Recover one leg: subtract areas before taking the square root'),
       formula('a=sqrt(c^2-b^2)'),
       formula('b=sqrt(c^2-a^2)'),
       list('Related relationships', [

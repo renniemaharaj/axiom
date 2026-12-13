@@ -1,7 +1,9 @@
 <script lang="ts">
+  import PredictionView from '../learning/PredictionView.svelte';
+  import IllustrationView from '../learning/IllustrationView.svelte';
+  import KnowledgeWall from '../learning/KnowledgeWall.svelte';
   import Button from '../../../components/ui/Button.svelte';
   import Checkbox from '../../../components/ui/Checkbox.svelte';
-  import { format } from '../../../engine/mathematics/expression';
   import type { InputChange } from '../../../components/ui/callbacks';
   import type {
     ReferenceBlock,
@@ -9,14 +11,10 @@
     TableSelection,
   } from '../../../workspace/references/model';
   import { referenceById } from '../../../workspace/references/registry';
-  import LearningFormula from '../learning/LearningFormula.svelte';
   import LearningReferenceBlock from '../learning/LearningReferenceBlock.svelte';
-  import ExpressionNotation from '../ExpressionNotation.svelte';
-  import ReferenceTable from './ReferenceTable.svelte';
   import NumberSystems from './NumberSystems.svelte';
   import QuantityExample from './QuantityExample.svelte';
   import ReferenceInteractiveTable from './ReferenceInteractiveTable.svelte';
-  import ReferenceDiagram from './ReferenceDiagram.svelte';
   import ReferenceNumbers from './ReferenceNumbers.svelte';
   import ReferenceSequence from './ReferenceSequence.svelte';
 
@@ -46,17 +44,12 @@
   <NumberSystems />
 {:else if block.kind === 'quantity'}
   <QuantityExample initial={block.initial} />
-{:else if block.kind === 'formula'}
-  <div class="reference-formula" class:selected-product={block.label === 'Selected product'}>
-    {#if block.label}<span>{block.label}</span>{/if}
-    {#if block.contextual}
-      <LearningFormula expression={block.expression} {onNavigate} />
-    {:else}
-      <div role="math" aria-label={format(block.expression)}>
-        <ExpressionNotation expression={block.expression} />
-      </div>
-    {/if}
-  </div>
+{:else if block.kind === 'formula' || block.kind === 'diagram' || block.kind === 'table'}
+  <IllustrationView {block} {onNavigate} />
+{:else if block.kind === 'prediction'}
+  <PredictionView {block} {options} {changeOptions} {referenceId} {onNavigate} />
+{:else if block.kind === 'checkpoint'}
+  <KnowledgeWall {block} {options} {changeOptions} {onNavigate} />
 {:else if block.kind === 'list'}
   <section class="reference-list">
     {#if block.title}<h4>{block.title}</h4>{/if}
@@ -66,10 +59,6 @@
       {/each}
     </ul>
   </section>
-{:else if block.kind === 'table'}
-  <ReferenceTable {block} />
-{:else if block.kind === 'diagram'}
-  <ReferenceDiagram scene={block.scene} label={block.label} />
 {:else if block.kind === 'numbers'}
   <ReferenceNumbers
     fields={block.fields}

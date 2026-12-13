@@ -15,7 +15,10 @@
   let document = $state(true);
 </script>
 
-<p class="type-description">Change the integer, then switch presentations. Only the host changes.</p>
+<p class="type-description">
+  Predict what adding a pair will change. Show the comparison, then switch presentations with the result
+  open.
+</p>
 {#snippet content()}
   {#if lesson}
     <ReferenceContent

@@ -16,6 +16,7 @@
   } from '../../../workspace/learning/assessment';
   import { conceptById } from '../../../workspace/learning/concepts';
   import AssessmentResponse from './AssessmentResponse.svelte';
+  import IllustrationView from './IllustrationView.svelte';
   import AssessmentReview from './AssessmentReview.svelte';
 
   const {
@@ -106,6 +107,7 @@
   {:else}
     <h4 tabindex="-1" bind:this={heading}>{current.prompt}</h4>
     {#key current.id}
+      {#if current.illustration}<IllustrationView block={current.illustration} {onNavigate} />{/if}
       <AssessmentResponse question={current} {response} {submitted} {submit} />
       {#if practice && current.hint && !submitted}
         <LearningDisclosure title="Hint and reference">

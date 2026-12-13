@@ -1,17 +1,9 @@
-import { parse } from '../../../engine/mathematics/expression';
-import { spatialScene } from '../../../engine/spatial/spatial';
+import { fractionUnitWall, partitionWall, refineWall, baseWall } from '../preparation/quantity-checks';
+import { bar, hundredGrid, strip, table, unitRows } from '../illustrations';
 import { formula, text } from '../../references/content';
 import { type ReferenceBlock, type ReferenceContext } from '../../references/model';
 import { vary } from '../number-exploration';
 import { notation, workpad, type LessonContent } from './blocks';
-
-function bar(n: number, d: number): ReferenceBlock {
-  return {
-    kind: 'diagram',
-    label: `${n} of ${d} equal parts shaded`,
-    scene: spatialScene({ kind: 'fraction-bar', parameters: {} }, parse(`${n}/${d}`)),
-  };
-}
 
 function representationTable({ options }: ReferenceContext): ReferenceBlock[] {
   const numerators = [1, 2, 3, 4];
@@ -45,11 +37,20 @@ function representationTable({ options }: ReferenceContext): ReferenceBlock[] {
 export const representationsLessons = {
   'equivalent-fractions': {
     theory: [
+      fractionUnitWall,
       text(
         'Fix the whole first. For a positive denominator the bottom number tells how many equal parts make one whole; the top number counts those parts. The denominator cannot be zero. Three quarters of a small sheet need not cover as much area as three quarters of a larger sheet.',
       ),
+      bar(3, 4),
+      text(
+        'Read the bar as “three quarters”. One whole is the length between its ends. The four equal spaces, not the three dividing lines, determine the unit.',
+      ),
       text(
         'With nonnegative numerator and positive denominator, a proper fraction has numerator smaller than denominator. In an improper fraction the numerator is at least the denominator. Grouping complete wholes gives a mixed number: seven quarters is one whole and three quarters. The space in mixed-number notation means addition, not multiplication.',
+      ),
+      unitRows(7, 4),
+      text(
+        'Each row measures one whole. Read the seven shaded quarters across the row break: four fill the first whole and three continue into the next. The last quarter is empty, but it is still part of that second whole.',
       ),
       notation('fraction'),
       text(
@@ -71,8 +72,15 @@ export const representationsLessons = {
       (k) => [bar(3 * k, 4 * k), formula(`${3 * k}/${4 * k}=3/4`, 'Same whole, finer partition')],
     ),
   },
+
   'fraction-sums': {
     theory: [
+      partitionWall,
+      text(
+        'Place two one-litre measures side by side in your mind. The lines on the first mark thirds; the lines on the second mark quarters. Their ends match but their first marks do not.',
+      ),
+      bar(1, 3),
+      bar(1, 4),
       text(
         'A third and a quarter are different units. To add or subtract them, subdivide the same whole until each part has the same size. Any common multiple of the denominators works; the least one often keeps the counts small.',
       ),
@@ -81,6 +89,8 @@ export const representationsLessons = {
       text(
         'Pour one third of a litre and one quarter of a litre together. Thirds split into four twelfths each, quarters into three. Count the twelfths; their size does not change.',
       ),
+      bar(4, 12),
+      bar(3, 12),
       formula('1/3+1/4=(4+3)/12'),
       bar(7, 12),
       formula('1/3-1/4=(4-3)/12', 'Difference between the two amounts'),
@@ -99,6 +109,12 @@ export const representationsLessons = {
       text(
         'Half of three quarters means split the three shaded quarters into two equal shares. Cutting every quarter in half makes eighths; one share contains three eighths. In general a/b of c/d takes ac pieces of size 1/(bd).',
       ),
+      bar(3, 4),
+      text(
+        'Keep the same whole; mark eighths instead of quarters. Half of the previous shading ends halfway along that shaded length, not halfway along the whole bar.',
+      ),
+      bar(3, 8),
+      refineWall,
       text(
         'Division asks the reverse question. How many portions of two thirds of a litre fit in one litre? Each third is half a portion, so three thirds make one and a half portions. Scaling both dividend and divisor by the reciprocal of the nonzero divisor turns the divisor into one without changing the quotient.',
       ),
@@ -126,6 +142,15 @@ export const representationsLessons = {
       text(
         'A step right in decimal place value divides the unit by ten. In 0.35 the 3 counts tenths and the 5 counts hundredths. Writing 0.350 trades five hundredths for fifty thousandths without changing the value.',
       ),
+      hundredGrid(35),
+      text(
+        'A full row is a tenth of the square. Trace three complete rows, then five single cells. Read 0.35 as thirty-five hundredths, not as two unrelated digits.',
+      ),
+      table(
+        'One quantity, several units',
+        ['Ones', 'Tenths', 'Hundredths', 'Thousandths'],
+        [['0', '3', '5', '0']],
+      ),
       text(
         'When adding or subtracting, align equal units, not the last digits. When multiplying, multiply the units as well as their counts: tenths times tenths are hundredths. For division, scale both quantities equally until the divisor is a whole number.',
       ),
@@ -148,6 +173,8 @@ export const representationsLessons = {
       text(
         'Percent means per hundred, so 35% is thirty-five hundredths. Acting on a quantity, it takes 35 equal shares out of 100. The operator stays the same when the base changes, but its output usually changes.',
       ),
+      hundredGrid(35),
+      formula('35%=35/100', 'Thirty-five per hundred'),
       notation('percent', 'fraction'),
       text(
         'To name a fraction as a percent, ask how many parts it would represent out of a hundred. There need not be a whole number of parts: one eighth is twelve and a half hundredths.',
@@ -175,6 +202,11 @@ export const representationsLessons = {
       text(
         'Keep the original whole when adding a change: a 20% rise keeps 100% and adds 20%, so multiply by 1.2. A 20% fall keeps 80%, so multiply by 0.8.',
       ),
+      strip([4, 1], ['kept: 80%', 'off'], 'Four fifths retained and one fifth removed'),
+      text(
+        'The two pieces together represent the original amount. Only the first piece is paid. Reversing the discount must recover both pieces, not take another fifth from the shorter piece.',
+      ),
+      baseWall,
       text(
         'To recover a starting amount, divide the final amount by the nonzero multiplier. If the amount falls by 100%, the final zero cannot tell you where it started.',
       ),

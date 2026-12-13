@@ -1,3 +1,4 @@
+import type { Illustration } from '../references/model';
 import { parse, tryExact, ungroup, walk, type Expr } from '../../engine/mathematics/expression';
 import {
   emptyScope,
@@ -11,6 +12,7 @@ import { previewRule, type RuleRequest } from '../../engine/transformations/regi
 import type { ConceptId } from './concepts';
 
 interface QuestionBase {
+  illustration?: Illustration;
   id: string;
   prompt: string;
   concept: ConceptId;

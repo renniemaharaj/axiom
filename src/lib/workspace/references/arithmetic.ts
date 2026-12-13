@@ -100,6 +100,12 @@ export const multiplicationReference: ReferenceDefinition = {
               }
             : text('A zero factor makes the array empty.'),
         );
+        if (row && column)
+          blocks.push(
+            text(
+              `Trace a row of ${column} squares, then count ${row} such rows. Turn the rectangle a quarter turn: the row and column counts exchange places, but no square is gained or lost.`,
+            ),
+          );
       }
     } else blocks.push(text('Select a cell to see its product.'));
 

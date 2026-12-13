@@ -1,3 +1,4 @@
+import { grid, line, table } from '../learning/illustrations';
 import { parse } from '../../engine/mathematics/expression';
 import { formula, text } from './content';
 import {
@@ -80,8 +81,14 @@ export const foundationReferences = [
       text(
         'A quantity is how many or how much. A number is an abstract mathematical object that can describe quantity, order or position. A numeral is a written representation of a number. The numerals 3 and III name the same number.',
       ),
+      grid(1, 3),
       text(
         'Counting pairs each object with one counting word. The last word tells how many objects there are. The same numbers can describe order: first comes before second.',
+      ),
+      table(
+        'Read the same three positions',
+        ['Object', 'First', 'Second', 'Third'],
+        [['Counting word', 'one', 'two', 'three']],
       ),
       text(
         'A count changes in whole units. A length can lie anywhere between two marks. A measurement records a number together with its unit, to the precision of the instrument.',
@@ -105,6 +112,7 @@ export const foundationReferences = [
       text(
         'Zero counts an empty collection. On the number line it also marks the origin, the reference point for signed positions.',
       ),
+      line(0, 1),
       text('Here n stands for the current count. Adding one gives the next count.'),
       { kind: 'formula', expression: parse('n+1'), label: 'Successor S(n) =', contextual: true },
       text(
@@ -133,6 +141,7 @@ export const foundationReferences = [
       ),
       { kind: 'formula', expression: parse('abs(-3)=3'), label: 'Distance from zero', contextual: true },
       formula('(-3)+3=0', 'Opposites are additive inverses'),
+      line(-3, 3),
       text(
         'Integer marks are discrete. In a continuous view, every point represents a real number, including points between adjacent marks.',
       ),
@@ -172,6 +181,7 @@ export const foundationReferences = [
       text(
         'There is no natural number immediately before zero. Extending the line to the left gives −1, −2, and so on. The integers include zero and the natural numbers together with their negatives.',
       ),
+      line(-1, 0),
       text(
         'A negative number can represent a position or a signed quantity, such as metres below a reference level. It cannot be the number of objects in a collection. The magnitude gives the size, and the sign indicates direction relative to zero.',
       ),
@@ -210,6 +220,9 @@ export const foundationReferences = [
     content: () => [
       text('Number systems extend what we can represent and which equations we can solve.'),
       { kind: 'number-systems' },
+      text(
+        'Read a box inside another box as “every member here is also a member there”. Start at 3 in the natural numbers and trace outward: 3 is still the same number when called an integer, a rational number or a real number. The arrow of reasoning does not reverse: −3 is an integer but cannot count a collection.',
+      ),
       {
         kind: 'table',
         label: 'Number systems',
@@ -270,7 +283,9 @@ export const foundationReferences = [
         'Addition combines signed changes. Subtraction adds the opposite. Multiplying equal signs gives a positive product, and multiplying unlike signs gives a negative product.',
       ),
       formula('2+(-3)=-1', 'Start at 2 and move three units left'),
+      line(-1, 2),
       formula('2-(-3)=5', 'Subtracting a negative reverses the direction'),
+      line(5, 2),
       text(
         'Division reverses multiplication when the divisor is nonzero. Integer division can produce a noninteger rational number. Division by zero is undefined.',
       ),

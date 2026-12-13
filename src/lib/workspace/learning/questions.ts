@@ -1,3 +1,5 @@
+import { pairingScene } from '../../engine/education/classification-scenes';
+import { picture, grid, hundredGrid, legDiagram, splitGrid, strip, table } from './illustrations';
 import { classifyInteger } from '../../engine/education/number-classification';
 import type { Question } from './assessment';
 
@@ -50,6 +52,7 @@ export const assessments: Record<string, AssessmentBank> = {
         concept: 'zero-and-succession',
       },
       {
+        illustration: picture('Seven counters grouped two at a time', pairingScene(7)),
         id: 'pairs',
         kind: 'choice',
         prompt: 'How many complete pairs can you make with seven objects?',
@@ -132,6 +135,7 @@ export const assessments: Record<string, AssessmentBank> = {
     ],
     practice: [
       {
+        illustration: hundredGrid(75),
         id: 'fraction',
         kind: 'expression',
         prompt: 'What value does 75/100 represent?',
@@ -276,6 +280,11 @@ export const assessments: Record<string, AssessmentBank> = {
     notation: ['variable', 'equal', 'group', 'multiply'],
     practice: [
       {
+        illustration: strip(
+          [4, 3],
+          ['x', '3'],
+          'A length of seven units, split into an unknown length and three units',
+        ),
         id: 'balance',
         kind: 'expression',
         prompt: 'Find x when x + 3 = 7.',
@@ -283,6 +292,18 @@ export const assessments: Record<string, AssessmentBank> = {
         explanation: 'Subtracting 3 on both sides leaves x = 4.',
         hint: 'Undo the addition.',
         concept: 'algebra-expressions',
+      },
+      {
+        id: 'cut-product',
+        kind: 'choice',
+        concept: 'algebra-area',
+        prompt: 'Which sum counts all the tiles, one coloured rectangle at a time?',
+        illustration: splitGrid(2, 4, 1),
+        options: ['2 × 4 + 1', '2 × 4 + 2 × 1', '4 + 1'],
+        correct: '2 × 4 + 2 × 1',
+        hint: 'Trace the narrow piece from top to bottom.',
+        explanation:
+          'Both pieces have two rows. A cut separates the areas without removing a row from either piece.',
       },
     ],
     test: [
@@ -338,12 +359,32 @@ export const assessments: Record<string, AssessmentBank> = {
         explanation: 'The y coordinate is the vertical position.',
         concept: 'coordinates-graphs',
       },
+      {
+        id: 'repeated-input',
+        kind: 'choice',
+        concept: 'coordinates-graphs',
+        prompt: 'These readings are exact. Could all three belong to one function of x?',
+        illustration: table(
+          'Measured pairs',
+          ['Input x', 'Output y'],
+          [
+            ['1', '4'],
+            ['2', '4'],
+            ['1', '5'],
+          ],
+        ),
+        options: ['Yes: two inputs may give four.', 'No: one input has two outputs.'],
+        correct: 'No: one input has two outputs.',
+        explanation:
+          'Repeating an output is allowed. The conflict is in the rows for input one: a function must assign it just one output.',
+      },
     ],
   },
   geometry: {
     notation: ['power', 'root', 'multiply'],
     practice: [
       {
+        illustration: grid(3, 5),
         id: 'area',
         kind: 'expression',
         prompt: 'Find the area of a 3 by 5 rectangle.',
@@ -377,6 +418,7 @@ export const assessments: Record<string, AssessmentBank> = {
     notation: ['sin', 'cos', 'tan', 'degrees', 'radians'],
     practice: [
       {
+        illustration: legDiagram(1),
         id: 'sides',
         kind: 'choice',
         prompt: 'Which side is opposite a right angle?',

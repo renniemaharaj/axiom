@@ -129,3 +129,15 @@ export function timeDistribution(context: ReferenceContext, display: Display): R
         ),
   ];
 }
+
+export function distributionPicture(display: Display): Extract<ReferenceBlock, { kind: 'diagram' }> {
+  const bins = groupedTimes({ options: {} });
+  return {
+    kind: 'diagram',
+    label:
+      display === 'histogram'
+        ? 'Histogram: widths 10, 10 and 20 minutes; heights 0.4, 0.6 and 0.3 journeys per minute'
+        : 'Running journey totals zero, four, ten and sixteen',
+    scene: chart(bins, display, display === 'cumulative' ? crossing(bins, 50) : undefined),
+  };
+}

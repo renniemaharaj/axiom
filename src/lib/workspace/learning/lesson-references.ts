@@ -1,3 +1,4 @@
+import { predictions } from './predictions';
 import { conceptById } from './concepts';
 import { lessonContent } from './lesson-content';
 import { progression } from '../references/progression';
@@ -10,6 +11,8 @@ export const lessonReferences = Object.entries(lessonContent).flatMap(
 
     const group = progression.find((entry) => entry.topics.some((topic) => topic.reference === id));
     const experiment = lesson.experiment;
+    const investigations: Readonly<Record<string, ReferenceDefinition['exploration']>> = predictions;
+    const additional = investigations[id];
     return [
       {
         id,
@@ -24,7 +27,10 @@ export const lessonReferences = Object.entries(lessonContent).flatMap(
         standaloneWidth: 440,
         content: () => lesson.theory,
         demonstration: () => lesson.demonstration,
-        exploration: typeof experiment === 'function' ? experiment : () => experiment,
+        exploration: (context) => [
+          ...(typeof experiment === 'function' ? experiment(context) : experiment),
+          ...(additional?.(context) ?? []),
+        ],
       },
     ];
   },

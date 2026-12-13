@@ -1,3 +1,4 @@
+import type { ReferenceOptions } from '../../../workspace/references/model';
 import type { Expr } from '../../../engine/mathematics/expression';
 import { blankResponse, type Question, type Response } from '../../../workspace/learning/assessment';
 import { LessonWorkpad } from './lesson-workpad.svelte';
@@ -35,7 +36,8 @@ export class ReviewAttempt {
 }
 
 export class ReviewSession {
-  mode = $state<'recap' | GradedMode>('recap');
+  preparation = $state<Record<string, ReferenceOptions>>({});
+  mode = $state<'recap' | 'prepare' | GradedMode>('recap');
   private attempts = new Map<GradedMode, ReviewAttempt>();
 
   attempt(mode: GradedMode, questions: readonly Question[], firstUnanswered: number): ReviewAttempt {

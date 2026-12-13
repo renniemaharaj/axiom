@@ -1,8 +1,8 @@
 import { parse } from '../../engine/mathematics/expression';
-import type { ReferenceBlock } from './model';
+import type { Illustration, ReferenceBlock } from './model';
 
 export const text = (value: string): ReferenceBlock => ({ kind: 'text', text: value });
-export const formula = (source: string, label?: string): ReferenceBlock =>
+export const formula = (source: string, label?: string): Illustration =>
   label === undefined
     ? { kind: 'formula', expression: parse(source) }
     : { kind: 'formula', expression: parse(source), label };

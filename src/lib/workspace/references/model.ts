@@ -1,3 +1,4 @@
+import type { Checkpoint } from '../learning/checkpoint';
 import type { Expr } from '../../engine/mathematics/expression';
 import type { Scene, Tone } from '../../engine/scene/model';
 import type { VisualItem } from '../project';
@@ -53,15 +54,26 @@ export interface ReferenceExperiment {
   objectives: readonly ReferenceObjective[];
 }
 
+export type Illustration =
+  | { kind: 'formula'; expression: Expr; label?: string; contextual?: boolean }
+  | { kind: 'diagram'; label: string; scene: Scene }
+  | { kind: 'table'; label: string; headings: string[]; rows: string[][]; rowTones?: Tone[] };
+
 export type ReferenceBlock =
+  | Illustration
+  | Checkpoint
+  | {
+      kind: 'prediction';
+      prompt: string;
+      field: NumberField;
+      revealKey: string;
+      result: ReferenceBlock[];
+    }
   | { kind: 'text'; text: string }
   | { kind: 'observation'; text: string }
   | { kind: 'number-systems' }
   | { kind: 'quantity'; initial: number }
-  | { kind: 'formula'; expression: Expr; label?: string; contextual?: boolean }
   | { kind: 'list'; title?: string; entries: string[] }
-  | { kind: 'table'; label: string; headings: string[]; rows: string[][]; rowTones?: Tone[] }
-  | { kind: 'diagram'; label: string; scene: Scene }
   | { kind: 'numbers'; fields: NumberField[]; squarePresets?: readonly number[] }
   | { kind: 'links'; ids: string[] }
   | { kind: 'notation'; ids: readonly string[] }
